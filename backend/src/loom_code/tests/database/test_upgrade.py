@@ -1,4 +1,5 @@
 import multiprocessing
+import os
 import sqlite3
 import stat
 import subprocess
@@ -543,44 +544,6 @@ def test_stores_do_not_change_other_versions(latest, store):
     assert dump(latest) == newer
 
 
-def test_app_waits_for_an_older_worker_before_upgrading(latest):
-    lock = (
-        "import pathlib, sys\n"
-        "from loom_code.core.worker.worker import worker_lock\n"
-        "with worker_lock(pathlib.Path(sys.argv[1])):\n"
-        "    print('locked', flush=True)\n"
-        "    sys.stdin.read()\n"
-    )
-    start = (
-        "import pathlib, sys, types\n"
-        "from loom_code.bootstrap import upgrade_database\n"
-        "path = pathlib.Path(sys.argv[1])\n"
-        "print('ready', flush=True)\n"
-        "upgrade_database(types.SimpleNamespace(database_path=path))\n"
-    )
-    before = dump(latest)
-    lock_path = str(latest.with_suffix(".worker.lock"))
-    with subprocess.Popen(
-        [sys.executable, "-c", lock, lock_path],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    ) as older_worker:
-        assert older_worker.stdout and older_worker.stdout.readline() == "locked\n"
-        with subprocess.Popen(
-            [sys.executable, "-c", start, str(latest)],
-            stdout=subprocess.PIPE,
-            text=True,
-        ) as app:
-            assert app.stdout and app.stdout.readline() == "ready\n"
-            with pytest.raises(subprocess.TimeoutExpired):
-                app.wait(3)
-            assert dump(latest) == before
-            older_worker.kill()
-            assert app.wait(20) == 0
-    assert not needs_upgrade(latest)
-
-
 def test_upgrade_from_the_last_version_before_alembic(path, backup):
     create(path, VERSION_3_SCHEMA)
     with closing(sqlite3.connect(path, isolation_level=None)) as conn:
@@ -630,3 +593,27 @@ def test_threads_can_create_databases_at_once(tmp_path):
     with ThreadPoolExecutor(8) as pool:
         stores = list(pool.map(lambda i: TaskStore(tmp_path / f"{i}.db"), range(32)))
     assert all(store.list_tasks(1)["total"] == 0 for store in stores)
+
+
+def test_migrate_command_upgrades_and_the_api_refuses_until_then(latest, backup):
+    env = {
+        **os.environ,
+        "DATABASE_PATH": str(latest),
+        "LOOM_CODE_ENV_FILE": os.devnull,
+        "LOOM_CODE_API_TOKEN": "x" * 32,
+    }
+    api = subprocess.run(
+        [sys.executable, "-c", "from loom_code.api import api; api()"],
+        check=False,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert api.returncode != 0
+    assert "Run `main db migrate` first" in api.stderr
+
+    migrate = [sys.executable, "-m", "loom_code.main", "db", "migrate"]
+    subprocess.run(migrate, env=env, stdin=subprocess.DEVNULL, check=True, timeout=60)
+    assert not needs_upgrade(latest)
+    assert backup.exists()

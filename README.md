@@ -33,7 +33,7 @@ The sandbox can be turned off, but then commands run directly on your Mac. Only 
 - **macOS on Apple silicon (arm64).** Apple silicon is the supported and tested platform; Intel Macs are untested.
 - Lima for the sandbox.
 - Any OpenAI-compatible LLM server.
-- The built app installs launchd agents for the API and worker by default, so scheduled work keeps running after you close the window. They pause while the Mac is asleep or you're logged out.
+- The worker runs as a launchd agent, so scheduled work keeps running after you close the window. It pauses while the Mac is asleep or you're logged out.
 - Tasks, chats, and settings are stored locally in SQLite under `~/.loom-code/data`, with secrets encrypted next to it. Task files stay in `~/.loom-code/sandbox`.
 
 ## How it works
@@ -58,6 +58,6 @@ uv run package   # build/dist/*.dmg and *.pkg
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md) — app components, database models, sandbox design
-- [ui/README.md](ui/README.md) — desktop app, settings, sandbox, background service
+- [ui/README.md](ui/README.md) — desktop app, settings, sandbox, sidecars
 - [backend/README.md](backend/README.md) — API, worker, evals, sandbox cleanup
 - [build/README.md](build/README.md) — packaging, signing, notarization

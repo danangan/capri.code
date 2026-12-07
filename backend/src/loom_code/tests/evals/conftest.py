@@ -5,7 +5,7 @@ from git_helper import GiteaHelper
 from harness import OWNER
 from settings import AgentLLMSettings
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.config import Config
 from loom_code.core.llm import LLMClient
 from loom_code.core.sandbox.lima import LimaSandboxProvider
@@ -31,7 +31,7 @@ def user_config_store(test_database_path: Path) -> UserConfigStore:
 
 
 @pytest.fixture(scope="session")
-def agent(user_config_store: UserConfigStore, gitea: GiteaTestContainer) -> Agent:
+def agent(user_config_store: UserConfigStore, gitea: GiteaTestContainer) -> TaskAgent:
     config = Config()
     port = gitea.get_url().rsplit(":", 1)[1]
     # git runs inside the Lima VM, the API calls run on the host
@@ -41,7 +41,7 @@ def agent(user_config_store: UserConfigStore, gitea: GiteaTestContainer) -> Agen
     # Always isolated, whatever the app's sandbox setting
     sandbox_provider = LimaSandboxProvider()
 
-    return Agent(
+    return TaskAgent(
         get_llm_config=user_config_store.get_llm,
         get_default_model=LLMClient(user_config_store.get_llm).get_default_model,
         context_window=config.llm_context_window,

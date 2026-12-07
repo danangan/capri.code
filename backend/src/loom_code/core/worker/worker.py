@@ -1,15 +1,14 @@
-import fcntl
 import logging
 import signal
 import time
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from collections.abc import Callable
 from pathlib import Path
 from threading import Thread
 
-from ..agent.agent import Agent
-from ..chats.replies import run_chats
-from ..chats.store import ChatStore
+from sqlalchemy.exc import SQLAlchemyError
+
+from ..agent.task import TaskAgent
+from ..process_lock import process_lock
 from ..security.redaction import redact
 from ..tasks.models import RunStatus
 from ..tasks.run_store import RunInput, RunStore
@@ -21,19 +20,28 @@ SCAN_SECONDS = 60
 STOP_CHECK_SECONDS = 1
 
 
-@contextmanager
-def worker_lock(path: Path) -> Generator[None]:
-    """Allows one worker at a time. The OS releases the lock if the worker crashes."""
-    with path.open("w") as file:
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            logger.info("Waiting for another worker to finish its task and stop")
-            fcntl.flock(file, fcntl.LOCK_EX)
-        yield
+def _is_cancelling(run_id: str, run_store: RunStore) -> bool:
+    try:
+        return run_store.is_cancelling(run_id)
+    except SQLAlchemyError:
+        logger.exception("Could not check if run %s was cancelled", run_id)
+        return False
 
 
-def do_run(run: RunInput, agent: Agent, run_store: RunStore):
+def do_run(run: RunInput, agent: TaskAgent, run_store: RunStore):
+    """Stops at the agent's next step if the run is cancelled or passes its timeout. A
+    command or LLM call that's running finishes first."""
+    deadline = time.monotonic() + run.timeout_minutes * 60
+    stopped_by: RunStatus | None = None
+
+    def is_stopping() -> bool:
+        nonlocal stopped_by
+        if time.monotonic() >= deadline:
+            stopped_by = RunStatus.FAILED
+        elif _is_cancelling(run.id, run_store):
+            stopped_by = RunStatus.CANCELLED
+        return stopped_by is not None
+
     def on_log(log: dict):
         try:
             run_store.add_log(run.id, log)
@@ -51,65 +59,82 @@ def do_run(run: RunInput, agent: Agent, run_store: RunStore):
             repos=run.repos,
             system_prompt=run.system_prompt,
             on_log=on_log,
+            is_stopping=is_stopping,
         )
     except Exception as e:
         logger.exception("Run %s failed", run.id)
-        run_store.finish_run(run.id, RunStatus.FAILED, redact(str(e)))
+        status, result = RunStatus.FAILED, redact(str(e))
     else:
-        run_store.finish_run(run.id, RunStatus.SUCCESS, redact(result))
+        status, result = RunStatus.SUCCESS, redact(result)
+    if stopped_by == RunStatus.CANCELLED:
+        status, result = RunStatus.CANCELLED, None
+    elif stopped_by == RunStatus.FAILED:
+        status = RunStatus.FAILED
+        result = (
+            f"Stopped after the {run.timeout_minutes:g}-minute timeout. You can change"
+            " it in the task's advanced settings."
+        )
+    run_store.finish_run(run.id, status, result)
+
+
+def run_tasks(
+    run_store: RunStore,
+    execute_run: Callable[[RunInput], None],
+    is_stopping: Callable[[], bool],
+):
+    """Does due and pending runs one at a time until is_stopping."""
+    while not is_stopping():
+        try:
+            run = run_store.start_next_run()
+        except Exception:
+            # Otherwise, this thread would stop and no task would run again
+            logger.exception("Could not start the next run")
+            run = None
+        if run:
+            execute_run(run)
+            continue
+        next_scan = time.monotonic() + SCAN_SECONDS
+        while not is_stopping() and time.monotonic() < next_scan:
+            time.sleep(STOP_CHECK_SECONDS)
 
 
 def run_worker(
     lock_path: Path,
-    agent: Agent,
     run_store: RunStore,
-    chat_store: ChatStore,
     execute_run: Callable[[RunInput], None],
     discard_sandbox: Callable[[str], None],
 ):
-    """The agent only replies to chats. execute_run waits for a run to end."""
-    with worker_lock(lock_path):
+    """Does runs in a thread. execute_run waits for a run to end. One worker at a time."""
+    with process_lock(lock_path):
         # Their sandboxes are deleted before they're marked as ended. Otherwise, if this
         # worker stops in between, the next one wouldn't know about them.
-        for id in [
-            *run_store.list_unfinished_runs(),
-            *chat_store.list_chats_with_running_reply(),
-        ]:
-            logger.warning("Run or reply in chat %s was interrupted", id)
-            # Its VM may still be running, and would break the chat's next sandbox
+        for id in run_store.list_unfinished_runs():
+            logger.warning("Run %s was interrupted", id)
             try:
                 discard_sandbox(id)
             except Exception:
-                logger.exception("Failed to delete the sandbox of %s", id)
+                logger.exception("Failed to delete the sandbox of run %s", id)
         # Not retried, since a task may already have pushed a branch or opened a PR
         run_store.end_interrupted_runs("The worker stopped before this run finished")
-        chat_store.fail_running_replies("The worker stopped before this reply finished")
 
         stopping = False
 
-        # Lets the current task and reply finish. A plain flag, since setting a threading.Event
+        # Ctrl-C lets the current run finish. SIGTERM, which the app sends, kills it at
+        # once with its commands (see loom_code/worker.py). A plain flag, since setting a threading.Event
         # in a signal handler can deadlock.
         def stop(*_):
             nonlocal stopping
             stopping = True
 
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, stop)
+        signal.signal(signal.SIGINT, stop)
 
-        # A separate thread, so chats don't wait for tasks
-        chats = Thread(target=run_chats, args=(agent, chat_store, lambda: stopping))
-        chats.start()
+        runs = Thread(target=run_tasks, args=(run_store, execute_run, lambda: stopping))
+        runs.start()
         logger.info("Worker ready")
         try:
-            while not stopping:
-                if run := run_store.start_next_run():
-                    execute_run(run)
-                    continue
-                next_scan = time.monotonic() + SCAN_SECONDS
-                while not stopping and time.monotonic() < next_scan:
-                    time.sleep(STOP_CHECK_SECONDS)
+            # The main thread only waits, since only it gets signals
+            while not stopping and runs.is_alive():
+                time.sleep(STOP_CHECK_SECONDS)
         finally:
             stopping = True
-            # Before the lock is released, so a new worker can't mark a running reply
-            # as failed
-            chats.join()
+            runs.join()

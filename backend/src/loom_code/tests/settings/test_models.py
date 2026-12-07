@@ -4,7 +4,7 @@ from threading import Thread
 
 import pytest
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.llm import (
     LLMClient,
     LLMNotConfiguredError,
@@ -76,16 +76,6 @@ def test_task_model_is_picked_when_it_runs_if_upstream_is_down(
     llm_client.error = "Connection error."
     assert client.post("/tasks", json=TASK).status_code == 202
     assert task_store.tasks[0].model is None
-
-
-def test_a_chat_needs_the_llm_server(client, llm_client):
-    llm_client.error = "Connection error."
-    response = client.post("/chats", json={"message": "Hi"})
-    assert response.status_code == 503
-    assert (
-        response.json()["detail"]
-        == "Can't reach the LLM provider. Please check your settings."
-    )
 
 
 def test_list_models_reports_upstream_failure_without_a_default(client, llm_client):
@@ -172,9 +162,9 @@ def test_agent_uses_the_task_model(monkeypatch, args, expected):
         raise StopEarly
 
     monkeypatch.setattr(
-        "loom_code.core.agent.agent.init_chat_model", fake_init_chat_model
+        "loom_code.core.agent.model.init_chat_model", fake_init_chat_model
     )
-    agent = Agent(
+    agent = TaskAgent(
         get_llm_config=lambda: llm_config("http://localhost"),
         get_default_model=lambda: DEFAULT_MODEL,
         context_window=32_768,

@@ -1,24 +1,70 @@
 // Prevents a console window from opening in Windows release builds
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod backend;
-mod background;
+use std::thread;
+
+use tauri::{Manager, RunEvent};
+
+use sidecar::{api::Api, worker::Worker, Sidecar};
+
 mod logs;
-mod service;
+mod migrate;
+mod sidecar;
+
+struct AppState {
+    sidecars: Vec<Box<dyn Sidecar>>,
+}
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         // Also opens target="_blank" links in the default browser
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let state = AppState {
+                sidecars: vec![Box::new(Api::new()?), Box::new(Worker)],
+            };
+            for sidecar in &state.sidecars {
+                sidecar.setup(app)?;
+            }
+            app.manage(state);
+
+            // An upgrade can take a while, so the window opens first
+            let app = app.handle().clone();
+            thread::spawn(move || {
+                let state = app.state::<AppState>();
+                for sidecar in &state.sidecars {
+                    if let Err(e) = sidecar.stop_for_upgrade(&app) {
+                        eprintln!("could not stop a sidecar before the upgrade: {e}");
+                        return;
+                    }
+                }
+                if let Err(e) = migrate::run(&app) {
+                    eprintln!("could not upgrade the database: {e}");
+                    return;
+                }
+                for sidecar in &state.sidecars {
+                    if let Err(e) = sidecar.start(&app) {
+                        eprintln!("could not start a sidecar: {e}");
+                    }
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
-            background::api_token,
-            background::service_status,
-            background::start_service,
-            background::restart_service,
-            background::stop_service,
+            sidecar::api::api_token,
+            sidecar::api::api_url,
         ])
-        .setup(|app| background::setup(app))
-        .run(tauri::generate_context!())
-        .expect("failed to run the app");
+        .build(tauri::generate_context!())
+        .expect("failed to build the app");
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            if let Some(state) = app.try_state::<AppState>() {
+                for sidecar in &state.sidecars {
+                    sidecar.stop();
+                }
+            }
+        }
+    });
 }

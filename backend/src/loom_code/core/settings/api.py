@@ -2,15 +2,23 @@ from typing import Protocol
 
 from fastapi import APIRouter, HTTPException, status
 
+from ..llm import LLMNotConfiguredError, LLMUnavailableError, pick_default_model
 from .models import (
     GitHubConfig,
     GitHubConfigUpdate,
     LLMConfig,
     LLMConfigUpdate,
+    ModelList,
     SandboxConfig,
     UserConfig,
     UserConfigPublic,
 )
+
+
+class LLMClientProtocol(Protocol):
+    def list_models(self) -> list[str]: ...
+
+    def get_default_model(self) -> str: ...
 
 
 class UserConfigStoreProtocol(Protocol):
@@ -87,5 +95,30 @@ def create_config_router(user_config_store: UserConfigStoreProtocol) -> APIRoute
     @router.put("/sandbox", status_code=status.HTTP_204_NO_CONTENT)
     def update_sandbox_config(update: SandboxConfig):
         user_config_store.save_sandbox(update)
+
+    return router
+
+
+def create_model_router(llm_client: LLMClientProtocol) -> APIRouter:
+    router = APIRouter(prefix="/models")
+
+    @router.get("")
+    def list_models() -> ModelList:
+        # Also the health check: it reaches the LLM server with the saved key
+        try:
+            models = llm_client.list_models()
+        except LLMUnavailableError as e:
+            problem = (
+                "not_configured"
+                if isinstance(e, LLMNotConfiguredError)
+                else "unreachable"
+            )
+            return ModelList(
+                default=None,
+                models=[],
+                error=f"Could not list models: {e}",
+                problem=problem,
+            )
+        return ModelList(default=pick_default_model(models), models=models)
 
     return router

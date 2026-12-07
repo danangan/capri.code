@@ -1,5 +1,6 @@
 // Owns everything one run starts. `verify up` starts it, so don't run it directly.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { appendFileSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { createRequire } from 'node:module'
@@ -15,7 +16,6 @@ import { startFakeLLM } from './fake-llm.mjs'
 const [run, artifacts] = process.argv.slice(2)
 const paths = runPaths(run)
 const UI = path.join(REPO, 'ui')
-const APP_API = 'http://127.0.0.1:8000' // Hard-coded in ui/src/api/client.ts
 const READY_MS = 90_000
 const STOP_MS = 10_000
 
@@ -32,12 +32,11 @@ const logTo = (name) => (entry) =>
 async function stop(code) {
   if (stopping) return
   stopping = true
-  // The API and worker stop when their stdin closes
-  for (const child of Object.values(children)) child.stdin.end()
+  // The API stops gracefully on SIGTERM, and the worker kills itself
+  for (const child of Object.values(children)) child.kill('SIGTERM')
   const running = () => Object.values(children).filter((c) => c.exitCode === null && c.signalCode === null)
   const deadline = Date.now() + STOP_MS
   while (running().length && Date.now() < deadline) await sleep(100)
-  // A run stops when the worker does, since that closes its stdin
   for (const child of running()) child.kill('SIGKILL')
   while (running().length) await sleep(100)
   for (const cleanup of cleanups.reverse()) await cleanup().catch((e) => console.error(e))
@@ -91,15 +90,27 @@ function backendEnv(port) {
   }
 }
 
-function startBackend(role, env) {
-  const log = openSync(path.join(paths.logs, `${role}.log`), 'a')
-  const child = spawn(PYTHON, ['-m', 'loom_code.sidecar', role], {
+// As the app does before it starts the API and worker
+function migrate(env) {
+  const log = openSync(path.join(paths.logs, 'migrate.log'), 'a')
+  const result = spawnSync(PYTHON, ['-m', 'loom_code.main', 'db', 'migrate'], {
     cwd: paths.dir,
     env,
-    stdio: ['pipe', log, log],
+    stdio: ['ignore', log, log],
+  })
+  if (result.status !== 0) throw new Error('migrate failed, see migrate.log')
+}
+
+function startBackend(role, env) {
+  const log = openSync(path.join(paths.logs, `${role}.log`), 'a')
+  const child = spawn(PYTHON, ['-m', 'loom_code.main', role, 'start'], {
+    cwd: paths.dir,
+    env,
+    stdio: ['ignore', log, log],
+    // Its own process group, as launchd gives the worker, which kills its group on SIGTERM
+    detached: true,
   })
   child.on('error', (e) => console.error(`Could not start ${role}:`, e))
-  child.stdin.on('error', () => {})
   children[role] = child
 }
 
@@ -170,20 +181,20 @@ async function openPage(uiUrl, apiUrl) {
   context.setDefaultTimeout(10_000)
   const logBrowser = logTo('browser')
 
-  // Same URL scope as ui/src-tauri/capabilities/default.json
+  // Narrower than ui/src-tauri/capabilities/default.json: only this run's API
   await context.exposeFunction('__verifyFetch', async ({ method, url, headers, body }) => {
-    if (!url.startsWith(`${APP_API}/`)) throw new Error(`URL isn't allowed: ${url}`)
+    if (!url.startsWith(`${apiUrl}/`)) throw new Error(`URL isn't allowed: ${url}`)
     const stub = await intercept(method, new URL(url))
     if (stub) {
-      logBrowser({ request: `${method} ${url.slice(APP_API.length)}`, status: stub.status, stub: true })
+      logBrowser({ request: `${method} ${url.slice(apiUrl.length)}`, status: stub.status, stub: true })
       return { ...stub, statusText: 'Stub', url, headers: [['content-type', 'application/json']] }
     }
-    const res = await fetch(url.replace(APP_API, apiUrl), {
+    const res = await fetch(url, {
       method,
       headers: headers.filter(([name]) => name.toLowerCase() !== 'content-length'),
       body: ['GET', 'HEAD'].includes(method) ? undefined : body,
     })
-    logBrowser({ request: `${method} ${url.slice(APP_API.length)}`, status: res.status })
+    logBrowser({ request: `${method} ${url.slice(apiUrl.length)}`, status: res.status })
     return {
       status: res.status,
       statusText: res.statusText,
@@ -193,6 +204,7 @@ async function openPage(uiUrl, apiUrl) {
     }
   })
   await context.exposeFunction('__verifyToken', readToken)
+  await context.exposeFunction('__verifyApiUrl', () => apiUrl)
   // Only recorded, since there's no title bar
   await context.exposeFunction('__verifyWindowTheme', (value) => logBrowser({ windowTheme: value ?? null }))
   await context.addInitScript({ path: path.join(SKILL, 'scripts/tauri-shim.js') })
@@ -360,7 +372,10 @@ async function main() {
   const apiUrl = `http://127.0.0.1:${apiPort}`
   const env = backendEnv(apiPort)
 
-  startBackend('api', env)
+  migrate(env)
+  // As the app does. The worker doesn't get it.
+  writeFileSync(paths.token, randomBytes(32).toString('hex'), { mode: 0o600 })
+  startBackend('api', { ...env, LOOM_CODE_API_TOKEN: readToken() })
   // Only this API can accept this run's new token
   await waitFor('The API', async () => (await callApi(apiUrl, 'GET', '/config')).status === 200)
   const seeded = await callApi(

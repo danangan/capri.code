@@ -7,12 +7,12 @@ import time
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from loom_code.core.chats.models import ChatRequest, ReplyStatus
+from loom_code.core.process_lock import process_lock
 from loom_code.core.tasks.models import TaskRequest, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.store import TaskStore
 from loom_code.core.worker import worker
-from loom_code.core.worker.worker import do_run, run_worker, worker_lock
+from loom_code.core.worker.worker import do_run, run_worker
 
 REQUEST = TaskRequest(instruction="Fix the bug", repo="owner/repo", model="model-a")
 
@@ -22,7 +22,9 @@ class FakeAgent:
         self.calls = []
         self._run = run
 
-    def start_task(self, *args, system_prompt, on_log, repos=()):
+    def start_task(
+        self, *args, system_prompt, on_log, repos=(), is_stopping=lambda: False
+    ):
         self.calls.append(args)
         on_log({"type": "ai", "content": "Working"})
         return self._run()
@@ -87,10 +89,10 @@ def test_failing_to_save_a_log_does_not_fail_the_run(tasks, runs, monkeypatch):
 
 
 def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
-    tasks, runs, chat_store, tmp_path, restore_signals
+    tasks, runs, tmp_path, restore_signals
 ):
     def run():
-        os.kill(os.getpid(), signal.SIGTERM)
+        os.kill(os.getpid(), signal.SIGINT)
         return "done"
 
     def discard(id):
@@ -104,12 +106,7 @@ def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
 
     agent = FakeAgent(run)
     run_worker(
-        tmp_path / "worker.lock",
-        agent,
-        runs,
-        chat_store,
-        lambda run: do_run(run, agent, runs),
-        discard,
+        tmp_path / "worker.lock", runs, lambda run: do_run(run, agent, runs), discard
     )
 
     assert discarded == [interrupted_run.id]
@@ -118,7 +115,7 @@ def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
 
 
 def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
-    tasks, runs, chat_store, tmp_path, restore_signals
+    tasks, runs, tmp_path, restore_signals
 ):
     class Stopped(BaseException):
         pass
@@ -129,37 +126,31 @@ def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
     def start_worker(discard):
         run_worker(
             tmp_path / "worker.lock",
-            FakeAgent(),
             runs,
-            chat_store,
-            lambda run: os.kill(os.getpid(), signal.SIGTERM),
+            lambda run: os.kill(os.getpid(), signal.SIGINT),
             discard,
         )
 
-    def statuses():
-        reply = chat_store.get_chat(chat_id)["messages"][-1]
-        return tasks.get_task(task_id)["status"], reply["status"]
+    def status():
+        return tasks.get_task(task_id)["status"]
 
     task_id = tasks.create_task(REQUEST)
     run = runs.start_next_run()
-    chat_id = chat_store.create_chat(ChatRequest(message="Hi"), "model-a")
-    chat_store.claim_reply()
     tasks.create_task(REQUEST)  # Stops the second worker
 
     with pytest.raises(Stopped):
         start_worker(stop_during_cleanup)
-    assert statuses() == (TaskStatus.RUNNING, ReplyStatus.RUNNING)
+    assert status() == TaskStatus.RUNNING
 
     discarded = []
-    start_worker(lambda id: discarded.append((id, statuses())))
-    # They're only shown as failed once their sandboxes are deleted
-    running = (TaskStatus.RUNNING, ReplyStatus.RUNNING)
-    assert discarded == [(run.id, running), (chat_id, running)]
-    assert statuses() == (TaskStatus.FAILED, ReplyStatus.FAILED)
+    start_worker(lambda id: discarded.append((id, status())))
+    # It's only shown as failed once its sandbox is deleted
+    assert discarded == [(run.id, TaskStatus.RUNNING)]
+    assert status() == TaskStatus.FAILED
 
 
 def test_worker_scans_again_after_the_interval(
-    tasks, runs, chat_store, tmp_path, restore_signals, monkeypatch
+    tasks, runs, tmp_path, restore_signals, monkeypatch
 ):
     monkeypatch.setattr(worker, "SCAN_SECONDS", 0.2)
     monkeypatch.setattr(worker, "STOP_CHECK_SECONDS", 0.05)
@@ -177,19 +168,19 @@ def test_worker_scans_again_after_the_interval(
 
     def execute(run):
         done.append(run)
-        os.kill(os.getpid(), signal.SIGTERM)
+        os.kill(os.getpid(), signal.SIGINT)
 
-    run_worker(tmp_path / "worker.lock", FakeAgent(), runs, chat_store, execute, print)
+    run_worker(tmp_path / "worker.lock", runs, execute, print)
     assert len(done) == 1
     assert scans[1] - scans[0] >= 0.2
 
 
-def test_lock_blocks_other_workers_until_the_process_dies(tmp_path):
+def test_lock_blocks_other_processes_until_the_process_dies(tmp_path):
     path = tmp_path / "worker.lock"
     script = (
         "import sys, pathlib\n"
-        "from loom_code.core.worker.worker import worker_lock\n"
-        "with worker_lock(pathlib.Path(sys.argv[1])):\n"
+        "from loom_code.core.process_lock import process_lock\n"
+        "with process_lock(pathlib.Path(sys.argv[1])):\n"
         "    print('locked', flush=True)\n"
         "    sys.stdin.read()\n"
     )
@@ -211,5 +202,11 @@ def test_lock_blocks_other_workers_until_the_process_dies(tmp_path):
             assert second.stdout.readline() == "locked\n"
             second.kill()
 
-    with worker_lock(path):
-        pass
+    with process_lock(path) as locked:
+        assert locked
+
+
+def test_lock_stops_waiting_when_stopping(tmp_path):
+    path = tmp_path / "test.lock"
+    with process_lock(path), process_lock(path, lambda: True) as locked:
+        assert not locked

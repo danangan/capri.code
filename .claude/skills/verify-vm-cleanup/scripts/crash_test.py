@@ -1,8 +1,9 @@
-"""Runs the real worker and run processes with a fake limactl, and kills them after each
-DB commit and process start, and around each sandbox limactl command. check.py starts it.
+"""Runs the real worker and API with a fake limactl, and kills them after each DB commit,
+and before and after each sandbox limactl command. check.py starts it.
 
 Each test has its own HOME and database, and a PATH without the real limactl."""
 
+import dataclasses
 import importlib
 import json
 import os
@@ -17,11 +18,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 
 VM_PREFIX = "loom-code-sandbox"
 TIMEOUT_SECONDS = 60
 PARALLEL = min(8, os.cpu_count() or 1)
+# The worker does runs, and the API replies
+ROLES = {"worker": "task", "api": "chat"}
+READY = {"worker": "Worker ready", "api": "Replies ready"}
 
 # A clone waits for gate-open if there's a gate, for 60 seconds at most. If there's a
 # stop-fails, stopping a VM fails, but deleting it would still work.
@@ -50,24 +54,25 @@ esac
 # The task's instruction, the chat's message, and what else happens
 SCENARIOS = {
     "run": {"task": "finish"},
-    "failed run process": {"task": "exit"},
+    "failed run": {"task": "fail"},
     "cancelled run": {"task": "hang", "cancel": True},
     "timed-out run": {"task": "hang", "timeout_seconds": 3},
     "reply": {"chat": "finish"},
     "cancelled reply": {"chat": "hang", "cancel": True},
     "run that can't stop its VM": {"task": "finish", "stop_fails": True},
     "reply that can't stop its VM": {"chat": "finish", "stop_fails": True},
-    # Another worker was killed during a run and a reply
+    # The API is stopped during the reply, as when the app quits
+    "reply when the app quits": {"chat": "hang", "quit": True},
+    # Another worker and API were killed during a run and a reply
     "startup": {"task": "hang", "chat": "hang", "interrupted": True},
 }
 
 
-# ---- In the worker and run processes ----
+# ---- In the worker and API ----
 
 
 def install_points(role: str, test_dir: Path):
     """Records each point, and kills this process at the chosen one."""
-    from loom_code.core.worker import run_process
     from loom_code.core.sandbox import lima
     from loom_code.core.database.store import Store
 
@@ -120,51 +125,44 @@ def install_points(role: str, test_dir: Path):
             point(f"after limactl {args[0]}")
         return result
 
-    def popen_and_record(*args, **kwargs):
-        process = subprocess.Popen(*args, **kwargs)
-        point("after Popen")
-        return process
-
     Store._session = record_commits(Store._session)
     Store._transaction = record_commits(Store._transaction)
     lima.limactl = limactl_and_record
-    run_process.subprocess = SimpleNamespace(
-        Popen=popen_and_record,
-        PIPE=subprocess.PIPE,
-        TimeoutExpired=subprocess.TimeoutExpired,
-    )
 
 
-def create_stub_agent(test_dir: Path):
-    """Only replaces the model. It uses the real ensure_sandbox and Agent._context."""
-    from loom_code.core.agent.agent import Agent
+def create_stub_agent(agent_class: type, test_dir: Path):
+    """Only replaces the model. It uses the real ensure_sandbox and agent_context."""
+    from loom_code.core.agent.context import agent_context
     from loom_code.core.agent.tools import ensure_sandbox
     from loom_code.core.sandbox.lima import LimaSandboxProvider
     from langchain.messages import AIMessage
 
-    class StubAgent(Agent):
+    class StubAgent(agent_class):
         def __init__(self):
             self._git_helper = None
 
-        def _work(self, kind: str, id: str, text: str, is_stopping=lambda: False):
-            with self._context(id, "", LimaSandboxProvider()) as context:
+        def _work(self, kind: str, id: str, text: str, is_stopping):
+            with agent_context(id, "", None, LimaSandboxProvider()) as context:
                 ensure_sandbox(context)
                 if text == "hang":
                     (test_dir / f"ready-{kind}").touch()
-                    # Like Agent.reply, which stops at the next step
+                    # Like the real agent, which stops at its next step
                     deadline = time.monotonic() + TIMEOUT_SECONDS * 2
                     while not is_stopping() and time.monotonic() < deadline:
                         time.sleep(0.05)
-                if text == "exit":
-                    os._exit(3)
+                if text == "fail":
+                    raise RuntimeError("Stub failure")
 
-        def start_task(self, task_id, instruction, *args, **kwargs):
-            self._work("run", task_id, instruction)
+        def start_task(self, task_id, instruction, *args, is_stopping, **kwargs):
+            self._work("run", task_id, instruction, is_stopping)
             return "done"
 
-        def reply(self, chat_id, messages, *args, is_stopping=lambda: False, **kwargs):
+        def reply(self, chat_id, messages, *args, is_stopping, **kwargs):
             self._work("reply", chat_id, messages[-1].content, is_stopping)
             return [*messages, AIMessage("done")]
+
+        def write_title(self, *args):
+            return ""
 
     return StubAgent()
 
@@ -176,32 +174,40 @@ def skip_tracing():
     sys.modules["deepeval.integrations.langchain"].CallbackHandler = object
 
 
-def child(role: str, *args: str):
+def child(role: str):
     test_dir = Path(os.environ["TEST_DIR"])
     if shutil.which("limactl") != str(test_dir / "bin/limactl"):
         sys.exit("Refusing to use the real limactl")
-    if role == "run":
-        (test_dir / "pids" / str(os.getpid())).touch()
 
     skip_tracing()
-    from loom_code import sidecar
+    from loom_code import main
+    from loom_code.core import process_lock
+    from loom_code.core.agent import task
+    from loom_code.core.agent.chat import ChatAgent
+    from loom_code.core.agent.task import TaskAgent
     from loom_code.core.chats import replies
-    from loom_code.core.worker import run_process, worker
+    from loom_code.core.worker import worker
 
-    app = importlib.import_module("loom_code.worker")
+    app = importlib.import_module(f"loom_code.{role}")
     check_source(app.__file__)
     worker.SCAN_SECONDS = 0.2
     worker.STOP_CHECK_SECONDS = 0.05
-    run_process.POLL_SECONDS = 0.1
-    replies.POLL_SECONDS = 0.1
-    app._create_agent = lambda config: create_stub_agent(test_dir)
-    app._run_command = lambda run_id: [sys.executable, __file__, "run", run_id]
-    if timeout := os.environ.get("RUN_TIMEOUT_SECONDS"):
-        execute_run = app.execute_run
-        app.execute_run = lambda *args: execute_run(*args[:4], float(timeout) / 60)
+    process_lock.POLL_SECONDS = 0.05
+    if role == "worker":
+        task.create = lambda config: create_stub_agent(TaskAgent, test_dir)
+        if timeout := os.environ.get("RUN_TIMEOUT_SECONDS"):
+            do_run = app.do_run
+            minutes = float(timeout) / 60
+            app.do_run = lambda run, *args: do_run(
+                dataclasses.replace(run, timeout_minutes=minutes), *args
+            )
+        name = "run_worker"
+    else:
+        replies.ChatAgent = lambda *args, **kwargs: create_stub_agent(ChatAgent, test_dir)
+        name = "start"
+        app = replies.ChatService
 
     # Ignores setup, such as creating tables
-    name = "run_worker" if role == "worker" else "do_run"
     start = getattr(app, name)
 
     def record_and_start(*args, **kwargs):
@@ -209,8 +215,8 @@ def child(role: str, *args: str):
         return start(*args, **kwargs)
 
     setattr(app, name, record_and_start)
-    sys.argv = ["sidecar", role, *args]
-    sidecar.main()
+    sys.argv = ["main", role, "start"]
+    main.main()
 
 
 def check_source(file: str | None):
@@ -238,33 +244,63 @@ def is_running(pid: int) -> bool:
     return True
 
 
-class Worker:
-    def __init__(self, test: "Test", phase: str, crash_role: str, crash_at: int):
-        self.log = test.dir / f"worker-{phase}.log"
+class Host:
+    """A worker or API. Each has its own process group, as the app gives them."""
+
+    def __init__(
+        self, test: "Test", role: str, phase: str, crash_role: str, crash_at: int
+    ):
+        self.role = role
+        self.log = test.dir / f"{role}-{phase}.log"
+        env = test.env | {
+            "PHASE": phase,
+            "CRASH_ROLE": crash_role,
+            "CRASH_AT": str(crash_at),
+            "LOOM_CODE_API_TOKEN": "t" * 64,
+            "PORT": "0",
+        }
         with self.log.open("w") as log:
             self.process = subprocess.Popen(
-                [sys.executable, __file__, "worker"],
+                [sys.executable, __file__, role],
                 cwd=test.dir,
-                env=test.env
-                | {"PHASE": phase, "CRASH_ROLE": crash_role, "CRASH_AT": str(crash_at)},
-                stdin=subprocess.PIPE,
+                env=env,
+                stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=log,
+                start_new_session=True,
             )
 
     def is_ready(self) -> bool:
-        return "Worker ready" in self.log.read_text()
+        return READY[self.role] in self.log.read_text()
+
+    def is_running(self) -> bool:
+        return self.process.poll() is None
 
     def kill(self):
-        """Keeps stdin open until it's dead, so it can't stop normally."""
+        """Like a crash: only the process, not the commands it started."""
         self.process.kill()
         self.process.wait()
 
+    def terminate(self):
+        """As the app does"""
+        if self.is_running():
+            self.process.terminate()
+
     def stop(self):
-        """As the app does. The worker finishes its work first."""
-        self.process.stdin.close()
-        if self.process.wait(TIMEOUT_SECONDS) not in (0, -signal.SIGTERM):
-            raise RuntimeError(f"The worker failed:\n{self.log.read_text()[-2000:]}")
+        """The worker kills itself with its commands. The API waits for its reply's
+        current step."""
+        self.terminate()
+        code = self.process.wait(TIMEOUT_SECONDS)
+        expected = {-signal.SIGKILL} if self.role == "worker" else {0, -signal.SIGTERM}
+        if code not in expected:
+            raise RuntimeError(f"The {self.role} failed:\n{self.log.read_text()[-2000:]}")
+
+    def kill_group(self):
+        try:
+            os.killpg(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError, PermissionError:
+            pass
+        self.process.wait()
 
 
 class Test:
@@ -277,7 +313,7 @@ class Test:
         from loom_code.core.tasks.store import TaskStore
 
         self.dir = Path(folder).resolve()
-        for name in ("bin", "home", "pids", "tmp", "vms"):
+        for name in ("bin", "home", "tmp", "vms"):
             (self.dir / name).mkdir()
         limactl = self.dir / "bin/limactl"
         limactl.write_text(FAKE_LIMACTL)
@@ -312,60 +348,51 @@ class Test:
         self.chat_id = chat and self.chats.create_chat(
             ChatRequest(message=chat), "stub"
         )
-        self.workers: list[Worker] = []
+        if self.chat_id:
+            # Pending, so the API starts it when it starts
+            self.chats.send_message(self.chat_id, chat)
+        self.hosts: list[Host] = []
 
-    def start(self, phase: str, crash_role: str = "", crash_at: int = 0) -> Worker:
-        worker = Worker(self, phase, crash_role, crash_at)
-        self.workers.append(worker)
-        return worker
+    def start(
+        self, role: str, phase: str, crash_role: str = "", crash_at: int = 0
+    ) -> Host:
+        host = Host(self, role, phase, crash_role, crash_at)
+        self.hosts.append(host)
+        return host
+
+    def start_all(self, roles: list[str], phase: str, *crash) -> dict[str, Host]:
+        return {role: self.start(role, phase, *crash) for role in roles}
 
     def close(self):
-        for worker in self.workers:
-            if worker.process.poll() is None:
-                worker.kill()
-            worker.process.stdin.close()
-        # A stopped process can't see that its stdin has closed
-        for pid in self.run_pids():
-            try:
-                os.kill(pid, signal.SIGCONT)
-            except ProcessLookupError:
-                pass
         (self.dir / "gate-open").touch()
-        self.wait_for_run_processes()
-
-    def run_pids(self) -> list[int]:
-        return [int(path.name) for path in (self.dir / "pids").iterdir()]
-
-    def wait_for_run_processes(self):
-        wait_until(
-            lambda: not any(is_running(pid) for pid in self.run_pids()),
-            "run processes to stop",
-        )
+        for host in self.hosts:
+            host.kill_group()
 
     def wait_for(self, name: str):
         wait_until((self.dir / name).exists, name)
 
-    def has_ended(self) -> bool:
-        statuses = []
-        if self.task_id:
-            statuses.append(self.tasks.get_task(self.task_id)["status"])
-        if self.chat_id:
-            statuses.append(self.chats.get_chat(self.chat_id)["messages"][-1]["status"])
-        return not {"pending", "running", "cancelling"} & set(statuses)
+    def has_ended(self, role: str) -> bool:
+        if role == "worker":
+            status = self.tasks.get_task(self.task_id)["status"]
+        else:
+            status = self.chats.get_chat(self.chat_id)["messages"][-1]["status"]
+        return status not in {"pending", "running", "cancelling"}
 
-    def finish(self, worker: Worker, cancel: bool = False):
-        """Waits until the worker has died or has nothing left to do."""
+    def finish(self, hosts: dict[str, Host], cancel: bool = False):
+        """Waits until each host has died or has nothing left to do."""
 
         def is_done():
-            if worker.process.poll() is not None:
-                return True
             if cancel and (self.dir / "ready-run").exists():
                 self.tasks.cancel_task(self.task_id)
             if cancel and (self.dir / "ready-reply").exists():
                 self.chats.cancel_reply(self.chat_id)
-            return worker.is_ready() and self.has_ended()
+            return all(
+                not host.is_running() or (host.is_ready() and self.has_ended(role))
+                for role, host in hosts.items()
+            )
 
-        wait_until(is_done, f"work to end. Log:\n{worker.log.read_text()[-2000:]}")
+        logs = "\n".join(host.log.read_text()[-2000:] for host in hosts.values())
+        wait_until(is_done, f"work to end. Logs:\n{logs}")
 
     def vms(self) -> list[str]:
         return [p.name for p in (self.dir / "vms").iterdir()]
@@ -386,82 +413,91 @@ def new_test(**kwargs):
 
 
 def run_scenario(name: str, role: str = "", crash_at: int = 0):
-    """Returns the points in the worker and in the run's process, and any VMs that
-    are left after another worker has started and finished everything."""
+    """Returns the points in the worker and API, and any VMs that are left after another
+    worker and API have started and finished everything."""
     options = SCENARIOS[name]
     cancel = options.get("cancel", False)
+    roles = [r for r, kind in ROLES.items() if options.get(kind)]
     with new_test(task=options.get("task"), chat=options.get("chat")) as test:
         if options.get("stop_fails"):
             (test.dir / "stop-fails").touch()
         if timeout := options.get("timeout_seconds"):
             test.env["RUN_TIMEOUT_SECONDS"] = str(timeout)
         if options.get("interrupted"):
-            first = test.start("first")
+            first = test.start_all(roles, "first")
             test.wait_for("ready-run")
             test.wait_for("ready-reply")
-            first.kill()
-            first.process.stdin.close()
-            test.wait_for_run_processes()
+            for host in first.values():
+                host.kill()
 
-        worker = test.start("crash", role, crash_at)
-        test.finish(worker, cancel)
-        if role == "worker":
-            # It may have ended the work just before the point
-            worker.process.wait(TIMEOUT_SECONDS)
-            if worker.process.returncode != -signal.SIGKILL:
-                raise RuntimeError(f"{name}: the worker didn't reach point {crash_at}")
-            worker.process.stdin.close()
-        else:
-            worker.stop()
-        # The late tests cover what happens if these are still running
-        test.wait_for_run_processes()
+        hosts = test.start_all(roles, "crash", role, crash_at)
+        if options.get("quit"):
+            api = hosts["api"]
+            wait_until(
+                lambda: (test.dir / "ready-reply").exists() or not api.is_running(),
+                "the reply",
+            )
+            api.terminate()
+            api.process.wait(TIMEOUT_SECONDS)
+        test.finish(hosts, cancel)
+        for host_role, host in hosts.items():
+            if host_role == role:
+                # It may have ended the work just before the point
+                if host.process.wait(TIMEOUT_SECONDS) != -signal.SIGKILL:
+                    raise RuntimeError(f"{name}: the {role} didn't reach point {crash_at}")
+            else:
+                host.stop()
 
-        points = {role: test.points(role) for role in ("worker", "run")}
+        points = {r: test.points(r) for r in ROLES}
         if role and len(points[role]) != crash_at:
             raise RuntimeError(f"{name}: expected the {role} to stop at {crash_at}")
-        recovery = test.start("recovery")
+        recovery = test.start_all(roles, "recovery")
         test.finish(recovery, cancel)
-        recovery.stop()
+        for host in recovery.values():
+            host.stop()
         return points, test.vms()
 
 
-def late_run_process() -> bool:
-    """The run's process is paused, so it can't react when its worker dies."""
-    with new_test(task="hang") as test:
+def late_command(kind: str) -> bool:
+    """The process dies on its own during a clone, which keeps running."""
+    role = "worker" if kind == "run" else "api"
+    with new_test(**{ROLES[role]: "hang"}) as test:
         (test.dir / "gate").touch()
-        worker = test.start("first")
+        test.start(role, "first")
         test.wait_for("clone-started")
-        [pid] = test.run_pids()
-        os.kill(pid, signal.SIGSTOP)
-        worker.kill()
-        worker.process.stdin.close()
-        recovery = test.start("recovery")
-        test.finish(recovery)
+        test.hosts[0].kill()
+        recovery = test.start(role, "recovery")
+        test.finish({role: recovery})
         (test.dir / "gate-open").touch()
         wait_until(test.vms, "the clone")
-        os.kill(pid, signal.SIGCONT)
-        test.wait_for_run_processes()
         recovery.stop()
         return bool(test.vms())
 
 
-def late_command(kind: str) -> bool:
-    """Only the process that started the clone is killed."""
-    with new_test(**{"task" if kind == "run" else "chat": "hang"}) as test:
+def stopped_during_clone(kind: str) -> bool:
+    """As the app stops them. The worker kills its clone. The API finishes its step
+    while the next one waits for the lock."""
+    role = "worker" if kind == "run" else "api"
+    with new_test(**{ROLES[role]: "hang"}) as test:
         (test.dir / "gate").touch()
-        worker = test.start("first")
+        first = test.start(role, "first")
         test.wait_for("clone-started")
-        if kind == "run":
-            [pid] = test.run_pids()
-            os.kill(pid, signal.SIGKILL)
-        else:
-            worker.kill()
-            worker.process.stdin.close()
-            worker = test.start("recovery")
-        test.finish(worker)
+        first.terminate()
+        if role == "worker":
+            first.stop()
+        recovery = test.start(role, "recovery")
+        if role == "api":
+            wait_until(
+                lambda: "Waiting for another process" in recovery.log.read_text(),
+                "the lock",
+            )
         (test.dir / "gate-open").touch()
-        wait_until(test.vms, "the clone")
-        worker.stop()
+        if role == "api":
+            first.stop()
+        test.finish({role: recovery})
+        # A clone that's still running finishes right away once the gate opens
+        time.sleep(1)
+        recovery.stop()
         return bool(test.vms())
 
 
@@ -486,12 +522,13 @@ def main():
                 )
             if vms:
                 left.append(f"{name}: {role} {label}")
-        late = {
-            "late run process": pool.submit(late_run_process),
+        others = {
             "late command: run": pool.submit(late_command, "run"),
             "late command: reply": pool.submit(late_command, "reply"),
+            "worker stopped during a clone": pool.submit(stopped_during_clone, "run"),
+            "app quit during a reply's clone": pool.submit(stopped_during_clone, "reply"),
         }
-        left += [name for name, result in late.items() if result.result()]
+        left += [name for name, result in others.items() if result.result()]
     points = [f"{name}: {role} {label}" for name, role, _, label in crashes]
     print(json.dumps({"points": points, "left": left}))
 

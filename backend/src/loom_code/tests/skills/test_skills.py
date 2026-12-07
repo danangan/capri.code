@@ -4,7 +4,8 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from openai import OpenAIError
 from pydantic import ValidationError
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.security.redaction import PLACEHOLDER
 from loom_code.core.settings.models import LLMConfig
@@ -83,6 +84,9 @@ def test_agent_only_gets_enabled_skills(monkeypatch, tmp_path, skill_store, chat
     seen = {}
 
     class Model(GenericFakeChatModel):
+        # It streams nothing for tool calls
+        disable_streaming: bool = True
+
         def bind_tools(self, tools, **kwargs):
             seen["tools"] = {t.name for t in tools if hasattr(t, "name")}
             return self
@@ -92,7 +96,7 @@ def test_agent_only_gets_enabled_skills(monkeypatch, tmp_path, skill_store, chat
             return super()._generate(messages, *args, **kwargs)
 
     call = {"name": "use_skill", "args": {"name": "review"}, "id": "1"}
-    agent = Agent(
+    task_agent = TaskAgent(
         get_llm_config=lambda: LLM,
         get_default_model=lambda: "model",
         context_window=32_768,
@@ -103,13 +107,30 @@ def test_agent_only_gets_enabled_skills(monkeypatch, tmp_path, skill_store, chat
 
     def run(*replies):
         monkeypatch.setattr(
-            "loom_code.core.agent.agent.init_chat_model",
+            "loom_code.core.agent.model.init_chat_model",
+            lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
+        )
+        monkeypatch.setattr(
+            "loom_code.core.agent.chat.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
         if chat:
-            agent.reply("chat", [HumanMessage("Hi")], None, None, "model", print)
+            # Created for each reply, with the skills enabled then
+            agent = ChatAgent(
+                "chat",
+                [],
+                None,
+                "model",
+                config=ChatAgentConfig(
+                    context_window=32_768, api_url="http://localhost", api_key="x"
+                ),
+                git_helper=None,  # ty: ignore[invalid-argument-type]
+                sandbox_provider=WorkspaceSandboxProvider(tmp_path),
+                skills=skill_store.list_enabled(),
+            )
+            list(agent.reply([HumanMessage("Hi")]))
         else:
-            agent.start_task("task", "Fix", "o/r", "main")
+            task_agent.start_task("task", "Fix", "o/r", "main")
 
     run()
     assert "use_skill" not in seen["tools"]

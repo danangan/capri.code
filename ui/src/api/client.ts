@@ -1,36 +1,22 @@
 import { invoke } from '@tauri-apps/api/core'
 import { fetch } from '@tauri-apps/plugin-http'
 
-// Must match src-tauri/src/background.rs, src-tauri/src/backend.rs and
-// src-tauri/capabilities/default.json
-const API_URL = 'http://127.0.0.1:8000'
+// The app chooses them each time it starts
+let apiUrl: Promise<string> | null = null
+let token: Promise<string> | null = null
 
-let cachedToken: string | null = null
+const getApiUrl = () => (apiUrl ??= invoke<string>('api_url'))
 
-async function getToken() {
-  cachedToken ??= await invoke<string>('api_token')
-  return cachedToken
-}
-
-const send = (path: string, token: string, init?: RequestInit) =>
-  fetch(`${API_URL}${path}`, {
+async function send(path: string, init?: RequestInit): Promise<Response> {
+  token ??= invoke<string>('api_token')
+  const res = await fetch(`${await getApiUrl()}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${await token}`,
       ...init?.headers,
     },
   })
-
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = await getToken()
-  let res = await send(path, token, init)
-  if (res.status === 401) {
-    // The backend creates a new one if the file is deleted
-    if (cachedToken === token) cachedToken = null
-    const newToken = await getToken()
-    if (newToken !== token) res = await send(path, newToken, init)
-  }
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     const detail = Array.isArray(body?.detail)
@@ -38,12 +24,40 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       : body?.detail
     throw new Error(detail ?? `${res.status} ${res.statusText}`)
   }
+  return res
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init)
   return res.status === 204 ? (undefined as T) : res.json()
+}
+
+/** POSTs the body, and yields the server-sent events' JSON data until `[DONE]`. */
+export async function* streamEvents<T>(path: string, body: unknown): AsyncGenerator<T> {
+  const res = await send(path, { method: 'POST', body: JSON.stringify(body) })
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return
+    buffer += value
+    const events = buffer.split('\n\n')
+    buffer = events.pop()!
+    for (const event of events) {
+      const data = event
+        .split('\n')
+        .filter((line) => line.startsWith('data: '))
+        .map((line) => line.slice('data: '.length))
+        .join('\n')
+      if (data === '[DONE]') return
+      if (data) yield JSON.parse(data) as T
+    }
+  }
 }
 
 /** Doesn't send the token. The version is null if the backend isn't packaged. */
 export async function checkHealth(): Promise<{ version: string | null }> {
-  const res = await fetch(`${API_URL}/healthz`)
+  const res = await fetch(`${await getApiUrl()}/healthz`)
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return res.json()
 }

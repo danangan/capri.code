@@ -142,7 +142,8 @@ def test_keeps_active_or_recent(host, monkeypatch, status, vm_hours, workspace_h
 @pytest.mark.parametrize("has_vm", [False, True])
 def test_keeps_chats_and_unfinished_runs(host, monkeypatch, has_vm):
     chat, deleted_chat = [
-        host.chats.create_chat(ChatRequest(message="Hi"), "model") for _ in range(2)
+        host.chats.create_chat(ChatRequest(message="Hi", model="model"))
+        for _ in range(2)
     ]
     host.chats.delete_chat(deleted_chat)
     finished = host.start_run()

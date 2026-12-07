@@ -101,7 +101,9 @@ export function ChatMessage({ message, onRetry }: Props) {
   return (
     <div className="grid w-full min-w-0 gap-2">
       <Steps steps={message.steps} active={active} />
-      {active ? (
+      {active && message.content ? (
+        <Markdown text={message.content} />
+      ) : active ? (
         <p className="text-muted-foreground animate-pulse text-sm" role="status">
           {message.status === 'pending' ? 'Waiting…' : message.status === 'cancelling' ? 'Stopping…' : 'Working…'}
         </p>

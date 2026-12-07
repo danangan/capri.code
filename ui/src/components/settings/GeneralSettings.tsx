@@ -5,7 +5,6 @@ import { usePolling } from '@/hooks/usePolling'
 import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
 import { SandboxSettings } from './SandboxSettings'
-import { ServiceSettings } from './ServiceSettings'
 
 export function GeneralSettings() {
   const { data: config, error, refresh } = usePolling(getConfig, null)
@@ -23,8 +22,6 @@ export function GeneralSettings() {
           <SandboxSettings saved={config.sandbox} onSaved={refresh} />
         </>
       )}
-      {/* Doesn't need the API, so it can be used to fix it */}
-      <ServiceSettings />
     </>
   )
 }

@@ -30,11 +30,7 @@ class ChatRequest(ChatMessageRequest):
     repo: RepoName | None = None
     repos: list[RepoName] = Field(default_factory=list)
     base_branch: str = "main"
-    model: str | None = Field(
-        default=None,
-        min_length=1,
-        description="Defaults to the first model the LLM server lists",
-    )
+    model: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def _sync_repos(self):
@@ -46,9 +42,5 @@ class ChatRequest(ChatMessageRequest):
 
 
 class ReplyStatus(StrEnum):
-    PENDING = "pending"
-    RUNNING = "running"
     SUCCESS = "success"
     FAILED = "failed"
-    CANCELLING = "cancelling"
-    CANCELLED = "cancelled"

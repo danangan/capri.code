@@ -1,6 +1,6 @@
 # loom.code desktop app
 
-[Tauri](https://v2.tauri.app) app with a React frontend. The Python [backend](../backend) has one process for the API (`127.0.0.1:8000`) and one for the worker, each restarted if it stops. On macOS, the built app runs them as a [background service](#background-service). In development, and on other systems, they run with the app as a [sidecar](https://v2.tauri.app/develop/sidecar/). Only tested on Apple silicon Macs.
+[Tauri](https://v2.tauri.app) app with a React frontend. The Python [backend](../backend) has one process for the API (on `127.0.0.1`, at a free port the app chooses each time it starts) and one for the worker, each restarted if it stops. The API runs with the app, and the worker as a [launchd agent](#sidecars) that keeps running after you quit. Only tested on Apple silicon Macs.
 
 ## Development
 
@@ -13,7 +13,7 @@ npm run app:dev
 
 [run.sh](../run.sh) does the same, installing npm packages only if needed.
 
-This runs the backend from source with `uv`. Restart the app to apply backend changes. If the built app's background service is on, stop it in that app's Settings first, since they use the same port and database.
+This runs the backend from source with `uv`. Restart the app to apply backend changes. Quit the built app first, since they use the same port and database.
 
 ## Build
 
@@ -29,7 +29,7 @@ To build and package the app as a macOS DMG and PKG, see [build](../build/README
 cd ../build && uv run package
 ```
 
-The built app needs Lima, unless the sandbox is off. It doesn't include `.env`. On macOS, put it in `~/Library/Application Support/com.loom-code.desktop/`. Set `LOOM_CODE_ENV_FILE` to use a different `.env`. The background service uses its value from when the service was turned on. After changing `.env`, restart the service.
+The built app needs Lima, unless the sandbox is off. It doesn't include `.env`. On macOS, put it in `~/Library/Application Support/com.loom-code.desktop/`. Set `LOOM_CODE_ENV_FILE` to use a different `.env`. After changing `.env`, restart the app.
 
 ## Landing page
 
@@ -46,7 +46,7 @@ See [landing-page/README.md](landing-page/README.md) for the section outline and
 
 Each chat keeps its messages, tool results and files. Long chats are summarized to fit `LLM_CONTEXT_WINDOW`. The repository is optional; without one, the agent has no GitHub tools. With one, it's told to only commit, push or open pull requests when you ask, but nothing enforces that.
 
-Replies run in the worker at the same time as tasks, but only one at a time across all chats. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. A chat reply and a task can each have a VM running, using 8 GB in total. Replies can't be stopped early.
+Replies run in the API, at the same time as tasks and as each other. Quitting the app stops a reply, which then fails. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. Each reply and the task can have a VM running at the same time, so several busy chats use more memory.
 
 ## Theme
 
@@ -84,7 +84,7 @@ With the sandbox off, commands don't get the backend's environment variables, an
 
 Tasks, chats, their queues and the settings above are in one SQLite database, `~/.loom-code/data/loom-code.db`. Development and the built app share it, and can't run at the same time. Set `DATABASE_PATH` to change the location, but keep it on a local disk because SQLite's file locks can be unreliable on network drives.
 
-When an update changes how tasks, runs, logs or integrations are stored, the API or worker upgrades the database when it starts. It first backs up the whole database to `loom-code.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. An older worker has to finish its run and reply first, so the app can be unavailable until then. Older versions of the app can't open an upgraded database. To go back to one, quit the app, stop the background service, and replace the database with the backup. This loses any changes made since the upgrade.
+When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`main db migrate`) before it starts the API and worker. It first backs up the whole database to `loom-code.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
 
 The LLM API key and GitHub private key are encrypted ([Fernet](https://cryptography.io/en/latest/fernet/)) with a key derived from a random salt in the database and `loom-code.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page.
 
@@ -96,13 +96,16 @@ One run happens at a time. When it's idle, the worker looks for tasks every minu
 
 Schedules are stored as cron with the time zone they were created in. They can run at most hourly, and only while the app's worker is running. Times missed because it wasn't running, or was busy with another task, result in a single run. Times during the task's own run are skipped. To stop a schedule, delete its task.
 
-## Background service
+## Sidecars
 
-The built app installs two [launchd](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) agents in `~/Library/LaunchAgents`, `com.loom-code.desktop.api` and `com.loom-code.desktop.worker`. They start when you log in, and keep running after you quit the app. They don't run while the Mac is asleep or you're logged out. Logging out or shutting down interrupts a run or reply that takes more than 10 seconds to finish.
+Each process has a file in [sidecar](src-tauri/src/sidecar/).
 
-The backend is copied to `~/Library/Application Support/com.loom-code.desktop/backend/<version>`, so updating or moving the app doesn't affect it. When you open an updated app, it switches `backend/current` to the new version. The API restarts right away, and the worker after its current run and reply. The app waits until the API has the app's version.
+- **API:** starts when the app opens, and stops when it quits. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
+- **Worker:** a launchd agent, `com.loom-code.desktop.worker` in `~/Library/LaunchAgents`, so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
 
-Restart or stop the service on the Settings page. **Before deleting the app, choose Stop and remove**, or the service keeps running. Tasks, chats and settings are kept. To remove it without the app:
+When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.loom-code.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, the agent runs your checkout with `uv`, and is replaced each time the app opens. It keeps running your development code until the built app replaces it.
+
+Before deleting the app, remove the worker. Earlier versions also installed an `api` agent:
 
 ```sh
 for role in api worker; do
@@ -113,25 +116,30 @@ done
 
 ## Stopping and logs
 
-In development, quitting the app stops the API. The worker finishes its current run and chat reply first, so it can keep running in the background. If you reopen the app before then, new runs wait for it.
+Quitting the app stops the API. The worker keeps running.
 
 If a run or reply is interrupted, such as by a crash, the worker deletes its VM when it starts again, then marks it as failed, or as cancelled if it was being cancelled. It isn't retried, since it may already have opened a pull request.
 
-Runs can be cancelled. Each is in its own process, which is killed along with the commands it's running, and its VM is deleted. With the sandbox off, a command that starts its own session (e.g. with `setsid`) keeps running. Branches and pull requests stay on GitHub, and the run's files are kept.
+Runs can be cancelled. The run stops after the command or LLM call it's waiting for, and its VM is stopped. Branches and pull requests stay on GitHub, and the run's files are kept.
 
-Logs on macOS are in `~/Library/Logs/com.loom-code.desktop/`. The service moves a log to `*.old.log` when it reaches 10 MB. In development, each launch does that instead, and logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
+Logs on macOS are in `~/Library/Logs/com.loom-code.desktop/`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
 
 ## Network access
 
-Except for the health check (`/healthz`), API requests need the token in `~/.loom-code/api-token`, as `Authorization: Bearer <token>`. The API creates it, and only your user account can read it. This keeps out sandbox VMs, websites and other user accounts, but **not other programs that run as you**. That includes the agent's commands when the sandbox is off. To replace the token, delete the file and restart the backend.
+Except for the health check (`/healthz`), API requests need `Authorization: Bearer <token>`. The app creates a new token each time it starts and passes it to the API in `LOOM_CODE_API_TOKEN`, which the API removes from its environment. It isn't stored anywhere. This keeps out sandbox VMs, websites and other user accounts, but **not other programs that run as you**, which could read the app's memory.
+
+To run the API without the app, choose a token:
 
 ```sh
-curl -H "Authorization: Bearer $(cat ~/.loom-code/api-token)" http://127.0.0.1:8000/tasks
+export TOKEN=$(openssl rand -hex 32)
+uv run python -m loom_code.main db migrate
+LOOM_CODE_API_TOKEN=$TOKEN uv run python -m loom_code.main api start
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/tasks
 ```
 
-By default, the API only listens on your computer (`HOST`) and only accepts requests for `127.0.0.1` or `localhost` (`ALLOWED_HOSTS`, a JSON list). The desktop app always listens on `127.0.0.1`. It doesn't use HTTPS, so don't make it available on a network.
+By default, the API only listens on your computer (`HOST`), on port 8000 (`PORT`), and only accepts requests for `127.0.0.1` or `localhost` (`ALLOWED_HOSTS`, a JSON list). The desktop app always uses `127.0.0.1`, and gives the UI the address with the `api_url` command. It doesn't use HTTPS, so don't make it available on a network.
 
-Requests go through Tauri's [HTTP plugin](https://v2.tauri.app/plugin/http-client/), so the UI doesn't work in a regular browser. To change the API address, update [client.ts](src/api/client.ts), [background.rs](src-tauri/src/background.rs), [backend.rs](src-tauri/src/backend.rs), and [capabilities/default.json](src-tauri/capabilities/default.json).
+Requests go through Tauri's [HTTP plugin](https://v2.tauri.app/plugin/http-client/), so the UI doesn't work in a regular browser. To change the API's host, update [api.rs](src-tauri/src/sidecar/api.rs) and [capabilities/default.json](src-tauri/capabilities/default.json).
 
 ## Icons
 

@@ -10,7 +10,7 @@ description: Drives the loom.code desktop app's real React UI, API, worker and S
 | Real | Replaced or blocked |
 | --- | --- |
 | React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js) |
-| API, token check, worker, run processes | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
+| API, token check, worker, chat replies and task runs | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
 | Agent loop and calculator tool | GitHub: not set up<br>Jira: [fake-jira.mjs](scripts/fake-jira.mjs) |
 | SQLite and secret encryption | Lima: the stub never asks for a sandbox |
 
@@ -51,7 +51,7 @@ v doctor
 
 Run it after launch, before capturing final evidence, and whenever something looks wrong. It only reads, and exits with 1 if a check fails. It checks the processes, API port, checkout, token and source.
 
-If `source is unchanged since launch` fails, someone edited `backend/src` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code, but each task's process loads the new code.
+If `source is unchanged since launch` fails, someone edited `backend/src` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code.
 
 ## Drive
 
@@ -104,7 +104,7 @@ Proof must:
 - Cover every entry point that the change affects. Report the ones you couldn't reach, with the command and error.
 - Say that the Tauri shell was replaced.
 
-For `ui/src-tauri` changes, also run `(cd ui/src-tauri && cargo test --locked)`. It only covers service installation. **These remain unverified:** the native window (including its title bar's theme) and WebKit, Rust token reading, Tauri's HTTP plugin and permissions, starting and stopping the backend from the app, opening external links, the launchd service, and packaged builds. Those need a separate macOS user account or Mac, so the user's data isn't used.
+For `ui/src-tauri` changes, also run `(cd ui/src-tauri && cargo build --locked)`. **These remain unverified:** the native window (including its title bar's theme) and WebKit, the token the Rust shell creates, Tauri's HTTP plugin and permissions, starting, restarting and stopping the sidecars from the app, opening external links, and packaged builds. Those need a separate macOS user account or Mac, so the user's data isn't used.
 
 ## Cleanup
 

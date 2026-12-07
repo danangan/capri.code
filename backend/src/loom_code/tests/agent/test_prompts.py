@@ -3,7 +3,7 @@ from langchain.messages import AIMessage, HumanMessage
 from langchain.tools import tool
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
 from loom_code.core.agent.prompts import (
     BASE_PROMPT,
     CHAT_PROMPT,
@@ -12,6 +12,7 @@ from loom_code.core.agent.prompts import (
     TASK_RULES_PROMPT,
     TITLE_PROMPT,
 )
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.settings.models import LLMConfig
 from loom_code.core.skills.models import Skill
@@ -71,22 +72,45 @@ def make_agent(monkeypatch, tmp_path, seen):
             return super()._generate(messages, *args, **kwargs)
 
     monkeypatch.setattr(
-        "loom_code.core.agent.agent.init_chat_model",
+        "loom_code.core.agent.model.init_chat_model",
         lambda **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
-    def make(sandbox_off=True, extras=False):
+    monkeypatch.setattr(
+        "loom_code.core.agent.chat.init_chat_model",
+        lambda **kwargs: Model(messages=iter([AIMessage("done")])),
+    )
+
+    def make(sandbox_off=True, extras=False, chat_repos=None):
+        """A ChatAgent for chat_repos, if given, or else a TaskAgent"""
         provider = WorkspaceSandboxProvider(tmp_path) if sandbox_off else VMProvider()
-        return Agent(
-            get_llm_config=lambda: LLMConfig.model_validate(
-                {"api_url": "http://localhost", "api_key": "x"}
-            ),
+        get_llm_config = lambda: LLMConfig.model_validate(
+            {"api_url": "http://localhost", "api_key": "x"}
+        )
+        integration_tools = [jira_shop_get_issue] if extras else []
+        skills = [SKILL] if extras else []
+        if chat_repos is not None:
+            return ChatAgent(
+                "chat",
+                chat_repos,
+                "main" if chat_repos else None,
+                "model",
+                config=ChatAgentConfig(
+                    context_window=32_768, api_url="http://localhost", api_key="x"
+                ),
+                git_helper=None,  # ty: ignore[invalid-argument-type]
+                sandbox_provider=provider,  # ty: ignore[invalid-argument-type]
+                integration_tools=integration_tools,
+                skills=skills,
+            )
+        return TaskAgent(
+            get_llm_config=get_llm_config,
             get_default_model=lambda: "model",
             context_window=32_768,
             git_helper=None,  # ty: ignore[invalid-argument-type]
             get_sandbox_provider=lambda: provider,  # ty: ignore[invalid-argument-type]
-            get_integration_tools=lambda: [jira_shop_get_issue] if extras else [],
-            get_skills=lambda: [SKILL] if extras else [],
+            get_integration_tools=lambda: integration_tools,
+            get_skills=lambda: skills,
         )
 
     return make
@@ -157,11 +181,8 @@ def test_every_task_prompt_starts_with_the_base_rules(
 def test_every_chat_prompt_starts_with_the_base_rules(
     make_agent, seen, repos, sandbox_off, extras
 ):
-    agent = make_agent(sandbox_off, extras)
-    repo = repos[0] if repos else None
-    agent.reply(
-        "chat", [HumanMessage("Hi")], repo, repo and "main", "model", print, repos=repos
-    )
+    agent = make_agent(sandbox_off, extras, chat_repos=repos)
+    list(agent.reply([HumanMessage("Hi")]))
     system = seen["system"]
 
     assert system.startswith(f"{BASE_PROMPT}\n\n{CHAT_PROMPT}")

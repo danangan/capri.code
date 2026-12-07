@@ -9,12 +9,14 @@ publish = false
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+getrandom = { version = "0.3", features = ["std"] }
 libc = "0.2"
-plist = "1.10"
+plist = "1"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.13", features = [] }
 tauri-plugin-http = "2.9"
 tauri-plugin-opener = "2.7"
+service-manager = "0.11"
 
 [profile.release]
 codegen-units = 1

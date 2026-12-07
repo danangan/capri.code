@@ -1,57 +1,41 @@
-from typing import Protocol
-
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
-from ...version import VERSION
-from ..chats.api import ChatStoreProtocol, create_chat_router
-from ..git.github import GitHubUnavailableError
-from ..git.models import Repository
-from ..integrations.api import IntegrationManagerProtocol, create_integration_router
-from ..llm import LLMNotConfiguredError, LLMUnavailableError, pick_default_model
-from ..settings.api import UserConfigStoreProtocol, create_config_router
-from ..settings.models import ModelList
-from ..skills.api import SkillExtractorProtocol, SkillStoreProtocol, create_skill_router
-from ..tasks.api import RunStoreProtocol, TaskStoreProtocol, create_task_router
-from ..variables.api import VariableStoreProtocol, create_variable_router
-from .token import create_token_check
+from ..chats.api import create_chat_router
+from ..chats.service import ChatService
+from ..chats.store import ChatStore
+from ..config import Config
+from ..git.api import create_repository_router
+from ..git.github import GitHubHelper
+from ..integrations.api import create_integration_router
+from ..integrations.manager import IntegrationManager
+from ..integrations.registry import INTEGRATIONS
+from ..integrations.store import InstanceStore
+from ..llm import LLMClient, LLMUnavailableError
+from ..settings.api import create_config_router, create_model_router
+from ..settings.store import open_cipher, open_user_config_store
+from ..skills.api import create_skill_router
+from ..skills.extractor import SkillExtractor
+from ..skills.store import SkillStore
+from ..tasks.api import create_task_router
+from ..tasks.run_store import RunStore
+from ..tasks.store import TaskStore
+from ..variables.api import create_variable_router
+from ..variables.store import VariableStore
+from .health import create_health_router
+from .token import create_bearer_token_check
 
 
-class LLMClientProtocol(Protocol):
-    def list_models(self) -> list[str]: ...
-
-    def get_default_model(self) -> str: ...
-
-
-class RepositoryListerProtocol(Protocol):
-    def list_repositories(self) -> list[Repository]: ...
-
-
-def create_app(
-    task_store: TaskStoreProtocol,
-    run_store: RunStoreProtocol,
-    chat_store: ChatStoreProtocol,
-    user_config_store: UserConfigStoreProtocol,
-    variable_store: VariableStoreProtocol,
-    integration_manager: IntegrationManagerProtocol,
-    skill_store: SkillStoreProtocol,
-    skill_extractor: SkillExtractorProtocol,
-    llm_client: LLMClientProtocol,
-    repository_lister: RepositoryListerProtocol,
-    api_token: str,
-    allowed_hosts: list[str],
-    cors_origin_regex: str | None = None,
-) -> FastAPI:
-    def model_for_chat() -> str:
-        # A chat replies right away, so it can't wait for the LLM server
-        try:
-            return llm_client.get_default_model()
-        except LLMUnavailableError as e:
-            raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                "Can't reach the LLM provider. Please check your settings.",
-            ) from e
+def create_app(config: Config, api_token: str) -> FastAPI:
+    database = config.database_path
+    user_config_store = open_user_config_store(database)
+    variable_store = VariableStore(database, open_cipher(database))
+    llm_client = LLMClient(user_config_store.get_llm)
+    integration_manager = IntegrationManager(
+        INTEGRATIONS, InstanceStore(database), variable_store
+    )
+    skill_store = SkillStore(database)
 
     def model_for_task() -> str | None:
         # None: the agent picks the LLM server's default when the task runs
@@ -60,58 +44,53 @@ def create_app(
         except LLMUnavailableError:
             return None
 
-    app = FastAPI()
+    github = GitHubHelper(
+        user_config_store.get_github, config.gh_author_name, config.gh_author_email
+    )
+    chat_service = ChatService(
+        ChatStore(database),
+        user_config_store,
+        github,
+        integration_manager,
+        skill_store,
+        config.llm_context_window,
+        config.debug,
+    )
+
+    # Stops the chats' sandboxes
+    app = FastAPI(on_shutdown=[chat_service.close])
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=cors_origin_regex,
+        allow_origin_regex=config.cors_origin_regex,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    # Blocks DNS rebinding. Without it, a website could use this API, which can run
-    # commands on this computer when the sandbox is off.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
-    # Only says that it's running, so it doesn't need the token
-    @app.get("/healthz")
-    def healthz():
-        return {"status": "success", "version": VERSION}
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
 
-    router = APIRouter(dependencies=[Depends(create_token_check(api_token))])
-    router.include_router(create_chat_router(chat_store, model_for_chat))
+    app.include_router(create_health_router())
+
+    router = APIRouter(dependencies=[Depends(create_bearer_token_check(api_token))])
+
+    router.include_router(create_chat_router(chat_service))
+
     router.include_router(create_config_router(user_config_store))
     router.include_router(create_variable_router(variable_store))
     router.include_router(create_integration_router(integration_manager))
+    skill_extractor = SkillExtractor(
+        user_config_store.get_llm,
+        llm_client.get_default_model,
+        config.llm_context_window,
+    )
     router.include_router(create_skill_router(skill_store, skill_extractor))
-    router.include_router(create_task_router(task_store, run_store, model_for_task))
-
-    @router.get("/models")
-    def list_models() -> ModelList:
-        # Also the health check: it reaches the LLM server with the saved key
-        try:
-            models = llm_client.list_models()
-        except LLMUnavailableError as e:
-            problem = (
-                "not_configured"
-                if isinstance(e, LLMNotConfiguredError)
-                else "unreachable"
-            )
-            return ModelList(
-                default=None,
-                models=[],
-                error=f"Could not list models: {e}",
-                problem=problem,
-            )
-        return ModelList(default=pick_default_model(models), models=models)
-
-    @router.get("/repos")
-    def list_repositories() -> list[Repository]:
-        try:
-            return repository_lister.list_repositories()
-        except GitHubUnavailableError as e:
-            raise HTTPException(
-                status.HTTP_502_BAD_GATEWAY, f"Could not list repositories: {e}"
-            ) from e
+    router.include_router(
+        create_task_router(TaskStore(database), RunStore(database), model_for_task)
+    )
+    router.include_router(create_model_router(llm_client))
+    router.include_router(create_repository_router(github))
 
     # Last, since it copies the router's routes
     app.include_router(router)
+
     return app

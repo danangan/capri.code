@@ -1,8 +1,7 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import case, delete, exists, func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..database.orm import contains, now, rowid
@@ -15,13 +14,10 @@ def default_title(message: str) -> str:
     return message.splitlines()[0][:MAX_TITLE_CHARS]
 
 
-class ChatBusyError(Exception):
-    pass
-
-
 @dataclass(frozen=True)
-class PendingReply:
-    id: int
+class ChatContext:
+    """What the agent needs to reply in a chat."""
+
     chat_id: str
     repo: str | None
     repos: list[str]
@@ -30,14 +26,14 @@ class PendingReply:
     history: list[dict]
     """The agent's messages, including tool calls, from its earlier replies."""
     new_messages: list[dict]
-    """Messages the history doesn't cover: the user's latest one, and any before it
-    whose reply failed, with those replies."""
+    """Messages the history doesn't cover: those of failed replies."""
 
 
 class ChatStore(Store):
-    """Stores chats. Pending replies are also the worker's queue."""
+    """Stores chats and their messages."""
 
-    def create_chat(self, request: ChatRequest, model: str) -> str:
+    def create_chat(self, request: ChatRequest) -> str:
+        """Without the message, which ChatService.reply adds"""
         chat_id = str(uuid.uuid4())
         created_at = now()
         with self._session() as session:
@@ -48,25 +44,60 @@ class ChatStore(Store):
                     repo=request.repo,
                     repos=request.repos,
                     base_branch=request.base_branch if request.repo else None,
-                    model=model,
+                    model=request.model,
                     created_at=created_at,
                     updated_at=created_at,
                 )
             )
-            _add_messages(session, chat_id, request.message)
         return chat_id
 
-    def send_message(self, chat_id: str, message: str) -> bool:
-        """Returns False if the chat doesn't exist."""
-        try:
-            with self._session() as session:
-                # Also locks the DB, so the chat can't be deleted before the inserts
-                if not _update_chat(session, chat_id, updated_at=now()):
-                    return False
-                _add_messages(session, chat_id, message)
-        except IntegrityError as e:
-            raise ChatBusyError from e
-        return True
+    def get_context(self, chat_id: str) -> ChatContext | None:
+        with self._session() as session:
+            chat = session.get(Chat, chat_id)
+            if chat is None:
+                return None
+            new_messages = session.execute(
+                select(ChatMessage.role, ChatMessage.content)
+                .where(ChatMessage.chat_id == chat_id, ~ChatMessage.in_history)
+                .order_by(ChatMessage.id)
+            ).mappings()
+            return ChatContext(
+                chat_id=chat_id,
+                repo=chat.repo,
+                repos=chat.repos,
+                base_branch=chat.base_branch,
+                model=chat.model,
+                history=chat.history,
+                new_messages=[dict(m) for m in new_messages],
+            )
+
+    def add_reply(
+        self,
+        chat_id: str,
+        message: str,
+        content: str,
+        steps: list[str],
+        history: list[dict],
+    ):
+        """Saves the message and its reply. The history now covers all messages."""
+        with self._session() as session:
+            _add_messages(
+                session, chat_id, message, content, ReplyStatus.SUCCESS, steps
+            )
+            rows_changed(
+                session,
+                update(ChatMessage)
+                .where(ChatMessage.chat_id == chat_id)
+                .values(in_history=True),
+            )
+            _update_chat(session, chat_id, history=history, updated_at=now())
+
+    def add_failed_reply(
+        self, chat_id: str, message: str, error: str, steps: list[str]
+    ):
+        with self._session() as session:
+            _add_messages(session, chat_id, message, error, ReplyStatus.FAILED, steps)
+            _update_chat(session, chat_id, updated_at=now())
 
     def list_chats(
         self,
@@ -137,156 +168,24 @@ class ChatStore(Store):
             return dict(chat._mapping) | {"messages": [dict(m) for m in messages]}
 
     def delete_chat(self, chat_id: str) -> bool:
-        """Returns False if the chat doesn't exist or has a running reply."""
-        running = exists().where(
-            ChatMessage.chat_id == chat_id,
-            ChatMessage.status.in_((ReplyStatus.RUNNING, ReplyStatus.CANCELLING)),
-        )
+        """Returns False if the chat doesn't exist."""
         with self._session() as session:
-            # One statement, so a worker can't start a reply between check and delete
-            if not rows_changed(
-                session, delete(Chat).where(Chat.id == chat_id, ~running)
-            ):
+            if not rows_changed(session, delete(Chat).where(Chat.id == chat_id)):
                 return False
             rows_changed(
                 session, delete(ChatMessage).where(ChatMessage.chat_id == chat_id)
             )
         return True
 
-    def claim_reply(self) -> PendingReply | None:
-        """Marks the oldest pending reply as running and returns it."""
-        oldest = (
-            select(ChatMessage.id)
-            .where(ChatMessage.status == ReplyStatus.PENDING)
-            .order_by(ChatMessage.id)
-            .limit(1)
-            .scalar_subquery()
-        )
-        with self._session() as session:
-            # One statement, so the chat can't be deleted or claimed twice in between
-            reply = session.execute(
-                update(ChatMessage)
-                .where(ChatMessage.id == oldest)
-                .values(status=ReplyStatus.RUNNING)
-                .returning(ChatMessage.id, ChatMessage.chat_id),
-                execution_options={"synchronize_session": False},
-            ).first()
-            if reply is None:
-                return None
-            reply_id, chat_id = reply
-            chat = session.get_one(Chat, chat_id)
-            new_messages = session.execute(
-                select(ChatMessage.role, ChatMessage.content)
-                .where(
-                    ChatMessage.chat_id == chat_id,
-                    ChatMessage.id < reply_id,
-                    ~ChatMessage.in_history,
-                )
-                .order_by(ChatMessage.id)
-            ).mappings()
-            return PendingReply(
-                id=reply_id,
-                chat_id=chat_id,
-                repo=chat.repo,
-                repos=chat.repos,
-                base_branch=chat.base_branch,
-                model=chat.model,
-                history=chat.history,
-                new_messages=[dict(m) for m in new_messages],
-            )
 
-    def cancel_reply(self, chat_id: str) -> bool:
-        """A pending reply is cancelled at once. A running one is marked cancelling, and
-        the worker stops it at its next step. Returns False if there's nothing to stop."""
-        oldest = (
-            select(ChatMessage.id)
-            .where(
-                ChatMessage.chat_id == chat_id,
-                ChatMessage.status.in_((ReplyStatus.PENDING, ReplyStatus.RUNNING)),
-            )
-            .order_by(ChatMessage.id)
-            .limit(1)
-            .scalar_subquery()
-        )
-        status = case(
-            (ChatMessage.status == ReplyStatus.PENDING, ReplyStatus.CANCELLED.value),
-            else_=ReplyStatus.CANCELLING.value,
-        )
-        with self._session() as session:
-            statement = (
-                update(ChatMessage)
-                .where(ChatMessage.id == oldest)
-                .values(status=status)
-            )
-            return rows_changed(session, statement) > 0
-
-    def is_reply_cancelling(self, reply_id: int) -> bool:
-        with self._session() as session:
-            found = session.scalar(
-                select(ChatMessage.id).where(
-                    ChatMessage.id == reply_id,
-                    ChatMessage.status == ReplyStatus.CANCELLING,
-                )
-            )
-        return found is not None
-
-    def cancel_running_reply(self, reply_id: int, content: str):
-        with self._session() as session:
-            _update_message(
-                session, reply_id, status=ReplyStatus.CANCELLED, content=content
-            )
-
-    def add_step(self, reply_id: int, step: str):
-        with self._session() as session:
-            _update_message(
-                session,
-                reply_id,
-                steps=func.json_insert(ChatMessage.steps, "$[#]", step),
-            )
-
-    def finish_reply(self, reply: PendingReply, content: str, history: list[dict]):
-        with self._session() as session:
-            _update_message(
-                session, reply.id, status=ReplyStatus.SUCCESS, content=content
-            )
-            rows_changed(
-                session,
-                update(ChatMessage)
-                .where(ChatMessage.chat_id == reply.chat_id, ChatMessage.id <= reply.id)
-                .values(in_history=True),
-            )
-            _update_chat(session, reply.chat_id, history=history, updated_at=now())
-
-    def fail_reply(self, reply_id: int, error: str):
-        with self._session() as session:
-            _update_message(session, reply_id, status=ReplyStatus.FAILED, content=error)
-
-    def list_chats_with_running_reply(self) -> list[str]:
-        """Returns their IDs."""
-        with self._session() as session:
-            return list(
-                session.scalars(
-                    select(ChatMessage.chat_id)
-                    .where(ChatMessage.status.in_(_RUNNING))
-                    .order_by(ChatMessage.id)
-                )
-            )
-
-    def fail_running_replies(self, reason: str):
-        """Delete their chats' sandboxes first."""
-        with self._session() as session:
-            rows_changed(
-                session,
-                update(ChatMessage)
-                .where(ChatMessage.status.in_(_RUNNING))
-                .values(status=ReplyStatus.FAILED, content=reason),
-            )
-
-
-_RUNNING = (ReplyStatus.RUNNING, ReplyStatus.CANCELLING)
-
-
-def _add_messages(session: Session, chat_id: str, message: str):
+def _add_messages(
+    session: Session,
+    chat_id: str,
+    message: str,
+    content: str,
+    status: ReplyStatus,
+    steps: list[str],
+):
     session.add_all(
         [
             ChatMessage(
@@ -299,8 +198,9 @@ def _add_messages(session: Session, chat_id: str, message: str):
             ChatMessage(
                 chat_id=chat_id,
                 role="assistant",
-                content="",
-                status=ReplyStatus.PENDING,
+                content=content,
+                status=status,
+                steps=steps,
                 created_at=now(),
             ),
         ]
@@ -311,8 +211,3 @@ def _update_chat(session: Session, chat_id: str, **values) -> bool:
     """Returns False if it doesn't exist."""
     statement = update(Chat).where(Chat.id == chat_id).values(**values)
     return rows_changed(session, statement) > 0
-
-
-def _update_message(session: Session, reply_id: int, **values):
-    statement = update(ChatMessage).where(ChatMessage.id == reply_id).values(**values)
-    rows_changed(session, statement)

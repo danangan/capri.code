@@ -8,11 +8,11 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.sandbox.lima import LimaSandboxProvider
+from loom_code.core.sandbox.provider import create_sandbox_provider
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.settings.models import LLMConfig, SandboxConfig
-from loom_code.worker import _create_sandbox_provider
 
 
 @pytest.fixture
@@ -79,10 +79,10 @@ def test_git_ignores_user_config_and_parent_repos(provider, root, monkeypatch):
 
 def test_setting_selects_the_provider(user_config_store, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
-    selected = [_create_sandbox_provider(user_config_store)]
+    selected = [create_sandbox_provider(user_config_store)]
     for enabled in (False, True):
         user_config_store.save_sandbox(SandboxConfig(enabled=enabled))
-        selected.append(_create_sandbox_provider(user_config_store))
+        selected.append(create_sandbox_provider(user_config_store))
     assert [type(p) for p in selected] == [
         LimaSandboxProvider,
         WorkspaceSandboxProvider,
@@ -93,11 +93,11 @@ def test_setting_selects_the_provider(user_config_store, monkeypatch):
 def test_never_falls_back_to_this_computer_without_lima(user_config_store, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(RuntimeError, match="Lima is not installed"):
-        _create_sandbox_provider(user_config_store)
+        create_sandbox_provider(user_config_store)
 
     user_config_store.save_sandbox(SandboxConfig(enabled=False))
     assert isinstance(
-        _create_sandbox_provider(user_config_store), WorkspaceSandboxProvider
+        create_sandbox_provider(user_config_store), WorkspaceSandboxProvider
     )
 
 
@@ -120,7 +120,7 @@ def test_agent_keeps_one_provider_per_task_and_adds_its_instructions(monkeypatch
         AIMessage("done"),
     ]
     monkeypatch.setattr(
-        "loom_code.core.agent.agent.init_chat_model",
+        "loom_code.core.agent.model.init_chat_model",
         lambda **kwargs: FakeModel(messages=iter(replies)),
     )
     created = []
@@ -129,7 +129,7 @@ def test_agent_keeps_one_provider_per_task_and_adds_its_instructions(monkeypatch
         created.append(WorkspaceSandboxProvider(root))
         return created[-1]
 
-    agent = Agent(
+    agent = TaskAgent(
         get_llm_config=lambda: LLMConfig.model_validate(
             {"api_url": "http://localhost", "api_key": "x"}
         ),

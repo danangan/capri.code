@@ -23,5 +23,5 @@ uv run pyinstaller --noconfirm --onefile \
   --collect-submodules tiktoken_ext \
   --specpath build --workpath build \
   --distpath "$OUTPUT" \
-  src/loom_code/sidecar.py
+  src/loom_code/main.py
 cp build/VERSION "$OUTPUT/VERSION"

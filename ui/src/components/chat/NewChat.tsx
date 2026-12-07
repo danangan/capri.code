@@ -4,6 +4,7 @@ import { LogoMark } from '@/components/app/Logo'
 import { ModelSelect } from '@/components/common/ModelSelect'
 import { RepoMultiSelect } from '@/components/common/RepoMultiSelect'
 import { PageLayout } from '@/components/page/PageLayout'
+import { startReply } from '@/lib/liveReplies'
 import { MessageInput } from './MessageInput'
 
 interface Props {
@@ -19,14 +20,15 @@ export function NewChat({ models, refreshModels, onCreated }: Props) {
   const model = selectedModel ?? models?.default ?? undefined
 
   async function send(message: string) {
-    const { id } = await createChat({
+    if (!model) return
+    const events = createChat({
       message,
       repo: repos[0]?.full_name,
       repos: repos.map((r) => r.full_name),
       base_branch: repos[0]?.default_branch,
       model,
     })
-    onCreated(id)
+    onCreated(await startReply(events, message, 0))
   }
 
   return (
@@ -37,7 +39,7 @@ export function NewChat({ models, refreshModels, onCreated }: Props) {
           <p className="text-2xl font-medium">What can I help with?</p>
         </div>
         <div className="grid gap-2">
-          <MessageInput onSend={send} />
+          <MessageInput onSend={send} disabled={!model} />
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <RepoMultiSelect compact label="Repositories (optional)" value={repos} onChange={setRepos} />
             <ModelSelect

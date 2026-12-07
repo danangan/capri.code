@@ -12,14 +12,14 @@ flowchart TB
     Shell["Rust shell"]
   end
 
-  UI -->|"HTTP, bearer token"| API["FastAPI API :8000"]
-  Shell -->|"sidecar or launchd"| API
-  Shell -->|"sidecar or launchd"| Worker
+  UI -->|"HTTP, bearer token"| API["FastAPI API, free port"]
+  Shell -->|"sidecar"| API
+  Shell -->|"launchd agent"| Worker
 
   API --> DB[(SQLite)]
   Worker --> DB
-  Worker -->|"spawns"| RunProc["Run process"]
-  RunProc --> Agent["LangChain agent"]
+  API -->|"chat replies"| Agent["LangChain agent"]
+  Worker -->|"task runs"| Agent
   Agent --> Sandbox["Sandbox provider"]
   Sandbox --> Lima["Lima VM"]
   Sandbox --> Folder["Workspace folder"]
@@ -30,11 +30,10 @@ flowchart TB
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, integrations. Talks to the API through Tauri's HTTP plugin. |
-| Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs the backend as a sidecar in development, or as launchd agents in the built macOS app. Owns backend version switching and log files. |
-| API | [core/api](../backend/src/loom_code/core/api) | FastAPI app on `127.0.0.1:8000`. Token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills. Never runs agent work. |
-| Worker | [core/worker](../backend/src/loom_code/core/worker) | Single-writer loop. Starts due or pending task runs, serves chat replies on a separate thread, cleans up interrupted sandboxes. |
-| Run process | [core/worker/run_process.py](../backend/src/loom_code/core/worker/run_process.py) | One subprocess per task run, in its own process group, so cancellation and timeouts can kill the whole tree. |
-| Agent | [core/agent](../backend/src/loom_code/core/agent) | LangChain `create_agent` loop with tools, prompts, middleware, model selection, and the sandbox lifecycle. |
+| Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
+| API | [core/api](../backend/src/loom_code/core/api) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills. Starts each chat reply in its own thread when a message is posted ([replies.py](../backend/src/loom_code/core/chats/replies.py)). Replies stop when the app quits. |
+| Worker | [core/worker](../backend/src/loom_code/core/worker) | Does due or pending task runs on a thread, one at a time, and cleans up interrupted runs' sandboxes. |
+| Agent | [core/agent](../backend/src/loom_code/core/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared LangChain `create_agent` loop with tools, prompts, middleware, model selection, and the sandbox lifecycle. |
 | Database | [core/database](../backend/src/loom_code/core/database) | SQLAlchemy store base and engine, Alembic migrations, upgrades from before Alembic, app-generated data (encryption salt). |
 | Sandbox | [core/sandbox](../backend/src/loom_code/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
 | Git/GitHub | [core/git](../backend/src/loom_code/core/git) | GitHub App or PAT authentication, REST calls, git credential injection, and a push guard. |
@@ -43,20 +42,20 @@ flowchart TB
 | Skills | [core/skills](../backend/src/loom_code/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
 | Variables | [core/variables](../backend/src/loom_code/core/variables) | Named secrets (encrypted) and plain variables available to integrations. |
 | Security | [core/security](../backend/src/loom_code/core/security) | Fernet encryption, secret redaction, private file permissions. |
-| Entry points | [api.py](../backend/src/loom_code/api.py), [worker.py](../backend/src/loom_code/worker.py), [sidecar.py](../backend/src/loom_code/sidecar.py) | `api`, `worker`, and `run <id>` commands. The sidecar wraps them for the desktop app. |
+| Entry points | [api.py](../backend/src/loom_code/api.py), [worker.py](../backend/src/loom_code/worker.py), [db.py](../backend/src/loom_code/db.py), [main.py](../backend/src/loom_code/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/loom_code/core/agent/chat.py) and [core/agent/task.py](../backend/src/loom_code/core/agent/task.py) builds each agent. |
 
 ### Process and concurrency model
 
 - The API and worker are separate processes sharing one SQLite file.
-- One worker at a time, enforced by an `flock` on `loom-code.worker.lock` ([worker.py](../backend/src/loom_code/core/worker/worker.py)).
-- One task run at a time, and one chat reply at a time. A task run and a chat reply can overlap, each with its own VM.
+- One worker, and one API doing replies, at a time, enforced by an `flock` on `loom-code.worker.lock` and `loom-code.replies.lock` ([process_lock.py](../backend/src/loom_code/core/process_lock.py)). An API that's stopping finishes its reply's current step while the next one waits.
+- One task run at a time. Chat replies run at the same time as it and as each other, each with its own VM.
 - The worker scans every 60 seconds when idle. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another.
-- Each task run is its own process, so killing it also kills the commands it started. The parent closes the run's stdin; the run's sidecar watches for EOF and kills its process group.
-- On startup the worker deletes sandboxes left by unfinished runs and replies, then marks those runs failed (or cancelled if they were cancelling). They are not retried.
+- On SIGTERM, the worker kills its process group at once, including its commands, and the API stops replies at their next step. Ctrl-C lets the worker's current run finish.
+- On startup the worker deletes sandboxes left by unfinished runs, then marks them failed (or cancelled if they were cancelling). The API does the same for running replies. They are not retried.
 
 ### API surface
 
-All routes except `/healthz` require `Authorization: Bearer <token>` from `~/.loom-code/api-token`. `TrustedHostMiddleware` blocks DNS rebinding; CORS is limited to localhost origins.
+All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust shell creates a new token each launch and passes it to the API in `LOOM_CODE_API_TOKEN`; the UI gets it with the `api_token` command. `TrustedHostMiddleware` blocks DNS rebinding; CORS is limited to localhost origins.
 
 | Prefix | Routes |
 | --- | --- |
@@ -122,7 +121,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 - `chats` holds the repo set, base branch, model, and a JSON `history` (the summarized message list).
 - `chat_messages` holds every message with `role`, `content`, `status`, a JSON `steps` list of tool calls, and `in_history`.
-- A partial unique index allows one unfinished reply per chat. Pending replies are the worker's chat queue.
+- A partial unique index allows one unfinished reply per chat. `POST /chats` and `POST /chats/{id}/messages` start the pending reply; the API also starts any left pending when it starts.
 - When a reply finishes, messages up to it are marked `in_history = 1` and the summarized history replaces the chat's `history`.
 
 ### user_config
@@ -154,7 +153,7 @@ Key-value store for app-generated data. Currently the encryption salt.
 - A store opening a new database migrates it to the latest revision. Opening one at any other revision raises `OutdatedDatabaseError` ([schema.py](../backend/src/loom_code/core/database/schema.py)).
 - [upgrade.py](../backend/src/loom_code/core/database/upgrade.py) upgrades in one transaction, after backing up the file to `loom-code.db.before-<revision>`.
 - To change a table, edit its `tables.py`, then generate a migration from `backend/` against a scratch database ([alembic.ini](../backend/alembic.ini)): `uv run alembic upgrade head && uv run alembic revision --autogenerate --rev-id 0003_<name> -m "<what changes>"`. Review it, since SQLite changes often need batch mode. `test_tables_match_the_migrations` fails until the migration matches the tables.
-- Upgrades take the worker lock, because an older worker or run would still be reading the old tables. A failed upgrade rolls back and leaves the database unchanged.
+- The Rust shell runs `main db migrate` before it starts the API and worker, and the worker stops at once when the app quits, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
 
 ## Sandbox design and implementation
 
@@ -176,7 +175,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Selection
 
-[worker.py](../backend/src/loom_code/worker.py) `_create_sandbox_provider` picks:
+[sandbox/provider.py](../backend/src/loom_code/core/sandbox/provider.py) `create_sandbox_provider` picks:
 
 1. `sandbox.enabled == false` → `WorkspaceSandboxProvider` (no isolation).
 2. Otherwise → `LimaSandboxProvider`.
@@ -185,7 +184,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 - Tools call `ensure_sandbox(context)` before every command ([tools.py](../backend/src/loom_code/core/agent/tools.py)).
 - Creation is guarded by a lock. `sandbox_created` is set before `create()` so a failed start is still cleaned up; `sandbox_ready` is set after.
-- `Agent._context` is a context manager. On exit it sets `closed`, so no new sandbox can start, then calls `provider.stop(id)` if one was created.
+- `agent_context`, in [context.py](../backend/src/loom_code/core/agent/context.py), is a context manager for a task run. On exit it calls `AgentContext.close`, which sets `closed`, so no new sandbox can start, then calls `provider.stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.
 
 ### Lima provider
@@ -240,8 +239,7 @@ There is no isolation: the agent can read and change anything the user can. The 
 
 ### Cancellation and failure
 
-- A run is cancelled by setting its status to `cancelling`. The worker waits on the run process and checks that status once a second; when it sees it, it kills the run's process group.
-- A run that exceeds `timeout_minutes` is killed the same way.
-- When the run process exits non-zero, times out, or is cancelled, `discard_sandbox(run_id)` deletes any Lima VM.
-- With the sandbox off, a command that starts its own session (for example with `setsid`) can survive cancellation.
+- A run is cancelled by setting its status to `cancelling`. The agent checks it after each step and stops, so a command or LLM call in progress finishes first.
+- A run that exceeds `timeout_minutes` stops the same way, and fails.
+- The sandbox is stopped when the run ends. Its VM is deleted only if the worker dies during the run, by the next worker.
 - Branches and pull requests already pushed stay on GitHub; the run's workspace files are kept.

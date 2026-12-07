@@ -13,8 +13,8 @@
     switch (cmd) {
       case 'api_token':
         return window.__verifyToken()
-      case 'service_status':
-        return null // As in development
+      case 'api_url':
+        return window.__verifyApiUrl()
       case 'plugin:window|set_theme':
         return window.__verifyWindowTheme(args.value)
       case 'plugin:http|fetch': {

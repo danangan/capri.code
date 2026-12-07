@@ -11,7 +11,9 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
 )
 from fastapi.testclient import TestClient
+from langchain.messages import AIMessage
 
+from loom_code.core.agent.chat import Done, Step, Token
 from loom_code.core.api.app import create_app
 from loom_code.core.chats.store import ChatStore
 from loom_code.core.config import Config
@@ -224,33 +226,68 @@ def public_key(rsa_key):
     )
 
 
+class FakeChatAgent:
+    """Replies with `answer`, or raises `error`."""
+
+    answer = "Done"
+    title = "A title"
+    error: Exception | None = None
+
+    def __init__(self):
+        self.calls = []
+
+    def reply(self, messages):
+        self.calls.append(messages)
+        yield Step("step")
+        if self.error:
+            raise self.error
+        yield Token(self.answer)
+        yield Done([*messages, AIMessage(self.answer)])
+
+    def write_title(self, message, reply):
+        return self.title
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def chat_agent(monkeypatch):
+    from loom_code.core.chats import service
+
+    agent = FakeChatAgent()
+    monkeypatch.setattr(service, "ChatAgent", lambda *args, **kwargs: agent)
+    return agent
+
+
 @pytest.fixture
 def client(
+    monkeypatch,
+    tmp_path,
     task_store,
-    chat_store,
-    user_config_store,
-    variable_store,
-    integration_manager,
-    skill_store,
     skill_extractor,
     llm_client,
     repository_lister,
+    chat_agent,
 ):
+    """The real stores use tmp_path/test.db, like the store fixtures."""
+    from loom_code.core.api import app
+
+    monkeypatch.setattr(app, "TaskStore", lambda path: task_store)
+    # It also has the runs
+    monkeypatch.setattr(app, "RunStore", lambda path: task_store)
+    monkeypatch.setattr(app, "LLMClient", lambda get_llm: llm_client)
+    monkeypatch.setattr(app, "SkillExtractor", lambda *args: skill_extractor)
+    monkeypatch.setattr(app, "GitHubHelper", lambda *args: repository_lister)
+    config = Config(
+        database_path=tmp_path / "test.db",
+        allowed_hosts=["127.0.0.1"],
+        gh_author_name="test",
+        gh_author_email="test@example.invalid",
+        debug=False,
+    )
     with TestClient(
-        create_app(
-            task_store,
-            task_store,  # Also has the runs
-            chat_store,
-            user_config_store,
-            variable_store,
-            integration_manager,
-            skill_store,
-            skill_extractor,
-            llm_client,
-            repository_lister,
-            API_TOKEN,
-            allowed_hosts=["127.0.0.1"],
-        ),
+        create_app(config, API_TOKEN),
         base_url="http://127.0.0.1:8000",
         headers={"Authorization": f"Bearer {API_TOKEN}"},
     ) as test_client:

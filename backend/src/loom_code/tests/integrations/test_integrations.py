@@ -6,7 +6,8 @@ from langchain.messages import AIMessage, HumanMessage
 from langchain.tools import tool
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.integrations.base import (
     IntegrationCategory,
     IntegrationError,
@@ -378,6 +379,9 @@ def run_agent(monkeypatch, tmp_path, create_manager):
         seen = {}
 
         class Model(GenericFakeChatModel):
+            # It streams nothing for tool calls
+            disable_streaming: bool = True
+
             def bind_tools(self, tools, **kwargs):
                 seen["tools"] = [t.name for t in tools if hasattr(t, "name")]
                 return self
@@ -391,27 +395,43 @@ def run_agent(monkeypatch, tmp_path, create_manager):
             for i, (name, args) in enumerate(calls)
         ]
         monkeypatch.setattr(
-            "loom_code.core.agent.agent.init_chat_model",
+            "loom_code.core.agent.model.init_chat_model",
+            lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
+        )
+        monkeypatch.setattr(
+            "loom_code.core.agent.chat.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
         manager = create_manager(EchoIntegration())
         status = ENABLED if enabled else DISABLED
         manager.create_instance("echo", settings("Work", status))
-        agent = Agent(
-            get_llm_config=lambda: LLMConfig.model_validate(
-                {"api_url": "http://localhost", "api_key": "x"}
-            ),
-            get_default_model=lambda: "model",
-            context_window=32_768,
-            git_helper=None,  # ty: ignore[invalid-argument-type]
-            get_sandbox_provider=lambda: WorkspaceSandboxProvider(tmp_path),
-            get_integration_tools=manager.create_tools,
+        get_llm_config = lambda: LLMConfig.model_validate(
+            {"api_url": "http://localhost", "api_key": "x"}
         )
         logs = []
         if chat:
-            messages = [HumanMessage("Hi")]
-            agent.reply("chat", messages, None, None, "model", on_step=logs.append)
+            agent = ChatAgent(
+                "chat",
+                [],
+                None,
+                "model",
+                config=ChatAgentConfig(
+                    context_window=32_768, api_url="http://localhost", api_key="x"
+                ),
+                git_helper=None,  # ty: ignore[invalid-argument-type]
+                sandbox_provider=WorkspaceSandboxProvider(tmp_path),
+                integration_tools=manager.create_tools(),
+            )
+            list(agent.reply([HumanMessage("Hi")]))
         else:
+            agent = TaskAgent(
+                get_llm_config=get_llm_config,
+                get_default_model=lambda: "model",
+                context_window=32_768,
+                git_helper=None,  # ty: ignore[invalid-argument-type]
+                get_sandbox_provider=lambda: WorkspaceSandboxProvider(tmp_path),
+                get_integration_tools=manager.create_tools,
+            )
             result = agent.start_task("task", "Fix", "o/r", "main", on_log=logs.append)
             assert result == "done"
             # Middleware can add to it

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { cancelChat, getChat, isActive, listModels, sendMessage, updateChatModel } from '@/api'
+import { getChat, isActive, listModels, sendMessage, updateChatModel, type ChatMessage as Message } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { ModelSelect } from '@/components/common/ModelSelect'
+import { clearReply, startReply, useLiveReply, type LiveReply } from '@/lib/liveReplies'
 import { modelProblem } from '@/lib/models'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,9 +10,18 @@ import { usePolling } from '@/hooks/usePolling'
 import { ChatMessage } from './ChatMessage'
 import { ChatOptions } from './ChatOptions'
 import { ChatRepos } from './ChatRepos'
-import { MessageInput, type ReplyState } from './MessageInput'
+import { MessageInput } from './MessageInput'
 
 const POLL_MS = 1500
+
+/** Shown until the saved chat has them */
+function liveMessages(live: LiveReply): Message[] {
+  const status = live.error ? 'failed' : live.done ? 'success' : 'running'
+  return [
+    { id: -2, role: 'user', content: live.message, status: 'success', steps: [], created_at: '' },
+    { id: -1, role: 'assistant', content: live.error ?? live.content, status, steps: live.steps, created_at: '' },
+  ]
+}
 
 interface Props {
   id: string
@@ -22,17 +32,34 @@ interface Props {
 /** Use the chat ID as the key, so its state isn't kept when another chat opens. */
 export function Chat({ id, onSent, onDeleted }: Props) {
   const fetcher = useCallback(() => getChat(id), [id])
-  const { data: chat, error, refresh } = usePolling(fetcher, POLL_MS)
+  // Replies stream, so it's only loaded again after them
+  const { data: chat, error, refresh } = usePolling(fetcher, null)
+  const live = useLiveReply(id)
   const modelsFetcher = useCallback(() => listModels(), [])
   const { data: models, error: modelsError, refresh: refreshModels } = usePolling(modelsFetcher, POLL_MS)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const onSentRef = useRef(onSent)
+  onSentRef.current = onSent
 
-  const last = chat?.messages[chat.messages.length - 1]
+  const saved = chat !== null && live !== undefined && chat.messages.length > live.after
+  const messages = [...(chat?.messages ?? []), ...(live && chat && !saved ? liveMessages(live) : [])]
+  const last = messages[messages.length - 1]
+  const replying = live !== undefined && !live.done
+
+  useEffect(() => {
+    if (live?.done && !saved) {
+      // Has the reply, and the title written after the first one
+      refresh().then(() => onSentRef.current())
+    }
+  }, [live?.done, saved, refresh])
+  useEffect(() => {
+    if (saved) clearReply(id)
+  }, [saved, id])
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [last?.id, last?.status])
+  }, [messages.length, last?.status, live?.content.length, live?.steps.length])
 
-  if (!chat || !last) {
+  if (!chat) {
     return (
       <PageLayout>
         {error ? <ErrorAlert>{error}</ErrorAlert> : <Skeleton className="h-96" />}
@@ -41,21 +68,13 @@ export function Chat({ id, onSent, onDeleted }: Props) {
   }
 
   async function send(message: string) {
-    await sendMessage(id, message)
-    await refresh()
-    onSent()
+    await startReply(sendMessage(id, message), message, chat!.messages.length)
   }
 
-  async function cancel() {
-    await cancelChat(id)
-    await refresh()
-  }
-
-  const replyState: ReplyState =
-    last.status === 'cancelling' ? 'stopping' : isActive(last.status) ? 'active' : 'idle'
-  const previous = chat.messages[chat.messages.length - 2]
+  const previous = messages[messages.length - 2]
   const canRetry =
-    last.role === 'assistant' &&
+    !replying &&
+    last?.role === 'assistant' &&
     (last.status === 'failed' || last.status === 'cancelled') &&
     previous?.role === 'user'
 
@@ -66,9 +85,7 @@ export function Chat({ id, onSent, onDeleted }: Props) {
           {error && <ErrorAlert>Refresh failed: {error}</ErrorAlert>}
           <MessageInput
             onSend={send}
-            disabled={isActive(last.status) || modelProblem(models) !== null}
-            onStop={cancel}
-            replyState={replyState}
+            disabled={replying || (last && isActive(last.status)) || modelProblem(models) !== null}
           />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <ChatRepos chat={chat} />
@@ -87,7 +104,7 @@ export function Chat({ id, onSent, onDeleted }: Props) {
               <ChatOptions
                 chat={chat}
                 deleteDisabledReason={
-                  last.status === 'running' || last.status === 'cancelling'
+                  replying || last?.status === 'running' || last?.status === 'cancelling'
                     ? "A chat can't be deleted during a reply"
                     : undefined
                 }
@@ -101,7 +118,7 @@ export function Chat({ id, onSent, onDeleted }: Props) {
     >
       <h1 className="sr-only">{chat.title}</h1>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" aria-live="polite">
-        {chat.messages.map((message) => (
+        {messages.map((message) => (
           <ChatMessage
             key={message.id}
             message={message}

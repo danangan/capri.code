@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from 'lucide-react'
+import { ArrowUp } from 'lucide-react'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Button } from '@/components/ui/button'
@@ -6,23 +6,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAction } from '@/hooks/useAction'
 import { cn } from '@/lib/utils'
 
-export type ReplyState = 'idle' | 'active' | 'stopping'
-
 interface Props {
   onSend: (message: string) => Promise<void>
   disabled?: boolean
-  onStop?: () => Promise<void>
-  replyState?: ReplyState
 }
 
 const SEND_HINT = 'Enter to send, Shift+Enter for a new line'
 
-export function MessageInput({ onSend, disabled = false, onStop, replyState = 'idle' }: Props) {
+export function MessageInput({ onSend, disabled = false }: Props) {
   const [message, setMessage] = useState('')
   const { pending: sending, error, run } = useAction()
-  const stop = useAction()
   const canSend = !disabled && !sending && message.trim() !== ''
-  const showStop = onStop !== undefined && replyState !== 'idle'
 
   async function send() {
     if (!canSend) return
@@ -46,14 +40,12 @@ export function MessageInput({ onSend, disabled = false, onStop, replyState = 'i
     send()
   }
 
-  const stopping = replyState === 'stopping' || stop.pending
   const filled =
     'bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100'
 
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {stop.error && <ErrorAlert>Couldn't stop the reply: {stop.error}</ErrorAlert>}
       <div className="bg-card border-control focus-within:border-ring focus-within:ring-ring/50 grid gap-1 rounded-2xl border p-2 transition-colors focus-within:ring-3">
         <Textarea
           aria-label="Message"
@@ -66,30 +58,16 @@ export function MessageInput({ onSend, disabled = false, onStop, replyState = 'i
           autoFocus
         />
         <div className="flex justify-end">
-          {showStop ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              className="bg-foreground text-background hover:bg-foreground/85 rounded-full disabled:opacity-60"
-              disabled={stopping}
-              aria-label={stopping ? 'Stopping…' : 'Stop'}
-              title={stopping ? 'Stopping…' : 'Stop'}
-              onClick={() => stop.run(onStop)}
-            >
-              <Square className="size-3.5 fill-current" />
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              size="icon-sm"
-              className={cn('rounded-full', filled)}
-              disabled={!canSend}
-              aria-label="Send"
-              title={SEND_HINT}
-            >
-              <ArrowUp className="size-4" />
-            </Button>
-          )}
+          <Button
+            type="submit"
+            size="icon-sm"
+            className={cn('rounded-full', filled)}
+            disabled={!canSend}
+            aria-label="Send"
+            title={SEND_HINT}
+          >
+            <ArrowUp className="size-4" />
+          </Button>
         </div>
       </div>
     </form>

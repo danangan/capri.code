@@ -22,15 +22,14 @@ def test_running_tasks_are_kept(tmp_path):
 
 
 def test_chats_api(client, chat_store):
-    running, pending, other = [
-        chat_store.create_chat(ChatRequest(message=message), "model-a")
+    first, second, other = [
+        chat_store.create_chat(ChatRequest(message=message, model="model-a"))
         for message in ("one", "two", "three")
     ]
-    assert chat_store.claim_reply().chat_id == running
-    ids = [running, pending, "missing"]
+    ids = [first, second, "missing"]
     response = client.post("/chats/bulk-delete", json={"ids": ids})
-    assert (response.status_code, response.json()) == (200, {"kept": [running]})
-    assert {c["id"] for c in chat_store.list_chats(10)["items"]} == {running, other}
+    assert (response.status_code, response.json()) == (200, {"kept": []})
+    assert {c["id"] for c in chat_store.list_chats(10)["items"]} == {other}
 
 
 def test_tasks_api(client, task_store):

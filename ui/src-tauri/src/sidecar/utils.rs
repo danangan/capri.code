@@ -1,0 +1,194 @@
+//! Shared by the sidecars. They stop on SIGTERM, each in its own way. PyInstaller's and
+//! uv's launcher pass it on to their child.
+
+use std::{
+    env,
+    error::Error,
+    fs, io,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use tauri::{AppHandle, Manager};
+
+use crate::logs;
+
+/// A run this long resets the count of failures.
+const RAN_LONG_ENOUGH: Duration = Duration::from_secs(60);
+
+/// Sends the command's output to `<name>.log` in `log_dir`.
+pub fn log_to_file(log_dir: &Path, name: &str, command: &mut Command) -> io::Result<()> {
+    fs::create_dir_all(log_dir)?;
+    let log = logs::create(log_dir, name)?;
+    command.stdout(log.try_clone()?).stderr(log);
+    Ok(())
+}
+
+/// Runs the command in a thread until `stop`. If it exits, starts it again after
+/// `initial_delay`, doubling the delay each time it fails again, and gives up after
+/// `max_attempts` failures in a row.
+pub fn run_command(
+    name: &'static str,
+    mut command: Command,
+    pid: Arc<Mutex<Option<u32>>>,
+    stopped: Arc<AtomicBool>,
+    max_attempts: u32,
+    initial_delay: Duration,
+) -> JoinHandle<()> {
+    command.stdin(Stdio::null());
+
+    thread::spawn(move || {
+        let mut failures = 0;
+        loop {
+            let started = Instant::now();
+            let child = {
+                // Held while spawning, so `stop` can't miss a new process
+                let mut held_pid = pid.lock().unwrap();
+                if stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                command
+                    .spawn()
+                    .inspect(|child| *held_pid = Some(child.id()))
+            };
+            let result = child.and_then(|mut child| child.wait());
+            // Its pid may be reused once it has exited
+            pid.lock().unwrap().take();
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            match result {
+                Ok(status) => eprintln!("{name} stopped ({status})"),
+                Err(e) => eprintln!("could not run {name}: {e}"),
+            }
+
+            // Otherwise, occasional crashes would add up to `max_attempts`
+            if started.elapsed() >= RAN_LONG_ENOUGH {
+                failures = 0;
+            }
+
+            failures += 1;
+
+            if failures >= max_attempts {
+                eprintln!("{name} failed {failures} times in a row, not restarting it");
+                return;
+            }
+
+            let delay = initial_delay.saturating_mul(2u32.saturating_pow(failures - 1));
+            eprintln!("restarting {name} in {delay:?}");
+            thread::sleep(delay);
+        }
+    })
+}
+
+/// Sends SIGTERM to the command `run_command` runs, and keeps it from starting it again.
+pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool) {
+    let pid = pid.lock().unwrap();
+    stopped.store(true, Ordering::SeqCst);
+    if let Some(pid) = *pid {
+        signal(pid as i32, libc::SIGTERM);
+    }
+}
+
+/// Sends SIGTERM to a process that isn't a child of the app, and SIGKILL to its process
+/// group if it's still running after `timeout`.
+pub fn terminate(pid: u32, timeout: Duration) {
+    let pid = pid as i32;
+    signal(pid, libc::SIGTERM);
+    let deadline = Instant::now() + timeout;
+    while signal(pid, 0) {
+        if Instant::now() >= deadline {
+            signal(-pid, libc::SIGKILL);
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Sends `signal` to `pid`, or to a process group if it's negative. Returns whether the
+/// process exists.
+fn signal(pid: i32, signal: i32) -> bool {
+    // SAFETY: kill() only takes integers
+    unsafe { libc::kill(pid, signal) == 0 }
+}
+
+/// Runs `main.py` with `args`: from source with uv in development, or the backend
+/// bundled with the built app.
+pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dyn Error>> {
+    let mut command = if tauri::is_dev() {
+        let mut command = Command::new("uv");
+        command
+            .args(["run", "python", "-m", "loom_code.main"])
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"));
+        command
+    } else {
+        let config_dir = app.path().app_config_dir()?;
+        fs::create_dir_all(&config_dir)?;
+        let mut command = Command::new(binary_path()?);
+        // Apps opened from Finder don't get the shell's PATH, which is needed to find
+        // limactl
+        let path = env::var("PATH").unwrap_or_default();
+        command
+            .current_dir(&config_dir)
+            .env("PATH", format!("{path}:/opt/homebrew/bin:/usr/local/bin"));
+        if env::var_os("LOOM_CODE_ENV_FILE").is_none() {
+            command.env("LOOM_CODE_ENV_FILE", config_dir.join(".env"));
+        }
+        command
+    };
+    command.args(args).env("PYTHONUNBUFFERED", "1");
+    Ok(command)
+}
+
+/// The backend that's bundled with the built app.
+fn binary_path() -> io::Result<PathBuf> {
+    let name = format!("loom-code-backend{}", env::consts::EXE_SUFFIX);
+    Ok(tauri::utils::platform::current_exe()?.with_file_name(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supervise_backs_off_and_gives_up() {
+        let dir = env::temp_dir().join(format!("supervise-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let runs = dir.join("runs");
+        let _ = fs::remove_file(&runs);
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "date +%s%N >> \"$0\"; exit 1"])
+            .arg(&runs);
+
+        let started = Instant::now();
+        let pid = Arc::default();
+        let stopped = Arc::default();
+        run_command("test", command, pid, stopped, 3, Duration::from_millis(100))
+            .join()
+            .unwrap();
+
+        assert_eq!(fs::read_to_string(&runs).unwrap().lines().count(), 3);
+        // Waits 100 ms, then 200 ms
+        let elapsed = started.elapsed();
+        assert!(elapsed >= Duration::from_millis(300), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    }
+
+    #[test]
+    fn supervise_does_not_start_after_stop() {
+        let pid = Arc::default();
+        let stopped = Arc::new(AtomicBool::new(false));
+        stop(&pid, &stopped);
+        let command = Command::new("true");
+        run_command("test", command, pid, stopped, 3, Duration::from_millis(1))
+            .join()
+            .unwrap();
+    }
+}

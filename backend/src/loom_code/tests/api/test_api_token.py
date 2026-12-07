@@ -1,9 +1,8 @@
-import stat
-from concurrent.futures import ThreadPoolExecutor
+import os
 
 import pytest
 
-from loom_code.core.api.token import load_or_create_token
+from loom_code.core.api.token import TOKEN_ENV, take_token
 from loom_code.tests.conftest import API_TOKEN
 
 
@@ -47,23 +46,17 @@ def test_rejected_changes_are_not_made(client, user_config_store):
     assert not user_config_store.get().sandbox.enabled
 
 
-def test_token_is_private_and_kept(tmp_path):
-    path = tmp_path / "new-folder" / "api-token"
-    with ThreadPoolExecutor(8) as pool:
-        tokens = set(pool.map(lambda _: load_or_create_token(path), range(16)))
-    assert len(tokens) == 1
-    assert len(tokens.pop()) >= 40
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert [file.name for file in path.parent.iterdir()] == ["api-token"]
-
-    path.chmod(0o644)
-    load_or_create_token(path)
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+def test_token_is_taken_from_the_environment(monkeypatch):
+    monkeypatch.setenv(TOKEN_ENV, " " + "a" * 64 + "\n")
+    assert take_token() == "a" * 64
+    assert TOKEN_ENV not in os.environ
 
 
-@pytest.mark.parametrize("content", ["", "short"])
-def test_damaged_token_is_not_accepted(tmp_path, content):
-    path = tmp_path / "api-token"
-    path.write_text(content)
-    with pytest.raises(ValueError, match="damaged"):
-        load_or_create_token(path)
+@pytest.mark.parametrize("value", [None, "", "short"])
+def test_missing_or_short_token_is_not_accepted(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv(TOKEN_ENV, raising=False)
+    else:
+        monkeypatch.setenv(TOKEN_ENV, value)
+    with pytest.raises(ValueError, match=TOKEN_ENV):
+        take_token()

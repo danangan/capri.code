@@ -7,7 +7,7 @@ from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain.tools import tool
 from test_context_middleware import CONTEXT_WINDOW, FakeModel
 
-from loom_code.core.agent.agent import _describe
+from loom_code.core.agent.chat import _describe
 from loom_code.core.agent.log import MessageLogger
 from loom_code.core.agent.middleware import create_context_middleware
 from loom_code.core.security.redaction import PLACEHOLDER, redact, redact_log

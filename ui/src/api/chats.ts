@@ -1,4 +1,4 @@
-import { request } from './client'
+import { request, streamEvents } from './client'
 import { type Filters, type Page, bulkDelete, pageQuery } from './shared'
 
 export type ReplyStatus = 'pending' | 'running' | 'cancelling' | 'success' | 'failed' | 'cancelled'
@@ -32,13 +32,26 @@ export interface ChatRequest {
   repo?: string
   repos?: string[]
   base_branch?: string
-  model?: string
+  model: string
 }
+
+/** An OpenAI chat.completion.chunk, with the chat's ID. A step is a tool call. */
+export interface ChatChunk {
+  chat_id: string
+  choices: { delta: { role?: string; content?: string; step?: string }; finish_reason: string | null }[]
+}
+
+export interface ChatError {
+  chat_id: string
+  error: { message: string }
+}
+
+export type ChatEvent = ChatChunk | ChatError
 
 const chatPath = (id: string) => `/chats/${encodeURIComponent(id)}`
 
-export const createChat = (chat: ChatRequest) =>
-  request<{ id: string }>('/chats', { method: 'POST', body: JSON.stringify(chat) })
+/** Streams the reply to the chat's first message. */
+export const createChat = (chat: ChatRequest) => streamEvents<ChatEvent>('/chats', chat)
 
 /** Filters: search and has_repo. */
 export const listChats = (limit: number, offset: number, filters: Filters = {}) =>
@@ -52,11 +65,9 @@ export const updateChatModel = (id: string, model: string) =>
 export const renameChat = (id: string, title: string) =>
   request<Chat>(`${chatPath(id)}/title`, { method: 'PATCH', body: JSON.stringify({ title }) })
 
-export const sendMessage =(id: string, message: string) =>
-  request<void>(`${chatPath(id)}/messages`, { method: 'POST', body: JSON.stringify({ message }) })
-
-export const cancelChat = (id: string) =>
-  request<void>(`${chatPath(id)}/cancel`, { method: 'POST' })
+/** Streams the reply. */
+export const sendMessage = (id: string, message: string) =>
+  streamEvents<ChatEvent>(`${chatPath(id)}/messages`, { message })
 
 export const deleteChat = (id: string) => request<void>(chatPath(id), { method: 'DELETE' })
 

@@ -35,17 +35,16 @@ VIOLATION_EXIT_CODE = 12
 # Changes to baseline.cfg, and whether the property should hold
 CODE = {"baseline": ({}, True)}
 FINDINGS = {
-    "late-run-process": ({"LateRunProcess": "TRUE"}, False),
     "late-command": ({"LateCommand": "TRUE"}, False),
 }
 BROKEN = {
     name.replace("_", "-"): ({"Variant": f'"{name}"'}, False)
     for name in (
         "no_lock",
+        "no_reply_lock",
         "no_startup_discard",
         "end_before_startup_discard",
-        "end_before_discard",
-        "no_discard_after_exit",
+        "kill_worker_only",
         "save_before_stop",
         "no_delete_if_stop_fails",
         "delete_running",
@@ -57,7 +56,6 @@ BROKEN = {
 
 # Where the real code leaves a VM
 KNOWN_CRASHES = {
-    "late run process": "late-run-process",
     "late command: run": "late-command",
     "late command: reply": "late-command",
 }

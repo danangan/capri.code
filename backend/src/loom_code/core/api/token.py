@@ -1,32 +1,30 @@
-"""The API's password. Clients on this computer read it from a file that only the
-current user can read. VMs, other users and websites can't."""
+"""The API's password. The desktop app creates a new one each time it starts, and gives
+it to the API in an environment variable, so it isn't stored anywhere."""
 
 import hmac
-import secrets
+import os
 from collections.abc import Callable
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from ..security.private_file import create_private_file
-
-# Must match ui/src-tauri/src/background.rs
-TOKEN_PATH = Path.home() / ".loom-code" / "api-token"
+# Must match ui/src-tauri/src/sidecar/api.rs
+TOKEN_ENV = "LOOM_CODE_API_TOKEN"
 MIN_CHARS = 32
 
 
-def load_or_create_token(path: Path = TOKEN_PATH) -> str:
-    create_private_file(path, secrets.token_urlsafe(32).encode())
-    path.chmod(0o600)
-    token = path.read_text().strip()
+def take_token() -> str:
+    """Removes it from the environment, so the API's subprocesses don't get it."""
+    token = os.environ.pop(TOKEN_ENV, "").strip()
     if len(token) < MIN_CHARS:
-        raise ValueError(f"{path} is damaged. Delete it and restart the API.")
+        raise ValueError(
+            f"Set {TOKEN_ENV} to a secret of at least {MIN_CHARS} characters"
+        )
     return token
 
 
-def create_token_check(token: str) -> Callable[..., None]:
+def create_bearer_token_check(token: str) -> Callable[..., None]:
     def check(
         credentials: Annotated[
             HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))

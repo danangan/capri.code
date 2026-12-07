@@ -21,7 +21,7 @@ export function runPaths(run) {
     socket: path.join(dir, 'ctl.sock'),
     state: path.join(dir, 'state.json'),
     db: path.join(home, '.loom-code/data/loom-code.db'),
-    token: path.join(home, '.loom-code/api-token'),
+    token: path.join(dir, 'api-token'),
   }
 }
 

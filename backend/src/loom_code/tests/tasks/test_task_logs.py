@@ -4,9 +4,9 @@ from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from test_context_middleware import CONTEXT_WINDOW, TASK, FakeModel, big_output
 
-from loom_code.core.agent.agent import Agent
 from loom_code.core.agent.log import MessageLogger
 from loom_code.core.agent.middleware import create_context_middleware
+from loom_code.core.agent.task import TaskAgent
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.settings.models import LLMConfig
 
@@ -96,10 +96,10 @@ def test_agent_logs_each_step_before_the_next_one(monkeypatch, tmp_path):
 
     call = {"name": "create_sandbox", "args": {}, "id": "1"}
     monkeypatch.setattr(
-        "loom_code.core.agent.agent.init_chat_model",
+        "loom_code.core.agent.model.init_chat_model",
         lambda **kwargs: Model(messages=iter([AIMessage("", tool_calls=[call])])),
     )
-    agent = Agent(
+    agent = TaskAgent(
         get_llm_config=lambda: LLMConfig.model_validate(
             {"api_url": "http://localhost", "api_key": "x"}
         ),

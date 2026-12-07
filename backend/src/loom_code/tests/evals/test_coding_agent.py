@@ -13,7 +13,7 @@ from harness import BASE_BRANCH, PullRequestOutcome, inspect_pull_request, seed_
 from metrics import LOOM_CODE_METRICS, PullRequestCheck
 from settings import DATASET_PATH, FIXTURES_DIR
 
-from loom_code.core.agent.agent import Agent
+from loom_code.core.agent.task import TaskAgent
 from loom_code.tests.utils.test_container import GiteaTestContainer
 
 dataset = EvaluationDataset()
@@ -22,7 +22,7 @@ dataset.add_goldens_from_json_file(file_path=str(DATASET_PATH))
 
 @observe(type="agent", name="loom-code")
 def run_task(
-    agent: Agent, gitea: GiteaTestContainer, repo: str, instruction: str
+    agent: TaskAgent, gitea: GiteaTestContainer, repo: str, instruction: str
 ) -> PullRequestOutcome:
     try:
         # The metrics grade the pull request, which tasks only open when asked
@@ -49,7 +49,7 @@ def _fixture(golden: Golden | ConversationalGolden) -> str:
     dataset.goldens,
     ids=[f"{_fixture(g)}-{i}" for i, g in enumerate(dataset.goldens)],
 )
-def test_loom_code(golden: Golden, gitea: GiteaTestContainer, agent: Agent):
+def test_loom_code(golden: Golden, gitea: GiteaTestContainer, agent: TaskAgent):
     fixture = _fixture(golden)
     repo = seed_repo(gitea, FIXTURES_DIR / fixture, f"{fixture}-{uuid.uuid4().hex[:8]}")
     outcome = run_task(agent, gitea, repo, golden.input)

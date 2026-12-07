@@ -38,4 +38,3 @@ Steps:
 - All three `Save` buttons have the same name. To save the LLM server, press Enter in one of its fields.
 - The browser blocks the save if a new URL has no key, so the app doesn't show an error. Screenshots may not include the browser's message. Check that the saved URL hasn't changed.
 - Only use the fake token above, and don't enter a real GitHub App key. Saving a GitHub App isn't verified.
-- The background service section isn't shown, as in development.

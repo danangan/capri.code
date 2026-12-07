@@ -1,38 +1,44 @@
 {
   "sync_commit": "8337ffaf59ff1754b41fe1b677338f9e575e4811",
   "covered": {
-    "worker.py": [
-      "_create_sandbox_provider",
-      "_run_command",
-      "_discard_sandbox",
-      "worker",
-      "run"
-    ],
-    "sidecar.py": [
-      "_stop",
-      "_kill_group",
-      "_on_eof",
-      "_watch_stdin",
+    "main.py": [
       "main"
     ],
+    "worker.py": [
+      "_kill_group",
+      "worker"
+    ],
+    "api.py": [
+      "api"
+    ],
+    "core/api/app.py": [
+      "create_app"
+    ],
+    "core/sandbox/provider.py": [
+      "create_sandbox_provider",
+      "discard_sandbox"
+    ],
+    "core/process_lock.py": [
+      "process_lock"
+    ],
     "core/worker/worker.py": [
-      "worker_lock",
+      "_is_cancelling",
       "do_run",
+      "run_tasks",
       "run_worker"
     ],
-    "core/worker/run_process.py": [
-      "_kill",
-      "_is_cancelling",
-      "execute_run"
-    ],
     "core/chats/replies.py": [
-      "run_reply",
-      "run_chats"
+      "ChatService"
     ],
-    "core/agent/agent.py": [
-      "Agent.start_task",
-      "Agent.reply",
-      "Agent._context"
+    "core/agent/context.py": [
+      "AgentContext.close",
+      "agent_context"
+    ],
+    "core/agent/task.py": [
+      "TaskAgent.start_task"
+    ],
+    "core/agent/chat.py": [
+      "ChatAgent.reply"
     ],
     "core/agent/tools.py": [
       "ensure_sandbox"
@@ -101,7 +107,8 @@
       "ChatStore.cancel_running_reply",
       "_RUNNING",
       "_update_chat",
-      "_update_message"
+      "_update_message",
+      "ChatStore.list_chats_with_pending_reply"
     ]
   }
 }

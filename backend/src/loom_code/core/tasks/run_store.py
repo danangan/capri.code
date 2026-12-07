@@ -108,7 +108,7 @@ class RunStore(Store):
             run["results"] = _find_results(run["result"])
         return page
 
-    def finish_run(self, run_id: str, status: RunStatus, result: str):
+    def finish_run(self, run_id: str, status: RunStatus, result: str | None):
         """Does nothing if the run has already ended."""
         with self._transaction() as session:
             _end(session, run_id, status, result)
