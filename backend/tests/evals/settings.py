@@ -4,12 +4,12 @@ from typing import Literal
 from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from loom_code.core.config import ENV_FILE
 from loom_code.core.settings.dto import LLMConfig
 
 EVALS_DIR = Path(__file__).parent
 DATASET_PATH = EVALS_DIR / ".dataset.json"
 FIXTURES_DIR = EVALS_DIR / "repo_fixtures"
+ENV_FILE = EVALS_DIR.parent / ".test.env"
 
 
 class EnvSettings(BaseSettings):
@@ -17,21 +17,31 @@ class EnvSettings(BaseSettings):
         env_file=ENV_FILE,
         env_ignore_empty=True,
         extra="ignore",
-        # Validation errors would otherwise print other values from .env
+        # Validation errors would otherwise print other values from the env file
         hide_input_in_errors=True,
     )
 
 
-class AgentLLMSettings(EnvSettings):
-    """The LLM server of the agent being tested, instead of the one in the app."""
+class AgentSettings(EnvSettings):
+    """The LLM server of an agent being tested, instead of the one in the app."""
 
-    model_config = SettingsConfigDict(env_prefix="LLM_")
-
-    base_url: str
+    # The agents only call OpenAI-compatible APIs
+    llm_provider: Literal["openai"] = "openai"
+    llm_model: str
     api_key: SecretStr
+    api_base_url: str
+    context_window: PositiveInt = 32_768
 
     def to_config(self) -> LLMConfig:
-        return LLMConfig(api_url=self.base_url, api_key=self.api_key)
+        return LLMConfig(api_url=self.api_base_url, api_key=self.api_key)
+
+
+class TaskAgentSettings(AgentSettings):
+    model_config = SettingsConfigDict(env_prefix="TASK_AGENT_")
+
+
+class ChatAgentSettings(AgentSettings):
+    model_config = SettingsConfigDict(env_prefix="CHAT_AGENT_")
 
 
 class JudgeSettings(EnvSettings):

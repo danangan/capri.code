@@ -23,10 +23,6 @@ from .prompts import (
 
 MAX_STEP_CHARS = 300
 TITLE_TIMEOUT_SECONDS = 30
-GITHUB_URLS: Final = {
-    "git_base_url": "https://github.com",
-    "api_base_url": "https://api.github.com",
-}
 
 
 def _describe(tool_call: ToolCall) -> str:
@@ -82,8 +78,11 @@ class ChatAgent:
         sandbox_provider: SandboxProviderProtocol,
         integration_tools: list[BaseTool] | None = None,
         skills: Sequence[Skill] = (),
+        git_base_url: str = "https://github.com",
+        api_base_url: str = "https://api.github.com",
     ):
         set_debug(config.debug)
+        base_urls = {"git_base_url": git_base_url, "api_base_url": api_base_url}
         self._chat_id = chat_id
         self._repo = repos[0] if repos else ""
         self._base_branch = base_branch
@@ -96,14 +95,14 @@ class ChatAgent:
         prompt = self.SYSTEM_PROMPT
         if len(repos) > 1:
             prompt += CHAT_REPOS_PROMPT.format(
-                repos=", ".join(repos), base_branch=base_branch, **GITHUB_URLS
+                repos=", ".join(repos), base_branch=base_branch, **base_urls
             )
         elif repos:
             prompt += CHAT_REPO_PROMPT.format(
-                repo=self._repo, base_branch=base_branch, **GITHUB_URLS
+                repo=self._repo, base_branch=base_branch, **base_urls
             )
         else:
-            prompt += CHAT_NO_REPO_PROMPT.format(**GITHUB_URLS)
+            prompt += CHAT_NO_REPO_PROMPT.format(**base_urls)
         self._agent = build_agent(
             init_chat_model(
                 model_provider="openai",

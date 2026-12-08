@@ -1,7 +1,7 @@
 import base64
 
 import requests
-from loom_code.tests.utils.test_container import GiteaTestContainer
+from utils.test_container import GiteaTestContainer
 
 
 class GiteaHelper:

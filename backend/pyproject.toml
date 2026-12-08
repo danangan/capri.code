@@ -29,7 +29,7 @@ worker = "loom_code.worker:worker"
 cleanup-sandboxes = "loom_code.core.sandbox.cleanup:main"
 
 [tool.pytest.ini_options]
-testpaths = ["src/loom_code/tests"]
+testpaths = ["tests"]
 # pytest-asyncio (pulled in by deepeval) warns when this is unset
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
@@ -56,4 +56,4 @@ dev = [
 # Ruff doesn't know 3.15 yet; 3.14 has the syntax this code uses, such as `except A, B:`
 target-version = "py314"
 # Agent inputs, which must work with the sandbox VM's Python, not this project's
-extend-exclude = ["src/loom_code/tests/evals/repo_fixtures"]
+extend-exclude = ["tests/evals/repo_fixtures"]

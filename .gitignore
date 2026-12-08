@@ -9,6 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .env
+.test.env
 
 # Sandbox cache
 .sandbox/

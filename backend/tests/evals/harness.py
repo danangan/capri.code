@@ -7,10 +7,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from loom_code.tests.utils.test_container import GiteaTestContainer
 from settings import JUDGE
 from slim_trace import MAX_SPAN_CHARS, truncate
 from testcontainers.core.docker_client import DockerClient
+from utils.test_container import GiteaTestContainer
 
 OWNER = "agent"
 BASE_BRANCH = "main"

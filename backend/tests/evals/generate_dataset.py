@@ -3,7 +3,7 @@
 Each fixture repo's files form one context, so every golden is a task on that
 repo; its name is stored in `additional_metadata.fixture`.
 
-    uv run python src/loom_code/tests/evals/generate_dataset.py
+    uv run python tests/evals/generate_dataset.py
 """
 
 import json
