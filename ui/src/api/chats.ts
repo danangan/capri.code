@@ -51,7 +51,8 @@ export type ChatEvent = ChatChunk | ChatError
 const chatPath = (id: string) => `/chats/${encodeURIComponent(id)}`
 
 /** Streams the reply to the chat's first message. */
-export const createChat = (chat: ChatRequest) => streamEvents<ChatEvent>('/chats', chat)
+export const createChat = (chat: ChatRequest, signal?: AbortSignal) =>
+  streamEvents<ChatEvent>('/chats', chat, signal)
 
 /** Filters: search and has_repo. */
 export const listChats = (limit: number, offset: number, filters: Filters = {}) =>
@@ -69,8 +70,8 @@ export const renameChat = (id: string, title: string) =>
   request<Chat>(`${chatPath(id)}/title`, { method: 'PATCH', body: JSON.stringify({ title }) })
 
 /** Streams the reply. */
-export const sendMessage = (id: string, message: string) =>
-  streamEvents<ChatEvent>(`${chatPath(id)}/messages`, { message })
+export const sendMessage = (id: string, message: string, signal?: AbortSignal) =>
+  streamEvents<ChatEvent>(`${chatPath(id)}/messages`, { message }, signal)
 
 export const deleteChat = (id: string) => request<void>(chatPath(id), { method: 'DELETE' })
 

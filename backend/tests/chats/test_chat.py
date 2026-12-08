@@ -1,12 +1,15 @@
 import json
+import time
 from threading import Event, Thread
 
+import anyio
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from pydantic import Field
 
 from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
+from loom_code.core.api.router.chats import _stream
 from loom_code.core.chats import service as service_module
 from loom_code.core.chats.dto import ChatRepos, NewChat, ReplyStatus
 from loom_code.core.chats.service import ChatBusyError, ChatNotFoundError, ChatService
@@ -641,6 +644,35 @@ def test_a_stopped_reply_is_saved_as_failed(chat_service):
     )
     # The chat isn't busy anymore
     assert last(send(chat_service, chat_id, "Again"))["status"] == ReplyStatus.SUCCESS
+
+
+def test_a_disconnect_closes_the_reply_at_its_next_chunk():
+    closed = Event()
+
+    def reply():
+        try:
+            yield {"content": "a"}
+            time.sleep(0.3)
+            yield {"content": "b"}
+            yield {"content": "never sent"}
+        finally:
+            closed.set()
+
+    chunks = reply()
+    sent = []
+
+    async def receive():
+        await anyio.sleep(0.1)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.3"}}
+    anyio.run(_stream(chunks), scope, receive, send)
+    # Still referenced, so it wasn't closed by being garbage collected
+    assert chunks and closed.is_set()
+    assert b"never sent" not in b"".join(m.get("body", b"") for m in sent)
 
 
 def test_repo_is_optional(client):

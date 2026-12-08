@@ -21,14 +21,14 @@ export function NewChat({ models, refreshModels, onCreated }: Props) {
 
   async function send(message: string) {
     if (!model) return
-    const events = createChat({
+    const chat = {
       message,
       repo: repos[0]?.full_name,
       repos: repos.map((r) => r.full_name),
       base_branch: repos[0]?.default_branch,
       model,
-    })
-    onCreated(await startReply(events, message, 0))
+    }
+    onCreated(await startReply((signal) => createChat(chat, signal), message, 0))
   }
 
   return (

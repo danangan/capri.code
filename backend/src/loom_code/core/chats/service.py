@@ -4,7 +4,7 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 
 from langchain.messages import AIMessage, HumanMessage
@@ -82,14 +82,14 @@ class ChatService:
             self._agents.clear()
         self._retire(agents)
 
-    def create_chat(self, chat: NewChat) -> Iterator[dict]:
+    def create_chat(self, chat: NewChat) -> Generator[dict]:
         """See reply"""
         chat_id = self._chat_store.create_chat(
             chat.message, chat.repos, chat.base_branch, chat.model
         )
         return self.reply(chat_id, chat.message)
 
-    def reply(self, chat_id: str, message: str) -> Iterator[dict]:
+    def reply(self, chat_id: str, message: str) -> Generator[dict]:
         """Replies to the message with the chat's history, as OpenAI chat.completion.chunk
         dicts, with the chat's ID added. A step in a delta is a tool call. The reply is
         saved, and the title written, before the end. Raises ChatNotFoundError, or
@@ -98,7 +98,7 @@ class ChatService:
         # Runs the checks
         first = next(chunks)
 
-        def all_chunks() -> Iterator[dict]:
+        def all_chunks() -> Generator[dict]:
             # Unlike itertools.chain, passes close on, which stops the reply
             yield first
             yield from chunks

@@ -1,10 +1,12 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Generator
 from typing import Annotated
 
+import anyio
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, model_validator
+from starlette.concurrency import iterate_in_threadpool
 
 from ...chats.dto import MAX_TITLE_CHARS, ChatRepos, NewChat
 from ...chats.service import ChatBusyError, ChatNotFoundError, ChatService
@@ -71,13 +73,20 @@ def _busy() -> HTTPException:
     )
 
 
-def _stream(chunks: Iterator[dict]) -> StreamingResponse:
+def _stream(chunks: Generator[dict]) -> StreamingResponse:
     """In OpenAI's format: server-sent events with the chunks, then [DONE]"""
 
-    def events():
-        for chunk in chunks:
-            yield f"data: {json.dumps(chunk)}\n\n"
-        yield "data: [DONE]\n\n"
+    async def events():
+        try:
+            async for chunk in iterate_in_threadpool(chunks):
+                yield f"data: {json.dumps(chunk)}\n\n"
+            yield "data: [DONE]\n\n"
+        finally:
+            # Also when the client disconnects, which stops the reply. Otherwise it's
+            # closed when it's garbage collected, in any thread, which can be in the
+            # middle of a transaction that saving the stopped reply then waits for.
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(chunks.close)
 
     return StreamingResponse(
         events(),

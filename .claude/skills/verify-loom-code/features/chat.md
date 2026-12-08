@@ -13,6 +13,7 @@ A user can chat with the agent, see the tools it used and any failures, copy or 
 - `chat-fail` shows why a reply failed.
 - `chat-retry` sends the last message again after a failed reply.
 - `chat-busy` shows that a reply is running, and blocks sending and deleting until it ends.
+- `chat-stop` stops a running reply, which is saved as stopped.
 - `chat-rename` renames a chat from `Chat options`.
 - `chat-history` reopens a saved chat.
 - `chat-delete` deletes a chat from `Chat options`, after confirmation.
@@ -39,8 +40,9 @@ Steps:
 - **Show a failure.** Send a message that fails. Run `v fill "Message" "Now break [fail]"`, `v press Enter`, `v wait "Stub LLM failure" 30`, `v wait "Retry"` and `v capture chat/failed`. The error replaces the third reply, with `Retry` under it.
 - **Retry it.** Run `v click button "Retry"`, `v wait "Retrying…"`, `v wait "Retry" 30`, `v capture chat/retried` and `v db "SELECT COUNT(*) AS messages FROM chat_messages WHERE content = 'Now break [fail]'"`. The message is sent again and fails again. `messages` is 2.
 - **Check the saved data.** Run `v db "SELECT role, content, status, steps FROM chat_messages ORDER BY id"` and `v logs llm`. The database has eight messages. The assistant's statuses are `success`, `success`, `failed` and `failed`, and only the first reply has a step. The log has two `calc` requests, one `title`, one `plain` and two `fail`, all with `verify-model-2`.
-- **Wait during a reply.** Run `v fill "Message" "Take your time [slow]"`, `v press Enter`, `v wait "Working…" 30`, `v click button "Chat options"`, `v wait "A chat can't be deleted during a reply"`, `v capture chat/delete-disabled`, `v press Escape`, `v snapshot`, `v wait "Stub reply: slow" 150`, `v capture chat/slow` and `v db "SELECT role, status FROM chat_messages ORDER BY id DESC LIMIT 2"`. During the reply, the page shows `Working…`, `Send` is disabled and `Delete` is disabled and says why. There's no way to stop it. Both new rows are `success`, and they're only saved once the reply ends.
+- **Wait during a reply.** Run `v fill "Message" "Take your time [slow]"`, `v press Enter`, `v wait "Working…" 30`, `v click button "Chat options"`, `v wait "A chat can't be deleted during a reply"`, `v capture chat/delete-disabled`, `v press Escape`, `v snapshot`, `v wait "Stub reply: slow" 150`, `v capture chat/slow` and `v db "SELECT role, status FROM chat_messages ORDER BY id DESC LIMIT 2"`. During the reply, the page shows `Working…`, `Stop` replaces `Send`, and `Delete` is disabled and says why. Both new rows are `success`, and they're only saved once the reply ends.
 - **Rename it.** Run `v click button "Chat options"`, `v click button "Rename"`, `v fill "Title" "Calculator check"`, `v capture chat/rename`, `v click button "Save"`, `v wait "Calculator check"` and `v db "SELECT title FROM chats"`. The sidebar shows the new title. The chat page has no visible title. `title` is `Calculator check`.
+- **Stop a reply.** Run `v fill "Message" "Stop me [slow]"`, `v press Enter`, `v wait "Working…" 30`, `v click button "Stop"`, `v wait "Stopping…"`, `v capture chat/stopping`, `v wait "The reply was stopped" 150`, `v capture chat/stopped` and `v db "SELECT role, status, content FROM chat_messages ORDER BY id DESC LIMIT 2"`. `Stopping…` stays until the agent's next step, which for `[slow]` is the stub's reply after 2 minutes. Then the reply shows `The reply was stopped` with `Retry`, and it's saved as `failed`.
 - **Reopen from history.** Choose `Chats`, then the chat. Run `v click link "Chats"`, `v open "Calculator check"`, `v wait "Stub reply: calculator returned 42"` and `v capture chat/history`. The saved messages are shown.
 - **Reopen from recent chats.** Open a new chat, then the recent one. Run `v click link "New chat"`, `v click link "Calculator check"` and `v wait "Stub reply: calculator returned 42"`. The same chat opens.
 - **Delete it.** Choose `Chat options`, `Delete`, then confirm. Run `v click button "Chat options"`, `v click button "Delete"`, `v wait "Delete this chat?"`, `v capture chat/delete-confirm`, `v click button "Delete"` and `v wait "Choose a repository to let the agent work on it"`. The new chat page opens.
@@ -48,7 +50,7 @@ Steps:
 
 ## Gotchas
 
-- During a reply, `Send` is disabled. Wait for the reply before sending another message.
+- During a reply, `Stop` replaces `Send`. After `Stop`, sending stays disabled until the stopped reply is saved.
 - `Delete` in `Chat options` is disabled while this page is showing a running reply. After a reload mid-reply it's enabled, and the API refuses with 409 "Wait for the current reply to finish".
 - A reply's messages are only saved when it ends, so `v db` shows nothing for it until then.
 - The confirmation's `Delete` button has the same name as the menu item that opens it. Wait for the question before choosing it.

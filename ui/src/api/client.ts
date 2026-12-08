@@ -32,9 +32,14 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : res.json()
 }
 
-/** POSTs the body, and yields the server-sent events' JSON data until `[DONE]`. */
-export async function* streamEvents<T>(path: string, body: unknown): AsyncGenerator<T> {
-  const res = await send(path, { method: 'POST', body: JSON.stringify(body) })
+/** POSTs the body, and yields the server-sent events' JSON data until `[DONE]`. Aborting
+ *  `signal` closes the stream, which stops the reply on the server. */
+export async function* streamEvents<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): AsyncGenerator<T> {
+  const res = await send(path, { method: 'POST', body: JSON.stringify(body), signal })
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   for (;;) {

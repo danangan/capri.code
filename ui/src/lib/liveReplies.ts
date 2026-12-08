@@ -9,11 +9,14 @@ export interface LiveReply {
   steps: string[]
   error: string | null
   done: boolean
+  /** Stopped by the user. The server saves it as stopped once it notices. */
+  stopped: boolean
   /** How many messages the chat had before. The reply is in a chat that has more. */
   after: number
 }
 
 const replies = new Map<string, LiveReply>()
+const controllers = new Map<string, AbortController>()
 const listeners = new Set<() => void>()
 
 function update(chatId: string, change: Partial<LiveReply>) {
@@ -27,11 +30,18 @@ function update(chatId: string, change: Partial<LiveReply>) {
  * Reads the first event, so request errors are thrown, and returns the chat's ID. The
  * rest is read in the background, also after the chat's page closes.
  */
-export async function startReply(events: AsyncGenerator<ChatEvent>, message: string, after: number) {
+export async function startReply(
+  start: (signal: AbortSignal) => AsyncGenerator<ChatEvent>,
+  message: string,
+  after: number,
+) {
+  const controller = new AbortController()
+  const events = start(controller.signal)
   const first = await events.next()
   if (first.done) throw new Error('No reply')
   const chatId = first.value.chat_id
-  replies.set(chatId, { message, content: '', steps: [], error: null, done: false, after })
+  controllers.set(chatId, controller)
+  replies.set(chatId, { message, content: '', steps: [], error: null, done: false, stopped: false, after })
   listeners.forEach((listener) => listener())
   void (async () => {
     try {
@@ -46,12 +56,18 @@ export async function startReply(events: AsyncGenerator<ChatEvent>, message: str
         if (step) update(chatId, { steps: [...reply.steps, step] })
       }
     } catch (e) {
-      update(chatId, { error: errorMessage(e) })
+      if (!replies.get(chatId)?.stopped) update(chatId, { error: errorMessage(e) })
     } finally {
+      controllers.delete(chatId)
       update(chatId, { done: true })
     }
   })()
   return chatId
+}
+
+export function stopReply(chatId: string) {
+  update(chatId, { stopped: true })
+  controllers.get(chatId)?.abort()
 }
 
 export function clearReply(chatId: string) {

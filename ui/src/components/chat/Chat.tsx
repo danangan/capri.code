@@ -11,7 +11,7 @@ import {
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { ModelSelect } from '@/components/common/ModelSelect'
 import { RepoMultiSelect } from '@/components/common/RepoMultiSelect'
-import { clearReply, startReply, useLiveReply, type LiveReply } from '@/lib/liveReplies'
+import { clearReply, startReply, stopReply, useLiveReply, type LiveReply } from '@/lib/liveReplies'
 import { modelProblem } from '@/lib/models'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,7 +24,7 @@ const POLL_MS = 1500
 
 /** Shown until the saved chat has them */
 function liveMessages(live: LiveReply): Message[] {
-  const status = live.error ? 'failed' : live.done ? 'success' : 'running'
+  const status = live.stopped ? 'cancelling' : live.error ? 'failed' : live.done ? 'success' : 'running'
   return [
     { id: -2, role: 'user', content: live.message, status: 'success', steps: [], created_at: '' },
     { id: -1, role: 'assistant', content: live.error ?? live.content, status, steps: live.steps, created_at: '' },
@@ -52,14 +52,18 @@ export function Chat({ id, onSent, onDeleted }: Props) {
   const saved = chat !== null && live !== undefined && chat.messages.length > live.after
   const messages = [...(chat?.messages ?? []), ...(live && chat && !saved ? liveMessages(live) : [])]
   const last = messages[messages.length - 1]
-  const replying = live !== undefined && !live.done
+  const stopping = live !== undefined && live.stopped && !saved
+  const replying = (live !== undefined && !live.done) || stopping
 
   useEffect(() => {
-    if (live?.done && !saved) {
-      // Has the reply, and the title written after the first one
-      refresh().then(() => onSentRef.current())
-    }
-  }, [live?.done, saved, refresh])
+    if (!live?.done || saved) return
+    // Has the reply, and the title written after the first one
+    refresh().then(() => onSentRef.current())
+    if (!live.stopped) return
+    // The server saves a stopped reply at the agent's next step
+    const timer = setInterval(refresh, POLL_MS)
+    return () => clearInterval(timer)
+  }, [live?.done, live?.stopped, saved, refresh])
   useEffect(() => {
     if (saved) clearReply(id)
   }, [saved, id])
@@ -76,7 +80,7 @@ export function Chat({ id, onSent, onDeleted }: Props) {
   }
 
   async function send(message: string) {
-    await startReply(sendMessage(id, message), message, chat!.messages.length)
+    await startReply((signal) => sendMessage(id, message, signal), message, chat!.messages.length)
   }
 
   const previous = messages[messages.length - 2]
@@ -94,6 +98,8 @@ export function Chat({ id, onSent, onDeleted }: Props) {
           <MessageInput
             onSend={send}
             disabled={replying || (last && isActive(last.status)) || modelProblem(models) !== null}
+            onStop={() => stopReply(id)}
+            replyState={stopping ? 'stopping' : replying ? 'active' : 'idle'}
           />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <RepoMultiSelect
