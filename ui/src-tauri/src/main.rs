@@ -29,6 +29,17 @@ fn main() {
             }
             app.manage(state);
 
+            // `npm run app:dev` names it "loom.code - dev", so it isn't mistaken for the
+            // installed app
+            if tauri::is_dev() {
+                if let (Some(window), Some(name)) = (
+                    app.get_webview_window("main"),
+                    app.config().product_name.clone(),
+                ) {
+                    window.set_title(&name)?;
+                }
+            }
+
             // An upgrade can take a while, so the window opens first
             let app = app.handle().clone();
             thread::spawn(move || {

@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "build:sidecar": "./scripts/build-sidecar.sh",
     "tauri": "tauri",
-    "app:dev": "tauri dev --config '{\"bundle\":{\"externalBin\":[]}}'",
+    "app:dev": "tauri dev --config '{\"productName\":\"loom.code - dev\",\"bundle\":{\"externalBin\":[]}}'",
     "app:build": "tauri build"
   },
   "dependencies": {
