@@ -53,7 +53,7 @@ def llm(user_config_store):
 
 @pytest.fixture
 def chat_service(
-    monkeypatch, chat_store, user_config_store, integration_service, skill_store
+    monkeypatch, chat_store, user_config_store, api_integration_service, skill_store
 ):
     """Replies with the agents `use` gives it, a new FakeAgent by default. A function
     in their place is called with the chat's settings. `created` has them."""
@@ -70,7 +70,7 @@ def chat_service(
         chat_store,
         user_config_store,
         None,  # ty: ignore[invalid-argument-type]
-        integration_service,
+        api_integration_service,
         skill_store,
         context_window=32_768,
     )

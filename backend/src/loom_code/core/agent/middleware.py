@@ -9,8 +9,8 @@ from langchain.messages import AIMessage, ToolMessage
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
-from ..integrations.base import IntegrationError
 from ..security.redaction import PLACEHOLDER, redact
+from .api_tools import IntegrationError
 
 logger = logging.getLogger(__name__)
 

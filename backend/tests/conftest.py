@@ -9,20 +9,18 @@ from shared import API_TOKEN, APP_DATA_DIR, DEFAULT_MODEL
 
 from loom_code.core.agent.chat import Done, Step, Token
 from loom_code.core.api.api import _create_app as create_app
+from loom_code.core.api_integration.service import ApiIntegrationService
+from loom_code.core.api_integration.store import ApiIntegrationStore
 from loom_code.core.chats.store import ChatStore
 from loom_code.core.config import Config
 from loom_code.core.db.store import BaseStore
 from loom_code.core.git.dto import Repository
 from loom_code.core.git.github import GitHubUnavailableError
-from loom_code.core.integrations.registry import INTEGRATIONS
-from loom_code.core.integrations.service import IntegrationService
-from loom_code.core.integrations.store import InstanceStore
 from loom_code.core.llm import LLMUnavailableError, pick_default_model
 from loom_code.core.settings.store import open_cipher, open_user_config_store
 from loom_code.core.skills.dto import ExtractionResult, SkillImportError
 from loom_code.core.skills.store import SkillStore
 from loom_code.core.tasks.dto import TaskStatus
-from loom_code.core.variables.store import VariableStore
 
 collect_ignore = ["evals"]
 
@@ -178,15 +176,9 @@ def user_config_store(tmp_path):
 
 
 @pytest.fixture
-def variable_store(tmp_path):
-    return VariableStore(tmp_path / "test.db", open_cipher(tmp_path / "test.db"))
-
-
-@pytest.fixture
-def integration_service(tmp_path, variable_store):
-    return IntegrationService(
-        INTEGRATIONS, InstanceStore(tmp_path / "test.db"), variable_store
-    )
+def api_integration_service(tmp_path):
+    path = tmp_path / "test.db"
+    return ApiIntegrationService(ApiIntegrationStore(path, open_cipher(path)))
 
 
 class FakeSkillExtractor:

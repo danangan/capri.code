@@ -2,13 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type Section = 'chat' | 'task'
 
-export type SettingsPage = 'general' | 'variables' | 'integrations'
-
-/** A variable or secret to add or replace. */
-export interface VariableTarget {
-  name: string
-  secret: boolean
-}
+export type SettingsPage = 'general' | 'api-integrations'
 
 export type Route =
   | { section: Section; view: 'new' | 'history' }
@@ -18,10 +12,8 @@ export type Route =
   | {
       section: 'settings'
       page: SettingsPage
-      /** For the variables page. */
-      target: VariableTarget | null
-      /** For the integrations page, or null for all of them. */
-      integrationId: string | null
+      /** On the API integrations page, shows the form to add one. */
+      adding: boolean
     }
 
 const PATHS: Record<Section, string> = { chat: '#/chats', task: '#/tasks' }
@@ -30,11 +22,7 @@ export const skillsHref = '#/skills'
 const settingsHref = '#/settings'
 export const settingsPageHref = (page: SettingsPage) =>
   page === 'general' ? settingsHref : `${settingsHref}/${page}`
-export const integrationHref = (id: string) =>
-  `${settingsPageHref('integrations')}/${encodeURIComponent(id)}`
-/** Opens the form with its name and type already filled in. */
-export const variableHref = ({ name, secret }: VariableTarget) =>
-  `${settingsPageHref('variables')}?${new URLSearchParams({ name, secret: String(secret) })}`
+export const newApiIntegrationHref = `${settingsPageHref('api-integrations')}/new`
 export const historyHref = (section: Section) => PATHS[section]
 export const newHref = (section: Section) => `${PATHS[section]}/new`
 export const detailHref = (section: Section, id: string) =>
@@ -43,15 +31,10 @@ export const editTaskHref = (id: string) => `${detailHref('task', id)}/edit`
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
-  const settings = hash.match(/^#\/settings(?:\/(variables|integrations))?(?:\/([^/?]+))?(?:\?(.*))?$/)
+  const settings = hash.match(/^#\/settings(?:\/(api-integrations)(\/new)?)?$/)
   if (settings) {
     const page = (settings[1] ?? 'general') as SettingsPage
-    const query = new URLSearchParams(settings[3])
-    const name = query.get('name')
-    const target = name ? { name, secret: query.get('secret') === 'true' } : null
-    const integrationId =
-      page === 'integrations' && settings[2] ? decodeURIComponent(settings[2]) : null
-    return { section: 'settings', page, target, integrationId }
+    return { section: 'settings', page, adding: settings[2] !== undefined }
   }
   const match = hash.match(/^#\/(chats|tasks)(?:\/(.+))?$/)
   if (!match) return { section: 'task', view: 'new' }

@@ -29,7 +29,7 @@ flowchart TB
 
 | Component | Location | Responsibility |
 | --- | --- | --- |
-| React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, integrations. Talks to the API through Tauri's HTTP plugin. |
+| React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
 | API | [core/app](../backend/src/loom_code/core/app) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [core/app/router](../backend/src/loom_code/core/app/router), are token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.py](../backend/src/loom_code/core/chats/service.py)). |
 | Worker | [core/worker](../backend/src/loom_code/core/worker) | Does due or pending task runs on a thread, one at a time, and cleans up interrupted runs' sandboxes. |
@@ -38,9 +38,8 @@ flowchart TB
 | Sandbox | [core/sandbox](../backend/src/loom_code/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
 | Git/GitHub | [core/git](../backend/src/loom_code/core/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
 | Settings | [core/settings](../backend/src/loom_code/core/settings) | Single-row user config: LLM, GitHub, sandbox. Secrets encrypted at rest. |
-| Integrations | [core/integrations](../backend/src/loom_code/core/integrations) | Jira, Linear, Sentry, Confluence, Notion, Context7 tool instances; tools run in the backend, not the sandbox. |
+| API integrations | [core/api_integration](../backend/src/loom_code/core/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/api_tools.py](../backend/src/loom_code/core/agent/api_tools.py). |
 | Skills | [core/skills](../backend/src/loom_code/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
-| Variables | [core/variables](../backend/src/loom_code/core/variables) | Named secrets (encrypted) and plain variables available to integrations. |
 | Security | [core/security](../backend/src/loom_code/core/security) | Fernet encryption, secret redaction, private file permissions. |
 | Entry points | [app.py](../backend/src/loom_code/app.py), [worker.py](../backend/src/loom_code/worker.py), [db.py](../backend/src/loom_code/db.py), [main.py](../backend/src/loom_code/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/loom_code/core/agent/chat.py) and [core/agent/task.py](../backend/src/loom_code/core/agent/task.py) builds each agent. |
 
@@ -63,8 +62,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | `/runs` | logs by run |
 | `/chats` | create, list, get, rename, change model, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
-| `/variables` | list, put, delete |
-| `/integrations` | list, create, update, delete instances |
+| `/api-integrations` | list, create, delete |
 | `/skills` | list, extract from text, extract from GitHub, update, enable/disable, delete |
 | `/models`, `/repos` | LLM model list, GitHub repository list |
 
@@ -87,7 +85,7 @@ erDiagram
   CHATS ||--o{ CHAT_MESSAGES : "has"
 ```
 
-Standalone tables: `user_config`, `variables`, `integration_instances`, `skills`, `system_data`.
+Standalone tables: `user_config`, `api_integrations`, `skills`, `system_data`.
 
 ### tasks
 
@@ -131,13 +129,11 @@ A single row (`id = 1`) holding JSON for `llm`, `github`, `sandbox`, and `agent`
 
 The Fernet key is derived from a random salt in `system_data` plus `~/.loom-code/data/loom-code.key`. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
 
-### variables
+### api_integrations
 
-`name`, `value`, `secret`, `updated_at`. Secrets are encrypted; the API never returns their values.
+`id`, unique `name`, `description`, `auth_method` (only `bearer_token`), `base_url` (no trailing slash), Fernet-encrypted `secret`, and timestamps. The API never returns the secret.
 
-### integration_instances
-
-One row per configured instance: `integration_id`, display `name`, `slug` (used in tool names), status, JSON `secrets` (names only), JSON `static` (plain values), and timestamps. `UNIQUE (integration_id, slug)` keeps tool names unique.
+The agent gets two tools while there's at least one: `discover_api_integrations` lists names, descriptions and base URLs, and `authenticated_curl` builds a `curl` command from the API's name, a path, a method, headers and a body, adds `Authorization: Bearer <secret>`, and runs it in the sandbox. It refuses URLs on another origin or outside the base path, `..` segments, and an `Authorization` header of the agent's own, and replaces the secret in the output.
 
 ### skills
 

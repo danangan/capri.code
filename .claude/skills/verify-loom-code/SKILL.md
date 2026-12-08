@@ -11,7 +11,7 @@ description: Drives the loom.code desktop app's real React UI, API, worker and S
 | --- | --- |
 | React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js), which streams API responses as Tauri's HTTP plugin does |
 | API, token check, worker, chat replies and task runs | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
-| Agent loop and calculator tool | GitHub: not set up<br>Jira: [fake-jira.mjs](scripts/fake-jira.mjs) |
+| Agent loop, calculator tool and API integrations' discovery | GitHub: not set up<br>APIs the agent calls: not set up |
 | SQLite (SQLCipher) and secret encryption | Lima: the stub never asks for a sandbox |
 
 Each run has its own home folder, database, token, Lima folder and ports, so runs with different names can be used at the same time. The backend doesn't get your environment variables or load `.env`. Its proxy settings block requests to other computers, but only for clients that use them. This isn't an OS sandbox: **don't add stub scenarios that run commands, turn off the app's sandbox, or enter real keys.**
@@ -78,9 +78,7 @@ Text in the user's message or the task's instruction chooses the stub's response
 | --- | --- |
 | `[calc]` | Calls the real calculator, then replies `Stub reply: calculator returned 42` |
 | `[code]` | Replies with Markdown that has a code block and a link, starting with `Stub reply: code` |
-| `[jira]` | Gets `WEB-1` with the Jira instance named `Web shop`, then replies `Stub reply: Jira returned …`, or `Stub reply: no Jira tools` if the agent doesn't have its tools |
-| `[jira:home]` | The same, with the instance named `Home` |
-| `[jira-comment]` | The same as `[jira]`, but adds a comment |
+| `[api]` | Calls `discover_api_integrations` and replies `Stub reply: APIs …` with what it returned, or `Stub reply: no API integrations` if the agent doesn't have the tool |
 | `[skill]` | Gets the `review-code` skill and replies with its instructions, or with `Stub reply: no skills` if none are enabled |
 | `Stub skill: <name>` in a file that skills are extracted from | Returns a skill with that name, for each one |
 | `[slow]` | Waits 2 minutes, then replies `Stub reply: slow` |

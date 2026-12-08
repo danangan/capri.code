@@ -1,9 +1,9 @@
 import pytest
 from langchain.messages import AIMessage, HumanMessage
-from langchain.tools import tool
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from shared import do_run, start_next_run, task_service
 
+from loom_code.core.agent.api_tools import create_api_tools
 from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
 from loom_code.core.agent.prompts import (
     BASE_PROMPT,
@@ -15,6 +15,7 @@ from loom_code.core.agent.prompts import (
 )
 from loom_code.core.agent.task import TaskAgent
 from loom_code.core.api.router.tasks import Task as TaskRequest
+from loom_code.core.api_integration.dto import ApiIntegration
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.settings.dto import LLMConfig
 from loom_code.core.skills.dto import Skill
@@ -36,6 +37,13 @@ SKILL = Skill(
     enabled=True,
     updated_at="2026-12-02",
 )
+API = ApiIntegration(
+    name="Shop",
+    description="The web shop's API",
+    auth_method="bearer_token",
+    base_url="https://shop.example.com/api",
+    secret="shop-secret",
+)
 REPOS = [[], ["owner/repo"], ["owner/a", "owner/b"]]
 
 
@@ -47,12 +55,6 @@ class VMProvider:
     def stop(self, id): ...
 
     def run_command(self, id, command): ...
-
-
-@tool
-def jira_shop_get_issue(issue_key: str) -> str:
-    """Web shop: get a Jira issue."""
-    return issue_key
 
 
 @pytest.fixture
@@ -92,7 +94,7 @@ def make_agent(monkeypatch, tmp_path, seen):
     ):
         """A ChatAgent for chat_repos, if given, or else a TaskAgent for repos"""
         provider = WorkspaceSandboxProvider(tmp_path) if sandbox_off else VMProvider()
-        integration_tools = [jira_shop_get_issue] if extras else []
+        integration_tools = create_api_tools([API]) if extras else []
         skills = [SKILL] if extras else []
         if chat_repos is not None:
             return ChatAgent(
@@ -153,7 +155,7 @@ def test_every_task_prompt_starts_with_the_base_rules(
     assert system.endswith(RESULTS_PROMPT)
     assert ("<no_sandbox>" in system) == sandbox_off
     assert (VMProvider.instructions in system) == (not sandbox_off)
-    assert ("jira_shop_get_issue" in system) == extras
+    assert ("discover_api_integrations" in system) == extras
     assert ("- review-code: Use it for reviews" in system) == extras
     assert ("default branch, unless the task names another branch" in system) == bool(
         repos
@@ -168,7 +170,7 @@ def test_every_task_prompt_starts_with_the_base_rules(
     parts = [BASE_PROMPT, instructions, TASK_RULES_PROMPT]
     parts += ["default branch, unless the task names another branch"] if repos else []
     parts += [provider]
-    parts += ["jira_shop_get_issue", "review-code"] if extras else []
+    parts += ["discover_api_integrations", "review-code"] if extras else []
     assert_in_order(system, [*parts, RESULTS_PROMPT])
 
 
@@ -194,7 +196,7 @@ def test_every_chat_prompt_starts_with_the_base_rules(
         if sandbox_off
         else VMProvider.instructions
     )
-    extra = ["jira_shop_get_issue", "review-code"] if extras else []
+    extra = ["discover_api_integrations", "review-code"] if extras else []
     assert_in_order(system, [BASE_PROMPT, CHAT_PROMPT, provider, *extra])
 
 

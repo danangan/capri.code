@@ -1,9 +1,8 @@
 // OpenAI-compatible stub. The user's message picks the scenario: [calc], [code], [slow],
-// [fail], [jira], [jira-comment], [skill] or a plain reply. The Jira ones use the instance
-// named Web shop, or another one, such as [jira:home]. A chat title request gets the first
-// line of the chat's first message, so the chat keeps the title it started with. To extract
-// skills, it makes one for each "Stub skill: <name>" line in the file. It never calls tools
-// that run commands. The Jira tools only use the network, and the URL set in the run.
+// [fail], [api], [skill] or a plain reply. A chat title request gets the first line of the
+// chat's first message, so the chat keeps the title it started with. To extract skills, it
+// makes one for each "Stub skill: <name>" line in the file. It never calls tools that run
+// commands, so it never calls authenticated_curl, which needs the sandbox.
 import http from 'node:http'
 
 const MODELS = ['verify-model', 'verify-model-2']
@@ -30,12 +29,6 @@ const callTool = (name, args) => ({
     },
   ],
 })
-
-function answerWithJira(name, args, tool, toolNames) {
-  if (!toolNames.includes(name)) return { scenario: 'jira', content: 'Stub reply: no Jira tools' }
-  if (tool) return { scenario: 'jira', content: `Stub reply: Jira returned ${tool.content}` }
-  return { scenario: 'jira', ...callTool(name, args) }
-}
 
 function extractSkills(prompt) {
   const names = [...prompt.matchAll(/Stub skill: ([\w-]+)/g)].map((match) => match[1])
@@ -71,13 +64,10 @@ function answer(messages, toolNames) {
   if (prompt.includes('[fail]')) return { scenario: 'fail' }
   if (prompt.includes('[slow]')) return { scenario: 'slow', content: 'Stub reply: slow' }
   if (prompt.includes('[code]')) return { scenario: 'code', content: CODE_REPLY }
-  const jira = prompt.match(/\[jira(-comment)?(?::(\w+))?\]/)
-  if (jira) {
-    const [, isComment, instance = 'web_shop'] = jira
-    const args = { issue_key: 'WEB-1' }
-    return isComment
-      ? answerWithJira(`jira_${instance}_add_comment`, { ...args, comment: 'Comment from the agent' }, tool, toolNames)
-      : answerWithJira(`jira_${instance}_get_issue`, args, tool, toolNames)
+  if (prompt.includes('[api]')) {
+    if (!toolNames.includes('discover_api_integrations')) return { scenario: 'api', content: 'Stub reply: no API integrations' }
+    if (tool) return { scenario: 'api', content: `Stub reply: APIs ${tool.content}` }
+    return { scenario: 'api', ...callTool('discover_api_integrations', {}) }
   }
   if (!prompt.includes('[calc]')) return { scenario: 'plain', content: 'Stub reply: ok' }
   if (tool) return { scenario: 'calc', content: `Stub reply: calculator returned ${tool.content}` }

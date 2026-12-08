@@ -34,11 +34,11 @@ const USAGE = `usage: verify [--run <name>] <command>
 
   api <method> <path> [json]      Call the API with this run's token
   db <sql> [backup]               Query this run's database, or its backup (read-only)
-  url <api|llm|jira>              Print a server's URL
-  logs <api|worker|llm|jira|browser|supervisor>`
+  url <api|llm>                   Print a server's URL
+  logs <api|worker|llm|browser|supervisor>`
 
 const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-text', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api']
-const LOGS = ['api', 'worker', 'llm', 'jira', 'browser', 'supervisor']
+const LOGS = ['api', 'worker', 'llm', 'browser', 'supervisor']
 const UP_MS = 240_000
 const DOWN_MS = 30_000
 
@@ -231,7 +231,7 @@ async function perform() {
   if (!existsSync(paths.state)) throw new Error(`Run "${run}" isn't up`)
   if (command === 'url') {
     const url = JSON.parse(readFileSync(paths.state, 'utf8'))[`${args[0]}Url`]
-    if (!url) throw new Error('Choose api, llm or jira')
+    if (!url) throw new Error('Choose api or llm')
     return url
   }
   if (command === 'db') return db(...args)

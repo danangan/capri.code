@@ -8,13 +8,13 @@ from threading import Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..agent.api_tools import create_api_tools
 from ..agent.task import TaskAgent
+from ..api_integration.service import ApiIntegrationService
+from ..api_integration.store import ApiIntegrationStore
 from ..config import Config
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
-from ..integrations.registry import INTEGRATIONS
-from ..integrations.service import IntegrationService
-from ..integrations.store import InstanceStore
 from ..sandbox.provider import create_sandbox_provider, discard_sandbox
 from ..security.redaction import redact
 from ..settings.store import open_cipher, open_user_config_store
@@ -23,7 +23,6 @@ from ..tasks.dto import RunDTO, RunStatus
 from ..tasks.run_store import RunStore
 from ..tasks.service import TaskService
 from ..tasks.task_store import TaskStore
-from ..variables.store import VariableStore
 from .process_lock import process_lock
 
 logger = logging.getLogger(__name__)
@@ -108,9 +107,9 @@ class Worker:
         config = self._config
         path = config.database_path
         user_config_store = open_user_config_store(path)
-        integration_service = IntegrationService(
-            INTEGRATIONS, InstanceStore(path), VariableStore(path, open_cipher(path))
-        )
+        api_integrations = ApiIntegrationService(
+            ApiIntegrationStore(path, open_cipher(path))
+        ).list_for_agent()
         return TaskAgent(
             # Not the task's ID, since each run needs an empty folder and its own VM
             run.id,
@@ -127,7 +126,7 @@ class Worker:
             sandbox_provider=create_sandbox_provider(user_config_store),
             system_prompt=run.system_prompt,
             debug_mode=config.debug,
-            integration_tools=integration_service.create_tools(),
+            integration_tools=create_api_tools(api_integrations),
             skills=SkillStore(path).list_enabled(),
         )
 

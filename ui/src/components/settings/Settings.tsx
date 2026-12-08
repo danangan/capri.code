@@ -1,22 +1,19 @@
 import { PageLayout } from '@/components/page/PageLayout'
-import type { SettingsPage, VariableTarget } from '@/hooks/useHashRoute'
+import type { SettingsPage } from '@/hooks/useHashRoute'
 import { SETTINGS_LABELS } from '@/lib/settings'
+import { ApiIntegrationSettings } from './apiIntegrations/ApiIntegrationSettings'
 import { GeneralSettings } from './GeneralSettings'
-import { IntegrationSettings } from './integrations/IntegrationSettings'
-import { VariableSettings } from './variables/VariableSettings'
 
 interface Props {
   page: SettingsPage
-  target: VariableTarget | null
-  integrationId: string | null
+  adding: boolean
 }
 
-export function Settings({ page, target, integrationId }: Props) {
+export function Settings({ page, adding }: Props) {
   return (
     <PageLayout title={SETTINGS_LABELS[page]}>
       {page === 'general' && <GeneralSettings />}
-      {page === 'integrations' && <IntegrationSettings integrationId={integrationId} />}
-      {page === 'variables' && <VariableSettings target={target} />}
+      {page === 'api-integrations' && <ApiIntegrationSettings adding={adding} />}
     </PageLayout>
   )
 }

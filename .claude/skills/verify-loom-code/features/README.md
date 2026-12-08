@@ -8,7 +8,7 @@ Read this before driving the app, then follow the matching feature file.
 - Use a new run for each feature file: `v up` (or the command in its preconditions), then `v doctor` with every check `ok`.
 - Unless the file says otherwise, the run has no chats or tasks. It has the stub LLM server's settings but no GitHub settings, and its sandbox setting is on.
 - Never drive a run you didn't start.
-- [feature.json](../../../../feature.json) at the repo root hides features in the UI only; the API still serves them. Skills, and every integration but Jira and Confluence, are hidden now. Report steps that need a hidden feature as unreachable, naming its flag. Don't change the file to reach them.
+- [feature.json](../../../../feature.json) at the repo root hides features in the UI only; the API still serves them. Skills are hidden now. Report steps that need a hidden feature as unreachable, naming its flag. Don't change the file to reach them.
 
 ## Driving conventions
 
@@ -35,8 +35,7 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Chat](./chat.md): new chats, follow-up messages, tool steps, failures, history and deletion.
 - [Create a task](./create-task.md): one-time and scheduled tasks with a system prompt, a timeout, one or more repositories, and choosing a model. **Choosing a repository needs GitHub, so that step fails.**
 - [Manage tasks](./manage-tasks.md): the task page, history, results, logs, run filters, failures, editing, cancelling, retrying, schedules and deletion.
-- [Secrets](./variables.md): adding, replacing and deleting encrypted secrets, without showing them.
-- [Integrations](./integrations.md): exploring them, adding several instances of Jira with their own secrets and static values, their tools in chats and tasks, errors, editing, disabling and deleting.
+- [API integrations](./api-integrations.md): adding APIs with an encrypted bearer token, the agent discovering them, duplicate names and deleting them.
 - [Upgrade a database](./upgrade.md): data from an older version, interrupted and queued work, and the backup.
 - [Search the history](./search-history.md): searching and filtering chats and tasks, and task titles.
 - [Bulk delete](./bulk-delete.md): selecting and deleting several chats or tasks, and keeping ones that are running.

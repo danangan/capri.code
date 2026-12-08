@@ -37,8 +37,7 @@ function App() {
   function renderPage() {
     if (route.section === 'skills') return isEnabled('skills') ? <Skills /> : null
     if (route.section === 'settings') {
-      const { page, target, integrationId } = route
-      return <Settings page={page} target={target} integrationId={integrationId} />
+      return <Settings page={route.page} adding={route.adding} />
     }
 
     if (route.section === 'chat') {

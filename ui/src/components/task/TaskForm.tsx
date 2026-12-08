@@ -287,7 +287,7 @@ export function TaskForm({ models, refreshModels, task, onSaved, onCancel }: Pro
             <p id="system-prompt-help" className="text-muted-foreground text-sm">
               Your own instructions replace the default ones for this task. The agent still follows
               its base rules, such as keeping secrets out of its work, and still has the sandbox
-              and integrations.
+              and API integrations.
             </p>
           </div>
         </details>

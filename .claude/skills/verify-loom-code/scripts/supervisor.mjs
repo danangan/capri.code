@@ -10,7 +10,6 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { fingerprint, PYTHON, REPO, runPaths, SKILL } from './common.mjs'
-import { startFakeJira } from './fake-jira.mjs'
 import { startFakeLLM } from './fake-llm.mjs'
 
 const [run, artifacts] = process.argv.slice(2)
@@ -373,12 +372,6 @@ async function main() {
     llm.closeAllConnections()
     llm.close()
   })
-  const jira = await startFakeJira(logTo('jira'))
-  cleanups.push(async () => {
-    jira.closeAllConnections()
-    jira.close()
-  })
-  const jiraUrl = `http://127.0.0.1:${jira.address().port}`
   const llmUrl = `http://127.0.0.1:${llm.address().port}/v1`
   const apiPort = await freePort()
   const apiUrl = `http://127.0.0.1:${apiPort}`
@@ -407,7 +400,7 @@ async function main() {
   const uiUrl = `http://127.0.0.1:${uiPort}`
   await startUI(uiPort)
   const page = await openPage(uiUrl, apiUrl)
-  const state = { run, pid: process.pid, artifacts, source, apiUrl, uiUrl, llmUrl, jiraUrl }
+  const state = { run, pid: process.pid, artifacts, source, apiUrl, uiUrl, llmUrl }
   await serve(createCommands(page, apiUrl, state))
   writeFileSync(paths.state, JSON.stringify(state, null, 2))
 }

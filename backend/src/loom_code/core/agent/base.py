@@ -32,8 +32,7 @@ def _join_prompts(
     user's own instructions, can't remove it."""
     parts = [BASE_PROMPT, *mode, sandbox]
     if integration_tools:
-        names = ", ".join(tool.name for tool in integration_tools)
-        parts.append(INTEGRATION_PROMPT.format(tools=names))
+        parts.append(INTEGRATION_PROMPT)
     if skills:
         lines = [f"- {skill.name}: {skill.description}" for skill in skills]
         parts.append(SKILL_PROMPT.format(skills="\n".join(lines)))

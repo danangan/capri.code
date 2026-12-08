@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from langchain.messages import AIMessage, HumanMessage
 from langchain_core.messages import BaseMessage, messages_from_dict, messages_to_dict
 
+from ..agent.api_tools import create_api_tools
 from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
+from ..api_integration.service import ApiIntegrationService
 from ..db.store import Page, Row
-from ..integrations.service import IntegrationService
 from ..sandbox.provider import create_sandbox_provider
 from ..security.redaction import redact
 from ..settings.dto import LLMConfig
@@ -55,7 +56,7 @@ class ChatService:
         chat_store: ChatStore,
         user_config_store: UserConfigStore,
         git_helper: GitHelperProtocol,
-        integration_service: IntegrationService,
+        api_integration_service: ApiIntegrationService,
         skill_store: SkillStore,
         context_window: int,
         debug: bool = False,
@@ -65,7 +66,7 @@ class ChatService:
         self._debug = debug
         self._user_config_store = user_config_store
         self._git_helper = git_helper
-        self._integration_service = integration_service
+        self._api_integration_service = api_integration_service
         self._skill_store = skill_store
         self._lock = threading.Lock()
         self._busy: set[str] = set()
@@ -107,7 +108,7 @@ class ChatService:
 
     def _get_agent(self, context: ChatContext) -> ChatAgent:
         """The chat's agent, if it was used in the last AGENT_TTL_SECONDS and the chat's
-        model and LLM server haven't changed since, or else a new one. Skills and
+        model and LLM server haven't changed since, or else a new one. Skills and API
         integrations changed in between apply after that."""
         llm = self._user_config_store.get_llm()
 
@@ -141,7 +142,9 @@ class ChatService:
                 ),
                 git_helper=self._git_helper,
                 sandbox_provider=create_sandbox_provider(self._user_config_store),
-                integration_tools=self._integration_service.create_tools(),
+                integration_tools=create_api_tools(
+                    self._api_integration_service.list_for_agent()
+                ),
                 skills=self._skill_store.list_enabled(),
             )
         with self._lock:

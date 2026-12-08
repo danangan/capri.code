@@ -15,12 +15,12 @@ Run a task once, or give it a cron schedule. Schedules can run at most hourly an
 
 ## Work from your tracker
 
-Integrations give the agent tools for the systems you already use. With Jira connected, for example, the agent can:
+API integrations let the agent call the systems you already use with its own HTTP requests, which takes fewer tokens than dedicated tools or MCP servers. Add an API's name, description, base URL and bearer token, and the agent can, for example:
 
 - scan a Jira project, pick up issues, implement them, and open pull requests;
 - triage issues, summarizing user impact and estimating the effort to fix them.
 
-There are also integrations for Linear, Sentry, Confluence, Notion, and Context7. GitHub repositories are connected with a personal access token. Each integration instance uses secrets and variables you choose; secrets are encrypted on your machine.
+The agent never sees the token: its `authenticated_curl` tool adds it, and only sends it to URLs under the base URL. Tokens are encrypted on your machine. GitHub repositories are connected with a personal access token.
 
 ## Isolation
 
