@@ -20,7 +20,7 @@ After an app update, a user keeps the chats, tasks, runs, logs and schedules fro
 
 Preconditions:
 
-- A new run started with `up --old-database 0001_baseline` instead of `up`. It uses [made-up data](../fixtures/) at that revision. Otherwise, follow the [baseline](./README.md#baseline-preconditions).
+- A new run started with `up --old-database 0001_baseline` instead of `up`. It uses [made-up data](../fixtures/) at that revision, in a plaintext database like older versions made. The upgrade also encrypts it, and the backup has the same key. Otherwise, follow the [baseline](./README.md#baseline-preconditions).
 
 Steps:
 

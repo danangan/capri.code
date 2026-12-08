@@ -21,6 +21,7 @@ dependencies = [
     "pydantic-settings>=2.16.3",
     "requests>=2.34.2",
     "sqlalchemy>=2.1.9",
+    "sqlcipher3>=0.6.5",
 ]
 
 [project.scripts]
@@ -57,3 +58,6 @@ dev = [
 target-version = "py314"
 # Agent inputs, which must work with the sandbox VM's Python, not this project's
 extend-exclude = ["tests/evals/repo_fixtures"]
+
+[tool.ty.environment]
+extra-paths = ["typings"]

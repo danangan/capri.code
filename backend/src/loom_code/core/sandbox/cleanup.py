@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..chats.db_models import Chat
 from ..config import Config
-from ..db.engine import create_sqlite_engine
+from ..db.engine import DatabaseKeyError, create_sqlite_engine
 from ..tasks.db_models import UNFINISHED, Run
 from .lima import VM_ID_LENGTH, VM_PREFIX, WORKSPACE_DIR
 
@@ -123,7 +123,7 @@ def main():
     try:
         # After finding the sandboxes, so it includes every chat and run they're for
         in_use = find_keys_in_use(database_path)
-    except SQLAlchemyError as e:
+    except (SQLAlchemyError, DatabaseKeyError) as e:
         sys.exit(f"Nothing was deleted, because {database_path} can't be read: {e}")
     cutoff = time.time() - args.hours * 3600
     stale = {

@@ -78,6 +78,7 @@ One SQLite database at `~/.loom-code/data/loom-code.db`, accessed with the [SQLA
 - 30-second busy timeout for the other process.
 - Timestamps stored as fixed-width UTC text so they sort correctly.
 - The database file is `chmod 600` because `user_config` holds encrypted secrets.
+- The whole file is encrypted with [SQLCipher](https://github.com/sqlcipher/sqlcipher) (the `sqlcipher3` driver). Its raw key is derived with HKDF from `loom-code.key`, so connections skip SQLCipher's key derivation. Without that key file, or with another one, opening it raises `DatabaseKeyError`. `db migrate` encrypts a plaintext database from an older version with `sqlcipher_export`, and the API refuses one until then. Upgrade backups are encrypted with the same key.
 
 ```mermaid
 erDiagram
@@ -126,9 +127,9 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 ### user_config
 
-A single row (`id = 1`) holding JSON for `llm`, `github`, and `sandbox`. Secret fields (`llm.api_key`, `github.api_token`) are Fernet-encrypted. If a secret can't be decrypted, or a section no longer validates (such as a saved GitHub App), that whole section is dropped from the returned config so the user can re-enter it.
+A single row (`id = 1`) holding JSON for `llm`, `github`, `sandbox`, and `agent` (the default model). Secret fields (`llm.api_key`, `github.api_token`) are Fernet-encrypted. If a secret can't be decrypted, or a section no longer validates (such as a saved GitHub App), that whole section is dropped from the returned config so the user can re-enter it.
 
-The Fernet key is derived from a random salt in `system_data` plus `~/.loom-code/data/loom-code.key`. Losing either makes existing secrets unrecoverable.
+The Fernet key is derived from a random salt in `system_data` plus `~/.loom-code/data/loom-code.key`. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
 
 ### variables
 

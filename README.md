@@ -34,7 +34,7 @@ The sandbox can be turned off, but then commands run directly on your Mac. Only 
 - Lima for the sandbox.
 - Any OpenAI-compatible LLM server.
 - The worker runs as a launchd agent, so scheduled work keeps running after you close the window. It pauses while the Mac is asleep or you're logged out.
-- Tasks, chats, and settings are stored locally in SQLite under `~/.loom-code/data`, with secrets encrypted next to it. Task files stay in `~/.loom-code/sandbox`.
+- Tasks, chats, and settings are stored locally in an encrypted SQLite database ([SQLCipher](https://github.com/sqlcipher/sqlcipher)) under `~/.loom-code/data`, with its key file next to it. Task files stay in `~/.loom-code/sandbox`.
 
 ## How it works
 

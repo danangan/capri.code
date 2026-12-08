@@ -1,5 +1,6 @@
 import pytest
 
+from loom_code.core.db.engine import connect
 from loom_code.core.security.encryption import DecryptionError
 from loom_code.core.settings.store import open_cipher
 from loom_code.core.variables.dto import Variable
@@ -17,7 +18,8 @@ def test_variables_persist_and_secrets_are_encrypted(variable_store, tmp_path):
     assert (store.get("MY_TOKEN"), store.get("MY_URL")) == (SECRET, PLAIN)
     assert store.get("MISSING") is None
     assert SECRET.value.encode() not in path.read_bytes()
-    assert PLAIN.value.encode() in path.read_bytes()
+    # SQLCipher encrypts the rest
+    assert PLAIN.value.encode() not in path.read_bytes()
     assert SECRET.value not in repr(SECRET)
 
     assert store.delete("MY_TOKEN")
@@ -25,10 +27,11 @@ def test_variables_persist_and_secrets_are_encrypted(variable_store, tmp_path):
     assert [v["name"] for v in store.list_variables()] == ["MY_URL"]
 
 
-def test_secret_needs_the_same_key(variable_store, tmp_path):
+def test_secret_needs_the_same_salt(variable_store, tmp_path):
     variable_store.save("MY_TOKEN", SECRET)
     variable_store.save("MY_URL", PLAIN)
-    (tmp_path / "test.key").unlink()
+    with connect(tmp_path / "test.db") as conn:
+        conn.execute("DELETE FROM system_data")
     store = VariableStore(tmp_path / "test.db", open_cipher(tmp_path / "test.db"))
     with pytest.raises(DecryptionError, match="MY_TOKEN, save it again"):
         store.get("MY_TOKEN")

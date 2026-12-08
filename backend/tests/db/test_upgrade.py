@@ -1,6 +1,5 @@
 import multiprocessing
 import os
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -17,7 +16,7 @@ from loom_code.core.db.autogenerate import (
     compare_type,
     ignore_nullable_primary_keys,
 )
-from loom_code.core.db.engine import create_sqlite_engine
+from loom_code.core.db.engine import connect, create_sqlite_engine, is_plaintext
 from loom_code.core.db.metadata import metadata
 from loom_code.core.db.schema import (
     OutdatedDatabaseError,
@@ -26,6 +25,7 @@ from loom_code.core.db.schema import (
     needs_upgrade,
     upgrade,
 )
+from loom_code.core.security.encryption import database_key
 from loom_code.core.tasks.dto import TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
@@ -43,14 +43,20 @@ def backup(path):
     return backup_path(path)
 
 
-def execute(path, sql, *args):
-    with closing(sqlite3.connect(path)) as conn, conn:
+def execute(path, sql, *args, key=None):
+    with closing(connect(path, key=key)) as conn:
         return conn.execute(sql, args).fetchall()
 
 
-def dump(path):
-    with closing(sqlite3.connect(path)) as conn:
-        return list(conn.iterdump())
+def dump(path, key=None):
+    """The schema and every row."""
+    tables = execute(path, "SELECT name, sql FROM sqlite_master ORDER BY name", key=key)
+    rows = [
+        execute(path, f'SELECT * FROM "{name}" ORDER BY rowid', key=key)
+        for name, sql in tables
+        if sql and sql.startswith("CREATE TABLE")
+    ]
+    return tables, rows
 
 
 @pytest.fixture
@@ -83,7 +89,7 @@ def test_upgrade_keeps_everything(outdated, backup):
     upgrade(outdated)
     assert not needs_upgrade(outdated)
 
-    assert dump(backup) == before
+    assert dump(backup, key=database_key(outdated)) == before
     assert execute(outdated, "SELECT version_num FROM alembic_version") == [
         (schema.head(),)
     ]
@@ -95,6 +101,47 @@ def test_upgrade_keeps_everything(outdated, backup):
     task = TaskStore(outdated).get_task("a")
     assert task and task["status"] == TaskStatus.SUCCESS
     assert execute(outdated, "PRAGMA integrity_check") == [("ok",)]
+
+
+def decrypt(path):
+    """Replaces the DB with a plaintext copy, as older versions of the app made."""
+    plaintext = path.with_name("plaintext.db")
+    with closing(connect(path)) as conn:
+        conn.execute("ATTACH DATABASE ? AS plaintext KEY ''", (str(plaintext),))
+        conn.execute("SELECT sqlcipher_export('plaintext')")
+    plaintext.replace(path)
+
+
+def test_plaintext_databases_are_encrypted_by_the_upgrade(outdated, backup):
+    before = dump(outdated)
+    decrypt(outdated)
+    assert is_plaintext(outdated)
+    assert needs_upgrade(outdated)
+    with pytest.raises(OutdatedDatabaseError, match="isn't encrypted"):
+        TaskStore(outdated)
+
+    upgrade(outdated)
+    assert not is_plaintext(outdated)
+    assert not needs_upgrade(outdated)
+    assert dump(backup, key=database_key(outdated)) == before
+    assert b"CREATE TABLE" not in outdated.read_bytes()
+    assert TaskStore(outdated).get_task("a")
+    assert {p.name for p in outdated.parent.iterdir()} == {
+        outdated.name,
+        outdated.with_suffix(".key").name,
+        backup.name,
+    }
+
+
+def test_current_plaintext_databases_are_encrypted_by_the_upgrade(path):
+    TaskStore(path).create_task(TaskDTO(instruction="Fix", repos=["o/r"]))
+    before = dump(path)
+    decrypt(path)
+    assert needs_upgrade(path)
+    upgrade(path)
+    assert not is_plaintext(path)
+    assert dump(path) == before
+    assert not backup_path(path).exists()
 
 
 def test_upgraded_and_new_databases_have_the_same_schema(outdated, tmp_path):
@@ -117,12 +164,14 @@ def test_backup_is_private_and_complete(outdated, backup):
     execute(outdated, "INSERT INTO user_config VALUES (1, '{}', 'secret')")
     before = dump(outdated)
     upgrade(outdated)
-    assert dump(backup) == before
+    assert dump(backup, key=database_key(outdated)) == before
     assert stat.S_IMODE(backup.stat().st_mode) == 0o600
     assert {p.name for p in outdated.parent.iterdir()} == {
         outdated.name,
+        outdated.with_suffix(".key").name,
         backup.name,
     }
+    assert not is_plaintext(backup)
     assert execute(outdated, "SELECT updated_at FROM user_config") == [("secret",)]
 
 
@@ -156,7 +205,7 @@ def test_processes_can_upgrade_at_once(outdated, backup):
     with multiprocessing.get_context("spawn").Pool(4) as pool:
         pool.map(upgrade, [outdated] * 4)
     assert not needs_upgrade(outdated)
-    assert dump(backup) == before
+    assert dump(backup, key=database_key(outdated)) == before
 
 
 def test_new_databases_do_not_need_an_upgrade(path):

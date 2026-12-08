@@ -1,4 +1,3 @@
-import sqlite3
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -6,6 +5,7 @@ import pytest
 from shared import start_next_run, task_service
 
 from loom_code.core.api.router.tasks import Task as TaskRequest
+from loom_code.core.db.engine import connect
 from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
@@ -33,7 +33,7 @@ def runs(path):
 def make_due(path):
     def make_due(task_id):
         due = datetime.now(UTC) - timedelta(minutes=1)
-        with sqlite3.connect(path) as conn:
+        with connect(path) as conn:
             conn.execute(
                 "UPDATE tasks SET next_run_at = ? WHERE id = ?",
                 (due.isoformat(timespec="microseconds"), task_id),

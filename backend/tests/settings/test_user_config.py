@@ -1,10 +1,11 @@
-import sqlite3
 import stat
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+import sqlcipher3
 from pydantic import SecretStr
 
+from loom_code.core.db.engine import connect
 from loom_code.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
 from loom_code.core.settings.store import NotConfiguredError, open_user_config_store
 from loom_code.core.tasks.dto import TaskDTO
@@ -30,7 +31,7 @@ def test_settings_persist(user_config_store, tmp_path, github):
 
 def test_settings_saved_with_a_provider_still_load(user_config_store, tmp_path):
     user_config_store.save_llm(LLMConfig.model_validate(LLM))
-    with sqlite3.connect(tmp_path / "test.db") as conn:
+    with connect(tmp_path / "test.db") as conn:
         conn.execute(
             "UPDATE user_config SET config = json_set(config, '$.llm.provider', 'openai')"
         )
@@ -62,9 +63,9 @@ def test_concurrent_saves_keep_both_sections(tmp_path, github):
 def test_database_is_private_and_only_accepts_one_json_row(user_config_store, tmp_path):
     path = tmp_path / "test.db"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    with sqlite3.connect(path) as conn:
+    with connect(path) as conn:
         for row in [(1, "not json"), (2, "{}")]:
-            with pytest.raises(sqlite3.IntegrityError):
+            with pytest.raises(sqlcipher3.IntegrityError):
                 conn.execute("INSERT INTO user_config VALUES (?, ?, '')", row)
 
 
@@ -130,7 +131,7 @@ def test_api_token_is_saved_and_kept_if_omitted(client, user_config_store):
 def test_a_saved_github_app_is_dropped(user_config_store, tmp_path):
     user_config_store.save_llm(LLMConfig.model_validate(LLM))
     app = '{"auth_type": "app", "app_client_id": "id", "app_private_key": "x"}'
-    with sqlite3.connect(tmp_path / "test.db") as conn:
+    with connect(tmp_path / "test.db") as conn:
         conn.execute(
             "UPDATE user_config SET config = json_set(config, '$.github', json(?))",
             (app,),

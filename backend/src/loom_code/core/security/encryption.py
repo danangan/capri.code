@@ -33,6 +33,14 @@ class SecretCipher:
             raise DecryptionError from e
 
 
+def database_key(database_path: Path) -> str:
+    """SQLCipher's raw key, from the key file next to the DB. A raw key skips SQLCipher's
+    key derivation, which would otherwise run on every connection."""
+    key = load_or_create_key(database_path.with_suffix(".key"))
+    derived = HKDF(SHA256(), KEY_BYTES, None, info=b"database").derive(key)
+    return f"x'{derived.hex()}'"
+
+
 def load_or_create_key(path: Path) -> bytes:
     create_private_file(path, secrets.token_bytes(KEY_BYTES))
     key = path.read_bytes()

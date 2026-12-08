@@ -209,12 +209,17 @@ function db(sql, source) {
   if (!sql) throw new Error('Enter a query')
   if (source && source !== 'backup') throw new Error('The only other database is backup')
   const file = source ? backupPath() : paths.db
+  // Backups have the database's key
   const script = `
-import json, pathlib, sqlite3, sys
-conn = sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)
-conn.row_factory = sqlite3.Row
-print(json.dumps([dict(r) for r in conn.execute(sys.argv[2])], indent=2))`
-  return execFileSync(PYTHON, ['-I', '-c', script, file, sql], { encoding: 'utf8' }).trim()
+import json, pathlib, sys
+from sqlcipher3 import dbapi2
+from loom_code.core.db.engine import connect
+from loom_code.core.security.encryption import database_key
+key = database_key(pathlib.Path(sys.argv[1]))
+conn = connect(pathlib.Path(sys.argv[2]), read_only=True, key=key)
+conn.row_factory = dbapi2.Row
+print(json.dumps([dict(r) for r in conn.execute(sys.argv[3])], indent=2))`
+  return execFileSync(PYTHON, ['-I', '-c', script, paths.db, file, sql], { encoding: 'utf8' }).trim()
 }
 
 async function perform() {

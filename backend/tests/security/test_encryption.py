@@ -1,11 +1,11 @@
 import json
-import sqlite3
 import stat
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from pydantic import SecretStr
 
+from loom_code.core.db.engine import DatabaseKeyError, connect
 from loom_code.core.db.system_data import SystemDataStore
 from loom_code.core.security.encryption import (
     DecryptionError,
@@ -68,20 +68,34 @@ def test_database_has_no_plaintext_secrets(user_config_store, tmp_path):
     data = (tmp_path / "test.db").read_bytes()
     assert b"llm-secret" not in data
     assert b"ghp_plaintext" not in data
-    assert b"http://llm/v1" in data
+    # SQLCipher encrypts the rest
+    assert b"http://llm/v1" not in data
     assert user_config_store.get_github().api_token == SecretStr("ghp_plaintext")
 
 
-@pytest.mark.parametrize("lost", ["key", "salt"])
-def test_secrets_can_be_entered_again_after_losing_the_key_or_salt(
-    user_config_store, tmp_path, lost
+def test_the_database_cant_be_opened_without_its_key(user_config_store, tmp_path):
+    user_config_store.save_llm(LLM)
+    key = tmp_path / "test.key"
+    saved_key = key.read_bytes()
+    key.unlink()
+    with pytest.raises(DatabaseKeyError, match="without"):
+        open_user_config_store(tmp_path / "test.db")
+    assert not key.exists()
+
+    key.write_bytes(bytes(32))
+    with pytest.raises(DatabaseKeyError, match="key file is different"):
+        open_user_config_store(tmp_path / "test.db")
+
+    key.write_bytes(saved_key)
+    assert open_user_config_store(tmp_path / "test.db").get_llm() == LLM
+
+
+def test_secrets_can_be_entered_again_after_losing_the_salt(
+    user_config_store, tmp_path
 ):
     user_config_store.save_llm(LLM)
-    if lost == "key":
-        (tmp_path / "test.key").unlink()
-    else:
-        with sqlite3.connect(tmp_path / "test.db") as conn:
-            conn.execute("DELETE FROM system_data")
+    with connect(tmp_path / "test.db") as conn:
+        conn.execute("DELETE FROM system_data")
 
     store = open_user_config_store(tmp_path / "test.db")
     assert store.get() == UserConfig()
@@ -93,7 +107,7 @@ def test_plaintext_secrets_from_older_versions_are_not_used(
     user_config_store, tmp_path, caplog
 ):
     config = {"llm": LLM.model_dump(mode="json") | {"api_key": "old-secret"}}
-    with sqlite3.connect(tmp_path / "test.db") as conn:
+    with connect(tmp_path / "test.db") as conn:
         conn.execute("INSERT INTO user_config VALUES (1, ?, '')", (json.dumps(config),))
     assert user_config_store.get() == UserConfig()
     assert "llm.api_key" in caplog.text

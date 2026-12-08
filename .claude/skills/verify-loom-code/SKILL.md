@@ -12,7 +12,7 @@ description: Drives the loom.code desktop app's real React UI, API, worker and S
 | React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js), which streams API responses as Tauri's HTTP plugin does |
 | API, token check, worker, chat replies and task runs | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
 | Agent loop and calculator tool | GitHub: not set up<br>Jira: [fake-jira.mjs](scripts/fake-jira.mjs) |
-| SQLite and secret encryption | Lima: the stub never asks for a sandbox |
+| SQLite (SQLCipher) and secret encryption | Lima: the stub never asks for a sandbox |
 
 Each run has its own home folder, database, token, Lima folder and ports, so runs with different names can be used at the same time. The backend doesn't get your environment variables or load `.env`. Its proxy settings block requests to other computers, but only for clients that use them. This isn't an OS sandbox: **don't add stub scenarios that run commands, turn off the app's sandbox, or enter real keys.**
 
