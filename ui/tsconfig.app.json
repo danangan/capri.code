@@ -16,7 +16,8 @@
     "jsx": "react-jsx",
 
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": { "@/*": ["./src/*"], "@features": ["../feature.json"] },
+    "resolveJsonModule": true,
 
     /* Linting */
     "strict": true,

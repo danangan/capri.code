@@ -15,7 +15,7 @@ A user can add skills from files or a public GitHub repository. The LLM finds th
 
 ## How to get to it (user POV)
 
-- Choose `Skills` in the sidebar, below `Tasks`.
+- Choose `Skills` in the sidebar, below `Tasks`. It's hidden while `skills` is off in `feature.json`.
 
 ## Driving it with verify.mjs
 

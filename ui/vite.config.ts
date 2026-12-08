@@ -6,13 +6,17 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@': path.resolve(__dirname, './src') },
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+      '@features': path.resolve(__dirname, '../feature.json'),
+    },
   },
   clearScreen: false,
   server: {
     // Must match devUrl in src-tauri/tauri.conf.json
     port: 3000,
     strictPort: true,
+    fs: { allow: ['.', '../feature.json'] },
     watch: { ignored: ['**/src-tauri/**'] },
   },
 })

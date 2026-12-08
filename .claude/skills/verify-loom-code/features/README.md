@@ -8,6 +8,7 @@ Read this before driving the app, then follow the matching feature file.
 - Use a new run for each feature file: `v up` (or the command in its preconditions), then `v doctor` with every check `ok`.
 - Unless the file says otherwise, the run has no chats or tasks. It has the stub LLM server's settings but no GitHub settings, and its sandbox setting is on.
 - Never drive a run you didn't start.
+- [feature.json](../../../../feature.json) at the repo root hides features in the UI only; the API still serves them. Skills, and every integration but Jira and Confluence, are hidden now. Report steps that need a hidden feature as unreachable, naming its flag. Don't change the file to reach them.
 
 ## Driving conventions
 

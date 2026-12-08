@@ -1,0 +1,9 @@
+{
+  "skills": false,
+  "integration_confluence": true,
+  "integration_context7": false,
+  "integration_jira": true,
+  "integration_linear": false,
+  "integration_notion": false,
+  "integration_sentry": false
+}

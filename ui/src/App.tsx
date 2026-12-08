@@ -12,6 +12,7 @@ import { TaskForm } from '@/components/task/TaskForm'
 import { TaskHistory } from '@/components/task/TaskHistory'
 import { detailHref, newHref, useHashRoute } from '@/hooks/useHashRoute'
 import { usePolling } from '@/hooks/usePolling'
+import { isEnabled } from '@/lib/features'
 
 const RECENT_LIMIT = 5
 const RECENT_POLL_MS = 5000
@@ -34,7 +35,7 @@ function App() {
   }
 
   function renderPage() {
-    if (route.section === 'skills') return <Skills />
+    if (route.section === 'skills') return isEnabled('skills') ? <Skills /> : null
     if (route.section === 'settings') {
       const { page, target, integrationId } = route
       return <Settings page={page} target={target} integrationId={integrationId} />

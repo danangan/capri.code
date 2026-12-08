@@ -2,6 +2,7 @@ import { ListChecks, ListPlus, MessagesSquare, Settings, Sparkles, SquarePen } f
 import type { ChatSummary, Task } from '@/api'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import { historyHref, newHref, settingsPageHref, skillsHref, type Route } from '@/hooks/useHashRoute'
+import { isEnabled } from '@/lib/features'
 import { SETTINGS_LABELS, SETTINGS_PAGES } from '@/lib/settings'
 import { taskTitle } from '@/lib/utils'
 import { RecentSection } from './RecentSection'
@@ -51,9 +52,11 @@ export function SidebarContent({
           <SidebarLink href={historyHref('task')} active={historySection === 'task'}>
             <ListChecks /> Tasks
           </SidebarLink>
-          <SidebarLink href={skillsHref} active={route.section === 'skills'}>
-            <Sparkles /> Skills
-          </SidebarLink>
+          {isEnabled('skills') && (
+            <SidebarLink href={skillsHref} active={route.section === 'skills'}>
+              <Sparkles /> Skills
+            </SidebarLink>
+          )}
           <SidebarMenu
             label="Settings"
             Icon={Settings}

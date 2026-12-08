@@ -2,6 +2,7 @@ import { listIntegrations } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
+import { isIntegrationEnabled } from '@/lib/features'
 import { IntegrationCatalog } from './IntegrationCatalog'
 import { IntegrationDetail } from './IntegrationDetail'
 
@@ -10,8 +11,11 @@ interface Props {
   integrationId: string | null
 }
 
+const fetchIntegrations = async () =>
+  (await listIntegrations()).filter(({ id }) => isIntegrationEnabled(id))
+
 export function IntegrationSettings({ integrationId }: Props) {
-  const { data: integrations, error, refresh } = usePolling(listIntegrations, null)
+  const { data: integrations, error, refresh } = usePolling(fetchIntegrations, null)
   const integration = integrations?.find(({ id }) => id === integrationId)
 
   return (
