@@ -1,8 +1,8 @@
-from sqlalchemy import CheckConstraint, Index, case, func, select, text
+from sqlalchemy import CheckConstraint, ColumnElement, Index, case, func, select, text
 from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from ..db.orm import Base, JSONText, now, rowid, to_text
-from .dto import TaskStatus
+from .dto import UNFINISHED, TaskStatus
 from .schedule import next_run
 
 
@@ -78,6 +78,13 @@ class Task(Base):
             ),
         )
     )
+
+    @classmethod
+    def startable(cls) -> ColumnElement[bool]:
+        """Queued, or due without an unfinished run, and not disabled."""
+        return ~cls.disabled & (
+            cls.queued | ((cls.next_run_at <= now()) & cls.status.not_in(UNFINISHED))
+        )
 
     def reschedule(self):
         """Called when a run starts and ends. Both set it to a future time, so missed

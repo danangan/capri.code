@@ -5,28 +5,11 @@ DEFAULT_TIMEOUT_MINUTES = 15
 MAX_TIMEOUT_MINUTES = 12 * 60
 
 
-@dataclass(frozen=True)
-class TaskFields:
-    """What a user sets on a task. The API validates them."""
-
-    instruction: str
-    title: str | None = None
-    repos: list[str] = field(default_factory=list)
-    system_prompt: str | None = None
-    """None for the default, which is to open a pull request."""
-    model: str | None = None
-    timeout_minutes: int = DEFAULT_TIMEOUT_MINUTES
-    schedule: str | None = None
-    """Cron, or None for a one-time task."""
-    timezone: str = "UTC"
-    disabled: bool | None = None
-    """Only for a scheduled task. None keeps it as it is, which is enabled for a new
-    task."""
-
-
 class RunStatus(StrEnum):
     PENDING = "pending"
     """Waiting to be picked up by the worker"""
+    INTERRUPTED = "interrupted"
+    """Unintentional interruption/cancellation, e.g. worker is being forced to quit"""
     RUNNING = "running"
     """Currently being worked on"""
     SUCCESS = "success"
@@ -34,9 +17,12 @@ class RunStatus(StrEnum):
     FAILED = "failed"
     """Run failed, can be because of executin error or just for other failure"""
     CANCELLING = "cancelling"
-    """User has requested to cancel the run"""
+    """Intentional cancellation request"""
     CANCELLED = "cancelled"
-    """Run has been successfully cancelled"""
+    """"""
+
+
+UNFINISHED = (RunStatus.RUNNING, RunStatus.CANCELLING)
 
 
 class TaskStatus(StrEnum):
@@ -55,7 +41,34 @@ class TaskStatus(StrEnum):
 
 
 @dataclass(frozen=True)
-class RunInput:
+class TaskDTO:
+    """A task. The user sets the fields up to `disabled`, which the API validates. The
+    app sets the rest, which are None in a new task or a change."""
+
+    instruction: str
+    title: str | None = None
+    repos: list[str] = field(default_factory=list)
+    system_prompt: str | None = None
+    """None for the default, which is to open a pull request."""
+    model: str | None = None
+    timeout_minutes: int = DEFAULT_TIMEOUT_MINUTES
+    schedule: str | None = None
+    """Cron, or None for a one-time task."""
+    timezone: str | None = "UTC"
+    """None for a stored one-time task."""
+    disabled: bool | None = None
+    """Only for a scheduled task. A change keeps it as it is when None, and a new
+    task is enabled."""
+    id: str | None = None
+    status: TaskStatus | None = None
+    next_run_at: str | None = None
+    """None for a one-time or disabled task."""
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+@dataclass(frozen=True)
+class RunDTO:
     """What the agent needs to do a run."""
 
     id: str

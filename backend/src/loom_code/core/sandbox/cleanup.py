@@ -16,8 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ..chats.db_models import Chat
 from ..config import Config
 from ..db.engine import create_sqlite_engine
-from ..tasks.db_models import Run
-from ..tasks.run_store import UNFINISHED
+from ..tasks.db_models import UNFINISHED, Run
 from .lima import VM_ID_LENGTH, VM_PREFIX, WORKSPACE_DIR
 
 # Run and chat ids are UUIDs: the app's have dashes, the evals' don't

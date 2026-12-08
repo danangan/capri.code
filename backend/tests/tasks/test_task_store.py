@@ -1,15 +1,16 @@
 from dataclasses import asdict, replace
 
 import pytest
+from shared import start_next_run, task_service
 
 from loom_code.core.api.router.tasks import Task as TaskRequest
-from loom_code.core.tasks.dto import RunStatus, TaskFields, TaskStatus
+from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
 
 
 def request(instruction="Fix the bug"):
-    return TaskFields(instruction=instruction, repos=["owner/repo"], model="model-a")
+    return TaskDTO(instruction=instruction, repos=["owner/repo"], model="model-a")
 
 
 @pytest.fixture
@@ -25,7 +26,8 @@ def store(path):
 def test_tasks_persist(store, path):
     task_id = store.create_task(request())
     task = TaskStore(path).get_task(task_id)
-    expected = asdict(request()) | {
+    app_set = ("id", "status", "created_at", "updated_at")
+    expected = {k: v for k, v in asdict(request()).items() if k not in app_set} | {
         "timezone": None,
         "next_run_at": None,
         "disabled": False,
@@ -54,16 +56,19 @@ def test_title_is_optional(store):
     titled = store.create_task(replace(request(), title="My title"))
     assert store.get_task(titled)["title"] == "My title"
     assert store.get_task(store.create_task(request()))["title"] is None
-    assert TaskRequest(title=" Fix ", instruction="Fix", repos=["o/r"]).title == "Fix"
+    assert (
+        TaskRequest(title=" Fix ", instruction="Fix", repos=["o/r"], model="m").title
+        == "Fix"
+    )
     for title in (" ", "a" * 81):
         with pytest.raises(ValueError):
-            TaskRequest(title=title, instruction="Fix", repos=["o/r"])
+            TaskRequest(title=title, instruction="Fix", repos=["o/r"], model="m")
 
 
 def test_tasks_can_be_searched_and_filtered(store, path):
     def create(title, instruction, repo="owner/repo", schedule=None):
         return store.create_task(
-            TaskFields(
+            TaskDTO(
                 title=title, instruction=instruction, repos=[repo], schedule=schedule
             )
         )
@@ -75,7 +80,7 @@ def test_tasks_can_be_searched_and_filtered(store, path):
 
     failed = create("Login page", "Fix the 100% CPU bug")
     runs = RunStore(path)
-    runs.finish_run(runs.start_next_run().id, RunStatus.FAILED, "broken")
+    task_service(runs).finish_run(start_next_run(runs).id, RunStatus.FAILED, "broken")
     cancelled = create(None, "Update the LOGIN docs")
     store.cancel_task(cancelled)
     pending = create(None, "Add tests", "acme/shop")
@@ -118,10 +123,10 @@ def test_tasks_api_pages(client, task_store):
 def test_running_task_cannot_be_deleted_until_finished(store, path):
     runs = RunStore(path)
     task_id = store.create_task(request())
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     assert run
     assert not store.delete_task(task_id)
-    runs.finish_run(run.id, RunStatus.SUCCESS, "done")
+    task_service(runs).finish_run(run.id, RunStatus.SUCCESS, "done")
     assert store.delete_task(task_id)
 
 
@@ -134,10 +139,10 @@ def test_finished_tasks_can_be_retried(store, path):
         (TaskStatus.CANCELLED, True),
         (TaskStatus.SUCCESS, True),
     ]:
-        run = runs.start_next_run()
+        run = start_next_run(runs)
         assert run
         assert not store.retry_task(task_id)
-        runs.finish_run(run.id, status, "result")
+        task_service(runs).finish_run(run.id, status, "result")
         assert store.retry_task(task_id) == can_retry
         assert not store.retry_task(task_id)
 

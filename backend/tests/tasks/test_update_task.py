@@ -1,13 +1,14 @@
 import pytest
+from shared import start_next_run, task_service
 
 from loom_code.core.api.router.tasks import Task as TaskRequest
 from loom_code.core.db.orm import to_text
-from loom_code.core.tasks.dto import RunStatus, TaskFields, TaskStatus
+from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.schedule import next_run
 from loom_code.core.tasks.task_store import TaskStore
 
-ORIGINAL = TaskFields(
+ORIGINAL = TaskDTO(
     title="Old title",
     instruction="Fix the bug",
     repos=["owner/repo"],
@@ -36,7 +37,7 @@ def store(path):
 
 
 def update(store, task_id, **body):
-    assert store.update_task(task_id, TaskFields(**body))
+    assert store.update_task(task_id, TaskDTO(**body))
     return store.get_task(task_id)
 
 
@@ -50,7 +51,7 @@ def test_every_field_is_replaced(store):
 
 
 def test_optional_fields_can_be_cleared(store):
-    task_id = store.create_task(TaskFields(**(EDIT)))
+    task_id = store.create_task(TaskDTO(**(EDIT)))
     task = update(store, task_id, instruction="Fix it")
     assert (
         task
@@ -77,16 +78,16 @@ def test_changing_the_schedule_changes_the_next_run(store):
 
 
 def test_updating_does_not_queue_a_run(store, path):
-    task_id = store.create_task(TaskFields(**(EDIT)))
+    task_id = store.create_task(TaskDTO(**(EDIT)))
     update(store, task_id, instruction="Add tests", repos=["owner/repo"])
     assert store.get_task(task_id)["status"] == TaskStatus.CANCELLED
-    assert RunStore(path).start_next_run() is None
+    assert start_next_run(RunStore(path)) is None
 
 
 def test_a_run_in_progress_keeps_what_it_started_with(store, path):
     runs = RunStore(path)
     task_id = store.create_task(ORIGINAL)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     task = update(store, task_id, **EDIT)
     assert task["status"] == TaskStatus.RUNNING
     assert (run.instruction, run.repos, run.system_prompt) == (
@@ -95,11 +96,11 @@ def test_a_run_in_progress_keeps_what_it_started_with(store, path):
         None,
     )
 
-    runs.finish_run(run.id, RunStatus.SUCCESS, "done")
+    task_service(runs).finish_run(run.id, RunStatus.SUCCESS, "done")
     task = store.get_task(task_id)
     assert task["next_run_at"] == to_text(next_run("0 9 15 * *", "Asia/Tokyo"))
     assert store.retry_task(task_id)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     assert (run.instruction, run.repos, run.model) == (
         "Add tests",
         ["acme/shop", "acme/api"],
@@ -117,21 +118,21 @@ def test_the_api_replaces_the_task(client, task_store):
     response = client.patch("/tasks/task-id", json=EDIT)
     assert response.status_code == 200
     assert response.json() == {"id": "task-id", "status": "running", "disabled": False}
-    assert task_store.updates["task-id"] == TaskFields(**(EDIT))
+    assert task_store.updates["task-id"] == TaskDTO(**(EDIT))
 
 
-def test_the_api_records_the_default_model(client, task_store):
+def test_an_update_needs_a_model(client, task_store):
     task_store.statuses["task-id"] = TaskStatus.SUCCESS
     assert (
-        client.patch("/tasks/task-id", json={"instruction": "Fix"}).status_code == 200
+        client.patch("/tasks/task-id", json={"instruction": "Fix"}).status_code == 422
     )
-    assert task_store.updates["task-id"].model == "default-model"
+    assert task_store.updates == {}
 
 
 @pytest.mark.parametrize("system_prompt", [None, "Be brief"])
 def test_repositories_are_optional_as_when_creating(client, task_store, system_prompt):
     task_store.statuses["task-id"] = TaskStatus.SUCCESS
-    body = {"instruction": "Fix", "system_prompt": system_prompt}
+    body = {"instruction": "Fix", "system_prompt": system_prompt, "model": "m"}
     assert client.patch("/tasks/task-id", json=body).status_code == 200
     assert task_store.updates["task-id"].repos == []
 
@@ -164,11 +165,11 @@ def test_the_timeout_defaults_to_15_minutes_and_runs_carry_it(path, store):
     assert store.get_task(task_id)["timeout_minutes"] == 15
     update(store, task_id, instruction="Fix the bug", timeout_minutes=90)
     assert store.get_task(task_id)["timeout_minutes"] == 90
-    run = RunStore(path).start_next_run()
+    run = start_next_run(RunStore(path))
     assert run.timeout_minutes == 90
 
 
 @pytest.mark.parametrize("minutes", [0, -1, 721])
 def test_the_timeout_must_be_1_to_720_minutes(minutes):
     with pytest.raises(ValueError):
-        TaskRequest(instruction="Fix", timeout_minutes=minutes)
+        TaskRequest(instruction="Fix", model="m", timeout_minutes=minutes)

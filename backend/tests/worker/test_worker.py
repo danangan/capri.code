@@ -5,16 +5,18 @@ import sys
 import time
 
 import pytest
+from shared import do_run, start_next_run, task_service, worker_config
 from sqlalchemy.exc import OperationalError
 
-from loom_code.core.process_lock import process_lock
-from loom_code.core.tasks.dto import TaskFields, TaskStatus
+from loom_code.core.settings.dto import LLMConfig
+from loom_code.core.settings.store import open_user_config_store
+from loom_code.core.tasks.dto import TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
-from loom_code.core.worker import run as worker
-from loom_code.core.worker.run import do_run, run_worker
+from loom_code.core.worker import worker
+from loom_code.core.worker.process_lock import process_lock
 
-REQUEST = TaskFields(instruction="Fix the bug", repos=["owner/repo"], model="model-a")
+REQUEST = TaskDTO(instruction="Fix the bug", repos=["owner/repo"], model="model-a")
 
 
 class FakeAgent:
@@ -22,12 +24,10 @@ class FakeAgent:
         self.calls = []
         self._run = run
 
-    def start_task(
-        self, *args, system_prompt, on_log, repos=(), is_stopping=lambda: False
-    ):
-        self.calls.append(args)
-        on_log({"type": "ai", "content": "Working"})
-        return self._run()
+    def start(self, is_stopping=lambda: False):
+        self.calls.append(is_stopping)
+        yield {"type": "ai", "content": "Working"}
+        yield {"type": "ai", "content": self._run()}
 
 
 @pytest.fixture
@@ -41,6 +41,18 @@ def runs(tmp_path):
 
 
 @pytest.fixture
+def start_worker(tmp_path, runs, monkeypatch):
+    """Starts a worker of `runs`' database, with `agent` in place of the real one."""
+
+    def start(agent, discard=print, service=None):
+        monkeypatch.setattr(worker.Worker, "_create_agent", lambda self, run: agent)
+        config = worker_config(tmp_path / "tasks.db")
+        worker.Worker(service or task_service(runs), config, discard).start()
+
+    return start
+
+
+@pytest.fixture
 def restore_signals():
     handlers = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
     yield
@@ -48,16 +60,26 @@ def restore_signals():
         signal.signal(sig, handler)
 
 
-def test_run_stores_the_result(tasks, runs):
-    task_id = tasks.create_task(REQUEST)
+def test_run_stores_the_result(tasks, runs, tmp_path, monkeypatch):
+    def create_agent(*args, **kwargs):
+        created.append((args, kwargs))
+        return agent
+
+    created = []
     agent = FakeAgent()
-    run = runs.start_next_run()
-    do_run(run, agent, runs)
+    monkeypatch.setattr(worker, "TaskAgent", create_agent)
+    open_user_config_store(tmp_path / "tasks.db").save_llm(
+        LLMConfig.model_validate({"api_url": "http://localhost", "api_key": "k"})
+    )
+    task_id = tasks.create_task(REQUEST)
+    run = start_next_run(runs)
+    worker.Worker(task_service(runs), worker_config(tmp_path / "tasks.db")).do_run(run)
     # Not the task's ID, so runs don't share a folder
     assert run.id != task_id
-    [(run_id, instruction, repo, get_model)] = agent.calls
-    assert (run_id, instruction, repo) == (run.id, "Fix the bug", "owner/repo")
-    assert get_model() == "model-a"
+    [(args, kwargs)] = created
+    assert args == (run.id, "model-a", ["owner/repo"], "Fix the bug")
+    assert kwargs["system_prompt"] is None
+    assert len(agent.calls) == 1
     saved = runs.list_runs(task_id, 1)["items"][0]
     assert (saved["status"], saved["result"]) == (TaskStatus.SUCCESS, "done")
     assert tasks.get_task(task_id)["status"] == TaskStatus.SUCCESS
@@ -68,8 +90,8 @@ def test_run_stores_the_error(tasks, runs):
         raise RuntimeError("broken")
 
     task_id = tasks.create_task(REQUEST)
-    run = runs.start_next_run()
-    do_run(run, FakeAgent(fail), runs)
+    run = start_next_run(runs)
+    do_run(run, FakeAgent(fail), task_service(runs))
     saved = runs.list_runs(task_id, 1)["items"][0]
     assert (saved["status"], saved["result"]) == (TaskStatus.FAILED, "broken")
     assert [(log["type"], log["content"]) for log in runs.get_logs(run.id)] == [
@@ -84,12 +106,12 @@ def test_failing_to_save_a_log_does_not_fail_the_run(tasks, runs, monkeypatch):
 
     monkeypatch.setattr(runs, "add_log", fail)
     task_id = tasks.create_task(REQUEST)
-    do_run(runs.start_next_run(), FakeAgent(), runs)
+    do_run(start_next_run(runs), FakeAgent(), task_service(runs))
     assert tasks.get_task(task_id)["status"] == TaskStatus.SUCCESS
 
 
 def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
-    tasks, runs, tmp_path, restore_signals
+    tasks, runs, start_worker, restore_signals
 ):
     def run():
         os.kill(os.getpid(), signal.SIGINT)
@@ -101,13 +123,10 @@ def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
 
     discarded = []
     interrupted = tasks.create_task(REQUEST)
-    interrupted_run = runs.start_next_run()
+    interrupted_run = start_next_run(runs)
     current, queued = tasks.create_task(REQUEST), tasks.create_task(REQUEST)
 
-    agent = FakeAgent(run)
-    run_worker(
-        tmp_path / "worker.lock", runs, lambda run: do_run(run, agent, runs), discard
-    )
+    start_worker(FakeAgent(run), discard)
 
     assert discarded == [interrupted_run.id]
     statuses = [tasks.get_task(i)["status"] for i in (interrupted, current, queued)]
@@ -115,7 +134,7 @@ def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
 
 
 def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
-    tasks, runs, tmp_path, restore_signals
+    tasks, runs, start_worker, restore_signals
 ):
     class Stopped(BaseException):
         pass
@@ -123,55 +142,50 @@ def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
     def stop_during_cleanup(id):
         raise Stopped
 
-    def start_worker(discard):
-        run_worker(
-            tmp_path / "worker.lock",
-            runs,
-            lambda run: os.kill(os.getpid(), signal.SIGINT),
-            discard,
-        )
+    def stop():
+        os.kill(os.getpid(), signal.SIGINT)
+        return "done"
 
     def status():
         return tasks.get_task(task_id)["status"]
 
     task_id = tasks.create_task(REQUEST)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     tasks.create_task(REQUEST)  # Stops the second worker
 
     with pytest.raises(Stopped):
-        start_worker(stop_during_cleanup)
+        start_worker(FakeAgent(stop), stop_during_cleanup)
     assert status() == TaskStatus.RUNNING
 
     discarded = []
-    start_worker(lambda id: discarded.append((id, status())))
+    start_worker(FakeAgent(stop), lambda id: discarded.append((id, status())))
     # It's only shown as failed once its sandbox is deleted
     assert discarded == [(run.id, TaskStatus.RUNNING)]
     assert status() == TaskStatus.FAILED
 
 
 def test_worker_scans_again_after_the_interval(
-    tasks, runs, tmp_path, restore_signals, monkeypatch
+    tasks, runs, start_worker, restore_signals, monkeypatch
 ):
     monkeypatch.setattr(worker, "SCAN_SECONDS", 0.2)
     monkeypatch.setattr(worker, "STOP_CHECK_SECONDS", 0.05)
     scans = []
-    start_next_run = runs.start_next_run
 
     def scan():
         scans.append(time.monotonic())
         if len(scans) == 2:
             tasks.create_task(REQUEST)
-        return start_next_run()
+        return start_next_run(runs)
 
-    monkeypatch.setattr(runs, "start_next_run", scan)
-    done = []
-
-    def execute(run):
-        done.append(run)
+    def stop():
         os.kill(os.getpid(), signal.SIGINT)
+        return "done"
 
-    run_worker(tmp_path / "worker.lock", runs, execute, print)
-    assert len(done) == 1
+    agent = FakeAgent(stop)
+    service = task_service(runs)
+    monkeypatch.setattr(service, "start_next_run", scan)
+    start_worker(agent, service=service)
+    assert len(agent.calls) == 1
     assert scans[1] - scans[0] >= 0.2
 
 
@@ -179,7 +193,7 @@ def test_lock_blocks_other_processes_until_the_process_dies(tmp_path):
     path = tmp_path / "worker.lock"
     script = (
         "import sys, pathlib\n"
-        "from loom_code.core.process_lock import process_lock\n"
+        "from loom_code.core.worker.process_lock import process_lock\n"
         "with process_lock(pathlib.Path(sys.argv[1])):\n"
         "    print('locked', flush=True)\n"
         "    sys.stdin.read()\n"

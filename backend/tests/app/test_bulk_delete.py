@@ -1,9 +1,10 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from shared import start_next_run, task_service
 
 from loom_code.core.api.router import create_task_router
-from loom_code.core.tasks.dto import TaskFields, TaskStatus
+from loom_code.core.tasks.dto import TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.service import TaskService
 from loom_code.core.tasks.task_store import TaskStore
@@ -11,18 +12,18 @@ from loom_code.core.tasks.task_store import TaskStore
 
 def test_running_tasks_are_kept(tmp_path):
     tasks, runs = TaskStore(tmp_path / "test.db"), RunStore(tmp_path / "test.db")
-    request = TaskFields(instruction="Fix", repos=["owner/repo"])
+    request = TaskDTO(instruction="Fix", repos=["owner/repo"])
     running, pending, other = [tasks.create_task(request) for _ in range(3)]
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     assert run and run.task_id == running
 
     app = FastAPI()
-    app.include_router(create_task_router(TaskService(tasks, runs, lambda: None)))
+    app.include_router(create_task_router(TaskService(tasks, runs)))
     ids = [pending, running, "missing", pending]
     response = TestClient(app).post("/tasks/bulk-delete", json={"ids": ids})
     assert response.json() == {"kept": [running]}
     assert {t["id"] for t in tasks.list_tasks(10)["items"]} == {running, other}
-    assert runs.get_run_input(run.id)
+    assert task_service(runs).get_run(run.id)
 
 
 def test_chats_api(client, chat_store):

@@ -12,6 +12,7 @@ from langchain_core.messages import BaseMessage, messages_from_dict, messages_to
 
 from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
+from ..db.store import Page, Row
 from ..integrations.service import IntegrationService
 from ..sandbox.provider import create_sandbox_provider
 from ..security.redaction import redact
@@ -151,7 +152,7 @@ class ChatService:
 
     def list_chats(
         self, limit: int, offset: int, search: str, has_repo: bool | None
-    ) -> dict:
+    ) -> Page[Row]:
         return self._chat_store.list_chats(limit, offset, search, has_repo)
 
     def get_chat(self, chat_id: str) -> dict | None:

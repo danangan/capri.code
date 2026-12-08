@@ -5,14 +5,13 @@ import sys
 
 SCRIPT = (
     "import sys, time, types\n"
-    "from loom_code.core.worker import run as worker\n"
-    "def run_worker(*_):\n"
+    "from loom_code.core.worker import worker\n"
+    "def start(self):\n"
     "    print('busy', flush=True)\n"
     "    time.sleep(60)\n"
     "import subprocess\n"
     "subprocess.Popen(['sleep', '60'])\n"
-    "worker.run_worker = run_worker\n"
-    "worker.create_agent = lambda config: None\n"
+    "worker.Worker.start = start\n"
     "worker.run()\n"
 )
 

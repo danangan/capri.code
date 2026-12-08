@@ -61,21 +61,12 @@ def test_the_default_is_the_first_listed_model(models, expected):
     assert pick_default_model(models) == expected
 
 
-def test_listed_default_is_the_one_tasks_use(client, llm_client, task_store):
-    llm_client.models = ("model-b", "model-a")
-    default = client.get("/models").json()["default"]
-    assert default == "model-b"
-
-    client.post("/tasks", json=TASK)
-    assert task_store.tasks[0].model == default
-
-
-def test_task_model_is_picked_when_it_runs_if_upstream_is_down(
-    client, llm_client, task_store
-):
-    llm_client.error = "Connection error."
-    assert client.post("/tasks", json=TASK).status_code == 202
-    assert task_store.tasks[0].model is None
+def test_a_task_needs_a_model(client, task_store):
+    assert client.post("/tasks", json=TASK).status_code == 422
+    assert client.post("/tasks", json=TASK | {"model": ""}).status_code == 422
+    assert task_store.tasks == []
+    assert client.post("/tasks", json=TASK | {"model": "model-b"}).status_code == 202
+    assert task_store.tasks[0].model == "model-b"
 
 
 def test_list_models_reports_upstream_failure_without_a_default(client, llm_client):
@@ -99,14 +90,6 @@ def test_list_models_reports_a_missing_llm_server(client, llm_client):
         "error": "Could not list models: Set up the LLM server in Settings",
         "problem": "not_configured",
     }
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"), [({"model": "model-b"}, "model-b"), ({}, DEFAULT_MODEL)]
-)
-def test_task_model_is_stored(client, task_store, body, expected):
-    assert client.post("/tasks", json=TASK | body).status_code == 202
-    assert task_store.tasks[0].model == expected
 
 
 @pytest.mark.parametrize("base_path", ["", "/v1"])
@@ -148,10 +131,7 @@ def test_llm_client_wraps_unexpected_bodies(upstream, content_type):
         llm.list_models()
 
 
-@pytest.mark.parametrize(
-    ("args", "expected"), [(("model-b",), "model-b"), ((), DEFAULT_MODEL)]
-)
-def test_agent_uses_the_task_model(monkeypatch, args, expected):
+def test_agent_uses_the_task_model(monkeypatch):
     used = []
 
     class StopEarly(Exception):
@@ -162,15 +142,17 @@ def test_agent_uses_the_task_model(monkeypatch, args, expected):
         raise StopEarly
 
     monkeypatch.setattr(
-        "loom_code.core.agent.model.init_chat_model", fake_init_chat_model
-    )
-    agent = TaskAgent(
-        get_llm_config=lambda: llm_config("http://localhost"),
-        get_default_model=lambda: DEFAULT_MODEL,
-        context_window=32_768,
-        git_helper=None,  # ty: ignore[invalid-argument-type]
-        get_sandbox_provider=WorkspaceSandboxProvider,
+        "loom_code.core.agent.task.init_chat_model", fake_init_chat_model
     )
     with pytest.raises(StopEarly):
-        agent.start_task("id", "Fix the bug", "owner/repo", *args)
-    assert used == [expected]
+        TaskAgent(
+            "id",
+            "model-b",
+            ["owner/repo"],
+            "Fix",
+            llm_config=llm_config("http://localhost"),
+            context_window=32_768,
+            git_helper=None,  # ty: ignore[invalid-argument-type]
+            sandbox_provider=WorkspaceSandboxProvider(),
+        )
+    assert used == ["model-b"]

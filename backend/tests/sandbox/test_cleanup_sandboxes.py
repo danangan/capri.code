@@ -6,11 +6,12 @@ import time
 from pathlib import Path
 
 import pytest
+from shared import start_next_run, task_service
 
 from loom_code.core.chats.store import ChatStore
 from loom_code.core.sandbox import cleanup
 from loom_code.core.sandbox.lima import VM_PREFIX, WORKSPACE_DIR
-from loom_code.core.tasks.dto import RunStatus, TaskFields
+from loom_code.core.tasks.dto import RunStatus, TaskDTO
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
 
@@ -33,8 +34,8 @@ class Host:
         self.runs = RunStore(self.database)
 
     def start_run(self) -> str:
-        self.tasks.create_task(TaskFields(instruction="Fix", repos=["owner/repo"]))
-        run = self.runs.start_next_run()
+        self.tasks.create_task(TaskDTO(instruction="Fix", repos=["owner/repo"]))
+        run = start_next_run(self.runs)
         assert run
         return run.id
 
@@ -145,10 +146,10 @@ def test_keeps_chats_and_unfinished_runs(host, monkeypatch, has_vm):
     ]
     host.chats.delete_chat(deleted_chat)
     finished = host.start_run()
-    host.runs.finish_run(finished, RunStatus.SUCCESS, "done")
+    task_service(host.runs).finish_run(finished, RunStatus.SUCCESS, "done")
     running = host.start_run()
     cancelling = host.start_run()
-    task_id = host.runs.get_run_input(cancelling).task_id
+    task_id = task_service(host.runs).get_run(cancelling).task_id
     assert host.tasks.cancel_task(task_id)
 
     folders = {}

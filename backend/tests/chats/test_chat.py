@@ -441,7 +441,7 @@ def make_agent(monkeypatch):
 
     def make(provider, *replies):
         model = FakeModel(messages=iter(replies), seen=[], tools=[])
-        for module in ("model", "chat"):
+        for module in ("task", "chat"):
             monkeypatch.setattr(
                 f"loom_code.core.agent.{module}.init_chat_model", lambda **kwargs: model
             )

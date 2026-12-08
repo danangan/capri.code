@@ -101,7 +101,7 @@ def test_never_falls_back_to_this_computer_without_lima(user_config_store, monke
     )
 
 
-def test_agent_keeps_one_provider_per_task_and_adds_its_instructions(monkeypatch, root):
+def test_agent_uses_its_provider_and_adds_its_instructions(monkeypatch, root):
     prompts = []
 
     class FakeModel(GenericFakeChatModel):
@@ -120,27 +120,23 @@ def test_agent_keeps_one_provider_per_task_and_adds_its_instructions(monkeypatch
         AIMessage("done"),
     ]
     monkeypatch.setattr(
-        "loom_code.core.agent.model.init_chat_model",
+        "loom_code.core.agent.task.init_chat_model",
         lambda **kwargs: FakeModel(messages=iter(replies)),
     )
-    created = []
-
-    def get_sandbox_provider():
-        created.append(WorkspaceSandboxProvider(root))
-        return created[-1]
-
     agent = TaskAgent(
-        get_llm_config=lambda: LLMConfig.model_validate(
+        "task",
+        "model",
+        ["owner/repo"],
+        "Fix",
+        llm_config=LLMConfig.model_validate(
             {"api_url": "http://localhost", "api_key": "x"}
         ),
-        get_default_model=lambda: "model",
         context_window=32_768,
         git_helper=None,  # ty: ignore[invalid-argument-type]
-        get_sandbox_provider=get_sandbox_provider,
+        sandbox_provider=WorkspaceSandboxProvider(root),
     )
-    assert agent.start_task("task", "Fix", "owner/repo", "main") == "done"
+    assert list(agent.start())[-1]["content"] == "done"
     assert (root / "task" / "file").read_text() == "hi\n"
-    assert len(created) == 1
     assert all(WorkspaceSandboxProvider.instructions in p for p in prompts)
 
 

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,10 @@ def user_config_store(test_database_path: Path) -> UserConfigStore:
 
 
 @pytest.fixture(scope="session")
-def agent(user_config_store: UserConfigStore, gitea: GiteaTestContainer) -> TaskAgent:
+def make_agent(
+    user_config_store: UserConfigStore, gitea: GiteaTestContainer
+) -> Callable[[str, str, str], TaskAgent]:
+    """Makes an agent for a run of an instruction on a repository."""
     config = Config()
     port = gitea.get_url().rsplit(":", 1)[1]
     # git runs inside the Lima VM, the API calls run on the host
@@ -41,12 +45,21 @@ def agent(user_config_store: UserConfigStore, gitea: GiteaTestContainer) -> Task
     # Always isolated, whatever the app's sandbox setting
     sandbox_provider = LimaSandboxProvider()
 
-    return TaskAgent(
-        get_llm_config=user_config_store.get_llm,
-        get_default_model=LLMClient(user_config_store.get_llm).get_default_model,
-        context_window=config.llm_context_window,
-        git_helper=git_helper,
-        get_sandbox_provider=lambda: sandbox_provider,
-        git_base_url=git_base_url,
-        api_base_url=f"{gitea.get_url()}/api/v1",
-    )
+    llm_config = user_config_store.get_llm()
+    model = LLMClient(user_config_store.get_llm).get_default_model()
+
+    def make(task_id: str, repo: str, instruction: str) -> TaskAgent:
+        return TaskAgent(
+            task_id,
+            model,
+            [repo],
+            instruction,
+            llm_config=llm_config,
+            context_window=config.llm_context_window,
+            git_helper=git_helper,
+            sandbox_provider=sandbox_provider,
+            git_base_url=git_base_url,
+            api_base_url=f"{gitea.get_url()}/api/v1",
+        )
+
+    return make

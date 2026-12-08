@@ -318,7 +318,7 @@ class Test:
     def __init__(self, folder: str, task: str | None = None, chat: str | None = None):
         from loom_code.core.chats.store import ChatStore
         from loom_code.core.sandbox.base_vm import _name
-        from loom_code.core.tasks.dto import TaskFields
+        from loom_code.core.tasks.dto import TaskDTO
         from loom_code.core.tasks.run_store import RunStore
         from loom_code.core.tasks.task_store import TaskStore
 
@@ -353,7 +353,7 @@ class Test:
         self.tasks, self.runs = TaskStore(database), RunStore(database)
         self.chats = ChatStore(database)
         self.task_id = task and self.tasks.create_task(
-            TaskFields(instruction=task, repos=["test/test"])
+            TaskDTO(instruction=task, repos=["test/test"])
         )
         self.chat_id = chat and self.chats.create_chat(chat, [], "main", "stub")
         if self.chat_id:

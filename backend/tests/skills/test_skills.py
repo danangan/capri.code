@@ -96,26 +96,18 @@ def test_agent_only_gets_enabled_skills(monkeypatch, tmp_path, skill_store, chat
             return super()._generate(messages, *args, **kwargs)
 
     call = {"name": "use_skill", "args": {"name": "review"}, "id": "1"}
-    task_agent = TaskAgent(
-        get_llm_config=lambda: LLM,
-        get_default_model=lambda: "model",
-        context_window=32_768,
-        git_helper=None,  # ty: ignore[invalid-argument-type]
-        get_sandbox_provider=lambda: WorkspaceSandboxProvider(tmp_path),
-        get_skills=skill_store.list_enabled,
-    )
 
     def run(*replies):
         monkeypatch.setattr(
-            "loom_code.core.agent.model.init_chat_model",
+            "loom_code.core.agent.task.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
         monkeypatch.setattr(
             "loom_code.core.agent.chat.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
+        # Created for each reply or run, with the skills enabled then
         if chat:
-            # Created for each reply, with the skills enabled then
             agent = ChatAgent(
                 "chat",
                 [],
@@ -130,7 +122,18 @@ def test_agent_only_gets_enabled_skills(monkeypatch, tmp_path, skill_store, chat
             )
             list(agent.reply([HumanMessage("Hi")]))
         else:
-            task_agent.start_task("task", "Fix", "o/r", "main")
+            task_agent = TaskAgent(
+                "task",
+                "model",
+                ["o/r"],
+                "Fix",
+                llm_config=LLM,
+                context_window=32_768,
+                git_helper=None,  # ty: ignore[invalid-argument-type]
+                sandbox_provider=WorkspaceSandboxProvider(tmp_path),
+                skills=skill_store.list_enabled(),
+            )
+            list(task_agent.start())
 
     run()
     assert "use_skill" not in seen["tools"]

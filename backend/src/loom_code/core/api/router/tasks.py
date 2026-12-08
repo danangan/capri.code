@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Annotated
 
@@ -15,7 +15,7 @@ from ...tasks.dto import (
     DEFAULT_TIMEOUT_MINUTES,
     MAX_TIMEOUT_MINUTES,
     RunStatus,
-    TaskFields,
+    TaskDTO,
     TaskStatus,
 )
 from ...tasks.schedule import check_cron, check_timezone
@@ -48,11 +48,7 @@ class Task(BaseModel):
         default=None,
         description="Replaces the default, which is to open a pull request",
     )
-    model: str | None = Field(
-        default=None,
-        min_length=1,
-        description="Defaults to the first model the LLM server lists",
-    )
+    model: str = Field(min_length=1, description="The LLM server's model to use")
     timeout_minutes: int = Field(
         default=DEFAULT_TIMEOUT_MINUTES,
         ge=1,
@@ -78,8 +74,8 @@ class Task(BaseModel):
             raise ValueError("only a scheduled task can be disabled")
         return self
 
-    def to_dto(self) -> TaskFields:
-        return TaskFields(**self.model_dump())
+    def to_dto(self) -> TaskDTO:
+        return TaskDTO(**self.model_dump())
 
 
 class BulkDeleteTask(BaseModel):
@@ -91,7 +87,7 @@ class BulkDeleteTaskResult(BaseModel):
 
 
 @contextmanager
-def _http_errors() -> Iterator[None]:
+def _http_errors() -> Generator[None]:
     try:
         yield
     except TaskNotFoundError:
@@ -116,7 +112,9 @@ def create_task_router(task_service: TaskService) -> APIRouter:
         task_status: Annotated[TaskStatus | None, Query(alias="status")] = None,
         scheduled: bool | None = None,
     ):
-        return task_service.list_tasks(limit, offset, search, task_status, scheduled)
+        return task_service.list_tasks(
+            limit, offset, search, [task_status] if task_status else None, scheduled
+        )
 
     @router.get("/tasks/{task_id}")
     def get_task(task_id: str):

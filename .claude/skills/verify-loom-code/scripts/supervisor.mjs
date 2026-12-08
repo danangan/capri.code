@@ -182,6 +182,8 @@ async function openPage(uiUrl, apiUrl) {
   const logBrowser = logTo('browser')
 
   // Narrower than ui/src-tauri/capabilities/default.json: only this run's API
+  const bodies = new Map()
+  let nextBodyId = 1
   await context.exposeFunction('__verifyFetch', async ({ method, url, headers, body }) => {
     if (!url.startsWith(`${apiUrl}/`)) throw new Error(`URL isn't allowed: ${url}`)
     const stub = await intercept(method, new URL(url))
@@ -195,13 +197,23 @@ async function openPage(uiUrl, apiUrl) {
       body: ['GET', 'HEAD'].includes(method) ? undefined : body,
     })
     logBrowser({ request: `${method} ${url.slice(apiUrl.length)}`, status: res.status })
-    return {
-      status: res.status,
-      statusText: res.statusText,
-      url,
-      headers: [...res.headers],
-      body: await res.text(),
-    }
+    // Streamed, as the Tauri HTTP plugin does, so live chat replies show as they arrive
+    const bodyId = nextBodyId++
+    if (res.body) bodies.set(bodyId, res.body.getReader())
+    return { status: res.status, statusText: res.statusText, url, headers: [...res.headers], bodyId }
+  })
+  // The next part of a body as bytes, or null once it has ended
+  await context.exposeFunction('__verifyFetchRead', async (bodyId) => {
+    const reader = bodies.get(bodyId)
+    const { done, value } = reader ? await reader.read() : { done: true }
+    if (!done) return [...value]
+    bodies.delete(bodyId)
+    return null
+  })
+  await context.exposeFunction('__verifyFetchCancel', async (bodyId) => {
+    const reader = bodies.get(bodyId)
+    bodies.delete(bodyId)
+    await reader?.cancel()
   })
   await context.exposeFunction('__verifyToken', readToken)
   await context.exposeFunction('__verifyApiUrl', () => apiUrl)

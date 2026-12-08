@@ -10,6 +10,7 @@ from contextlib import closing
 import pytest
 from alembic.autogenerate import produce_migrations
 from alembic.runtime.migration import MigrationContext
+from shared import start_next_run
 
 from loom_code.core.db import schema
 from loom_code.core.db.autogenerate import (
@@ -25,7 +26,7 @@ from loom_code.core.db.schema import (
     needs_upgrade,
     upgrade,
 )
-from loom_code.core.tasks.dto import TaskFields, TaskStatus
+from loom_code.core.tasks.dto import TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
 
@@ -160,9 +161,9 @@ def test_processes_can_upgrade_at_once(outdated, backup):
 
 def test_new_databases_do_not_need_an_upgrade(path):
     assert not needs_upgrade(path)
-    TaskStore(path).create_task(TaskFields(instruction="Fix", repos=["o/r"]))
+    TaskStore(path).create_task(TaskDTO(instruction="Fix", repos=["o/r"]))
     assert not needs_upgrade(path)
-    assert RunStore(path).start_next_run()
+    assert start_next_run(RunStore(path))
 
 
 @pytest.mark.parametrize("version", [0, 8])

@@ -60,7 +60,8 @@ function toRequest(values: Values): TaskRequest {
       repo: repos[0].full_name,
       repos: repos.map((r) => r.full_name),
     }),
-    model: values.model,
+    // Empty only while the submit button is disabled
+    model: values.model ?? '',
     timeout_minutes: Number(values.timeoutMinutes),
     ...(values.cron && { schedule: values.cron, timezone: values.timezone }),
   }
@@ -127,11 +128,13 @@ export function TaskForm({ models, refreshModels, task, onSaved, onCancel }: Pro
   const disabledReason =
     instruction.trim() === ''
       ? 'Add an instruction first.'
-      : !timeoutValid
-        ? `Set a timeout from 1 to ${MAX_TIMEOUT_MINUTES} minutes.`
-        : unchanged
-          ? 'No changes to save yet.'
-          : null
+      : !model
+        ? 'Choose a model first.'
+        : !timeoutValid
+          ? `Set a timeout from 1 to ${MAX_TIMEOUT_MINUTES} minutes.`
+          : unchanged
+            ? 'No changes to save yet.'
+            : null
   const canSubmit = disabledReason === null
 
   function changeSchedule(next: Schedule) {

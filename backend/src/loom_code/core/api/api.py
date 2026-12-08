@@ -13,7 +13,7 @@ from ..git.github import GitHubHelper
 from ..integrations.registry import INTEGRATIONS
 from ..integrations.service import IntegrationService
 from ..integrations.store import InstanceStore
-from ..llm import LLMClient, LLMUnavailableError
+from ..llm import LLMClient
 from ..settings.service import SettingsService
 from ..settings.store import open_cipher, open_user_config_store
 from ..skills.extractor import SkillExtractor
@@ -50,13 +50,6 @@ def _create_app(config: Config, api_token: str) -> FastAPI:
         INTEGRATIONS, InstanceStore(database), variable_store
     )
     skill_store = SkillStore(database)
-
-    def model_for_task() -> str | None:
-        # None: the agent picks the LLM server's default when the task runs
-        try:
-            return llm_client.get_default_model()
-        except LLMUnavailableError:
-            return None
 
     github = GitHubHelper(
         user_config_store.get_github, config.gh_author_name, config.gh_author_email
@@ -100,7 +93,7 @@ def _create_app(config: Config, api_token: str) -> FastAPI:
     router.include_router(
         create_skill_router(SkillService(skill_store, skill_extractor))
     )
-    task_service = TaskService(TaskStore(database), RunStore(database), model_for_task)
+    task_service = TaskService(TaskStore(database), RunStore(database))
     router.include_router(create_task_router(task_service))
     router.include_router(create_model_router(llm_client))
     router.include_router(create_repository_router(github))

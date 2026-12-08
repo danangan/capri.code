@@ -48,7 +48,8 @@ export interface TaskRequest {
   system_prompt?: string
   repo?: string
   repos?: string[]
-  model?: string
+  /** One the LLM server lists. The API has no default. */
+  model: string
   /** 1 to 720, 15 by default */
   timeout_minutes?: number
   schedule?: string

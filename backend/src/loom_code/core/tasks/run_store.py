@@ -1,75 +1,49 @@
 import json
 import re
 import uuid
+from collections.abc import Iterable
 
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, select, update
 
 from ..db.orm import now, rowid
-from ..db.store import BaseStore
+from ..db.store import BaseStore, Page, Row, rows_changed
 from ..security.redaction import redact_log
-from .db_models import Log, Run, Task
-from .dto import RunInput, RunStatus
+from .db_models import Log, Run
+from .dto import UNFINISHED, RunStatus
 
-UNFINISHED = (RunStatus.RUNNING, RunStatus.CANCELLING)
-
-
-def _run_input(run_id: str, task: Task) -> RunInput:
-    return RunInput(
-        id=run_id,
-        task_id=task.id,
-        instruction=task.instruction,
-        repo=task.repo,
-        repos=task.repos,
-        model=task.model,
-        system_prompt=task.system_prompt,
-        timeout_minutes=task.timeout_minutes,
-    )
+RUN_COLUMNS = (
+    Run.id,
+    Run.task_id,
+    Run.status,
+    Run.result,
+    Run.started_at,
+    Run.finished_at,
+)
 
 
 class RunStore(BaseStore):
-    """Starts and ends runs, and stores their logs."""
+    """Stores runs and their logs. TaskService decides when they start and end, and what
+    they log."""
 
-    def start_next_run(self) -> RunInput | None:
-        """Starts a run of the task that's been due the longest, or of the oldest
-        pending one if no scheduled task is due or pending."""
-        # Locks the DB first, so the task can't be deleted or started twice in between
-        with self._transaction() as session:
-            task = session.scalars(
-                select(Task)
-                .where(
-                    ~Task.disabled,
-                    Task.queued
-                    | ((Task.next_run_at <= now()) & Task.status.not_in(UNFINISHED)),
-                )
-                .order_by(Task.schedule.is_(None), Task.next_run_at, Task.created_at)
-                .limit(1)
-            ).first()
-            if task is None:
-                return None
-            run_id = str(uuid.uuid4())
+    def create_run(self, task_id: str) -> str:
+        """Adds a running one, and returns its ID. Raises IntegrityError if the task
+        already has an unfinished one."""
+        run_id = str(uuid.uuid4())
+        with self._session() as session:
             session.add(
                 Run(
                     id=run_id,
-                    task_id=task.id,
+                    task_id=task_id,
                     status=RunStatus.RUNNING,
                     started_at=now(),
                 )
             )
-            task.queued = False
-            task.reschedule()
-        return _run_input(run_id, task)
+        return run_id
 
-    def get_task_model(self, task_id: str) -> str | None:
+    def get_run(self, run_id: str) -> Row | None:
         with self._session() as session:
-            return session.scalars(select(Task.model).where(Task.id == task_id)).one()
-
-    def get_run_input(self, run_id: str) -> RunInput | None:
-        with self._session() as session:
-            task = session.scalars(
-                select(Task).join(Run, Run.task_id == Task.id).where(Run.id == run_id)
-            ).first()
-        return _run_input(run_id, task) if task else None
+            row = session.execute(select(*RUN_COLUMNS).where(Run.id == run_id)).first()
+        return dict(row._mapping) if row else None
 
     def list_runs(
         self,
@@ -78,7 +52,7 @@ class RunStore(BaseStore):
         offset: int = 0,
         status: RunStatus | None = None,
         order: str = "desc",
-    ) -> dict:
+    ) -> Page[Row]:
         """Returns a page of runs and the total. Filter by status; sort by start date."""
         query = select(
             Run.id, Run.status, Run.result, Run.started_at, Run.finished_at
@@ -93,34 +67,41 @@ class RunStore(BaseStore):
             run["results"] = _find_results(run["result"])
         return page
 
-    def finish_run(self, run_id: str, status: RunStatus, result: str | None):
-        """Does nothing if the run has already ended."""
-        with self._transaction() as session:
-            _end(session, run_id, status, result)
-
-    def list_unfinished_runs(self) -> list[str]:
-        """Returns their IDs."""
+    def list_unfinished_runs(self) -> list[Row]:
+        """Oldest first."""
         with self._session() as session:
-            return list(
-                session.scalars(
-                    select(Run.id)
-                    .where(Run.status.in_(UNFINISHED))
-                    .order_by(rowid(Run))
-                )
+            rows = session.execute(
+                select(*RUN_COLUMNS)
+                .where(Run.status.in_(UNFINISHED))
+                .order_by(rowid(Run))
             )
+            return [dict(row) for row in rows.mappings()]
 
-    def end_interrupted_runs(self, reason: str):
-        """Marks running runs as failed and cancelling ones as cancelled. Only for the
-        worker, which does one run at a time. Delete their sandboxes first."""
-        with self._transaction() as session:
-            runs = session.execute(
-                select(Run.id, Run.status).where(Run.status.in_(UNFINISHED))
-            ).all()
-            for run_id, status in runs:
-                if status == RunStatus.CANCELLING:
-                    _end(session, run_id, RunStatus.CANCELLED, None)
-                else:
-                    _end(session, run_id, RunStatus.FAILED, reason)
+    def update_run(
+        self,
+        run_id: str,
+        *,
+        status: RunStatus,
+        result: str | None,
+        finished_at: str | None,
+        if_status: Iterable[RunStatus] | None = None,
+    ) -> bool:
+        """Returns False if it doesn't exist, or its status isn't one of `if_status`."""
+        query = update(Run).where(Run.id == run_id)
+        if if_status is not None:
+            query = query.where(Run.status.in_(if_status))
+        with self._session() as session:
+            changed = rows_changed(
+                session,
+                query.values(status=status, result=result, finished_at=finished_at),
+            )
+        return changed > 0
+
+    def delete_run(self, run_id: str):
+        """Also deletes its logs."""
+        with self._session() as session:
+            rows_changed(session, delete(Log).where(Log.run_id == run_id))
+            rows_changed(session, delete(Run).where(Run.id == run_id))
 
     def is_cancelling(self, run_id: str) -> bool:
         with self._session() as session:
@@ -133,7 +114,7 @@ class RunStore(BaseStore):
 
     def add_log(self, run_id: str, log: dict):
         with self._session() as session:
-            _add_log(session, run_id, log)
+            session.add(Log(run_id=run_id, log=redact_log(log) | {"created_at": now()}))
 
     def get_logs(self, run_id: str, after: int = 0) -> list[dict]:
         """Returns the logs whose `seq` is greater than `after`, oldest first."""
@@ -142,31 +123,6 @@ class RunStore(BaseStore):
                 select(Log).where(Log.run_id == run_id, Log.id > after).order_by(Log.id)
             ).all()
         return [log.log | {"seq": log.id} for log in logs]
-
-
-def _end(session: Session, run_id: str, status: RunStatus, result: str | None):
-    task_id = session.scalar(
-        update(Run)
-        .where(Run.id == run_id, Run.status.in_(UNFINISHED))
-        .values(status=status, result=result, finished_at=now())
-        .returning(Run.task_id),
-        execution_options={"synchronize_session": False},
-    )
-    if task_id is None:
-        return
-    if status == RunStatus.FAILED:
-        _add_log(session, run_id, {"type": "error", "content": result})
-    elif status == RunStatus.CANCELLED:
-        _add_log(
-            session, run_id, {"type": "cancelled", "content": "Cancelled by the user"}
-        )
-    task = session.get(Task, task_id)
-    assert task
-    task.reschedule()
-
-
-def _add_log(session: Session, run_id: str, log: dict):
-    session.add(Log(run_id=run_id, log=redact_log(log) | {"created_at": now()}))
 
 
 _PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")

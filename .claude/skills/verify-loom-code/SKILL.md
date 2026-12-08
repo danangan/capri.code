@@ -9,7 +9,7 @@ description: Drives the loom.code desktop app's real React UI, API, worker and S
 
 | Real | Replaced or blocked |
 | --- | --- |
-| React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js) |
+| React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js), which streams API responses as Tauri's HTTP plugin does |
 | API, token check, worker, chat replies and task runs | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
 | Agent loop and calculator tool | GitHub: not set up<br>Jira: [fake-jira.mjs](scripts/fake-jira.mjs) |
 | SQLite and secret encryption | Lima: the stub never asks for a sandbox |
@@ -39,7 +39,7 @@ v up
 
 To test a database upgrade, use `v up --old-database 0001_baseline`, which has [made-up data](fixtures/) at that Alembic revision. Databases from before Alembic can't be upgraded. Never copy the user's database.
 
-It's ready when `v up` prints JSON, usually in under a minute. By then, the database has the stub LLM server's settings, the worker has logged `Worker ready`, and the UI's main navigation is visible. If it fails, it cleans up and prints where the logs are.
+It's ready when `v up` prints JSON, usually in under a minute. By then, the database has the stub LLM server's settings, the worker has logged `Worker ready`, and the UI's main navigation is visible. If it fails, it cleans up and prints where the logs are. If `logs/supervisor.log` says `browser has been closed`, Chrome failed to start: run `v down`, then `v up` again.
 
 To stop it, see [Cleanup](#cleanup).
 

@@ -3,9 +3,9 @@ import uuid
 from sqlalchemy import Select, delete, select, update
 
 from ..db.orm import contains, now, rowid
-from ..db.store import BaseStore, rows_changed
+from ..db.store import BaseStore, Page, Row, rows_changed
 from .db_models import Log, Run, Task
-from .dto import RunStatus, TaskFields, TaskStatus
+from .dto import RunStatus, TaskDTO, TaskStatus
 
 COLUMNS = (
     Task.id,
@@ -29,7 +29,7 @@ COLUMNS = (
 class TaskStore(BaseStore):
     """Stores tasks. RunStore runs the queued and due ones."""
 
-    def create_task(self, fields: TaskFields) -> str:
+    def create_task(self, fields: TaskDTO) -> str:
         task = Task(
             id=str(uuid.uuid4()),
             queued=fields.schedule is None,
@@ -43,7 +43,7 @@ class TaskStore(BaseStore):
             session.add(task)
         return task.id
 
-    def update_task(self, task_id: str, fields: TaskFields) -> bool:
+    def update_task(self, task_id: str, fields: TaskDTO) -> bool:
         """Replaces what the task's next run does. A run in progress continues, and
         then the new schedule decides the next one. Returns False if it doesn't exist."""
         with self._transaction() as session:
@@ -85,9 +85,9 @@ class TaskStore(BaseStore):
         limit: int,
         offset: int = 0,
         search: str = "",
-        status: TaskStatus | None = None,
+        status: list[TaskStatus] | None = None,
         scheduled: bool | None = None,
-    ) -> dict:
+    ) -> Page[Row]:
         """Returns a page of matching tasks, newest first, and the total number of them.
         Searches the title, instruction and repo."""
         query: Select = select(*COLUMNS).where(
@@ -99,12 +99,41 @@ class TaskStore(BaseStore):
             )
         )
         if status is not None:
-            query = query.where(Task.status == status)
+            query = query.filter(Task.status.in_(status))
         if scheduled is not None:
             has_schedule = Task.schedule.is_not(None)
             query = query.where(has_schedule if scheduled else ~has_schedule)
         order = (Task.created_at.desc(), rowid(Task).desc())
         return self._get_page(query, order, limit, offset)
+
+    def list_startable_tasks(self) -> list[Row]:
+        """The tasks a run can start for: see Task.startable."""
+        with self._session() as session:
+            rows = session.execute(select(*COLUMNS).where(Task.startable()))
+            return [dict(row) for row in rows.mappings()]
+
+    def mark_started(self, task_id: str) -> Row | None:
+        """Takes it out of the queue and schedules its next run, so missed times run
+        once. Returns it as it was, or None if it can't start: see Task.startable."""
+        # Locks the DB first, so it can't change between the check and the write
+        with self._transaction() as session:
+            row = session.execute(
+                select(*COLUMNS).where(Task.id == task_id, Task.startable())
+            ).first()
+            if row is None:
+                return None
+            task = session.get(Task, task_id)
+            assert task
+            task.queued = False
+            task.reschedule()
+        return dict(row._mapping)
+
+    def reschedule(self, task_id: str):
+        """Sets its next run from now, so times during a run are skipped. Does nothing
+        if it doesn't exist."""
+        with self._transaction() as session:
+            if task := session.get(Task, task_id):
+                task.reschedule()
 
     def cancel_task(self, task_id: str) -> bool:
         """Takes a pending task out of the queue, or asks the worker to cancel its run.
@@ -169,7 +198,7 @@ class TaskStore(BaseStore):
         return True
 
 
-def _editable_fields(task: TaskFields) -> dict:
+def _editable_fields(task: TaskDTO) -> dict:
     return {
         "title": task.title,
         "instruction": task.instruction,

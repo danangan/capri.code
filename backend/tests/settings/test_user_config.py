@@ -7,7 +7,7 @@ from pydantic import SecretStr
 
 from loom_code.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
 from loom_code.core.settings.store import NotConfiguredError, open_user_config_store
-from loom_code.core.tasks.dto import TaskFields
+from loom_code.core.tasks.dto import TaskDTO
 from loom_code.core.tasks.task_store import TaskStore
 
 LLM = {"api_url": "http://llm/v1", "api_key": "llm-secret"}
@@ -72,7 +72,7 @@ def test_shares_a_database_with_tasks(user_config_store, tmp_path):
     (tmp_path / "test.db").chmod(0o644)
     tasks = TaskStore(tmp_path / "test.db")
     assert stat.S_IMODE((tmp_path / "test.db").stat().st_mode) == 0o600
-    task_id = tasks.create_task(TaskFields(instruction="Fix", repos=["owner/repo"]))
+    task_id = tasks.create_task(TaskDTO(instruction="Fix", repos=["owner/repo"]))
     user_config_store.save_llm(LLMConfig.model_validate(LLM))
     assert tasks.get_task(task_id)
     assert user_config_store.get_llm().api_url == LLM["api_url"]

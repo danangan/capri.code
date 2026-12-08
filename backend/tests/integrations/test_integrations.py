@@ -395,7 +395,7 @@ def run_agent(monkeypatch, tmp_path, create_manager):
             for i, (name, args) in enumerate(calls)
         ]
         monkeypatch.setattr(
-            "loom_code.core.agent.model.init_chat_model",
+            "loom_code.core.agent.task.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
         monkeypatch.setattr(
@@ -405,10 +405,6 @@ def run_agent(monkeypatch, tmp_path, create_manager):
         manager = create_manager(EchoIntegration())
         status = ENABLED if enabled else DISABLED
         manager.create_instance("echo", settings("Work", status))
-        get_llm_config = lambda: LLMConfig.model_validate(
-            {"api_url": "http://localhost", "api_key": "x"}
-        )
-        logs = []
         if chat:
             agent = ChatAgent(
                 "chat",
@@ -425,15 +421,20 @@ def run_agent(monkeypatch, tmp_path, create_manager):
             list(agent.reply([HumanMessage("Hi")]))
         else:
             agent = TaskAgent(
-                get_llm_config=get_llm_config,
-                get_default_model=lambda: "model",
+                "task",
+                "model",
+                ["o/r"],
+                "Fix",
+                llm_config=LLMConfig.model_validate(
+                    {"api_url": "http://localhost", "api_key": "x"}
+                ),
                 context_window=32_768,
                 git_helper=None,  # ty: ignore[invalid-argument-type]
-                get_sandbox_provider=lambda: WorkspaceSandboxProvider(tmp_path),
-                get_integration_tools=manager.create_tools,
+                sandbox_provider=WorkspaceSandboxProvider(tmp_path),
+                integration_tools=manager.create_tools(),
             )
-            result = agent.start_task("task", "Fix", "o/r", "main", on_log=logs.append)
-            assert result == "done"
+            logs = list(agent.start())
+            assert logs[-1]["content"] == "done"
             # Middleware can add to it
             assert seen["messages"][0].text.startswith(logs[0]["content"])
         results = [m.text for m in seen["messages"] if m.type == "tool"]

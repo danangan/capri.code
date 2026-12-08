@@ -2,15 +2,16 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from shared import start_next_run, task_service
 
-from loom_code.core.tasks.dto import RunStatus, TaskFields, TaskStatus
+from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.schedule import next_run
 from loom_code.core.tasks.task_store import TaskStore
 
 TASK = {"instruction": "Update packages", "repos": ["owner/repo"], "model": "model-a"}
-HOURLY = TaskFields(**(TASK | {"schedule": "0 * * * *"}))
-ONE_TIME = TaskFields(**(TASK))
+HOURLY = TaskDTO(**(TASK | {"schedule": "0 * * * *"}))
+ONE_TIME = TaskDTO(**(TASK))
 
 
 @pytest.fixture
@@ -97,15 +98,15 @@ def test_scheduled_task_waits_until_it_is_due(tasks, runs, make_due):
     task = tasks.get_task(task_id)
     assert (task["status"], task["schedule"]) == (TaskStatus.SCHEDULED, "0 * * * *")
     assert is_in_future(task)
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
 
     make_due(task_id)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     assert run.task_id == task_id
     assert is_in_future(tasks.get_task(task_id))
-    runs.finish_run(run.id, RunStatus.SUCCESS, "done")
+    task_service(runs).finish_run(run.id, RunStatus.SUCCESS, "done")
     assert tasks.get_task(task_id)["status"] == TaskStatus.SUCCESS
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
 
 
 @pytest.mark.parametrize("status", [TaskStatus.SUCCESS, TaskStatus.FAILED])
@@ -113,7 +114,7 @@ def test_runs_again_whatever_the_last_result(tasks, runs, make_due, status):
     task_id = tasks.create_task(HOURLY)
     for _ in range(2):
         make_due(task_id)
-        runs.finish_run(runs.start_next_run().id, status, "result")
+        task_service(runs).finish_run(start_next_run(runs).id, status, "result")
     assert runs.list_runs(task_id, 10)["total"] == 2
 
 
@@ -122,32 +123,32 @@ def test_due_tasks_go_first_then_one_time_tasks(tasks, runs, make_due):
     recent, oldest, waiting = (tasks.create_task(HOURLY) for _ in range(3))
     make_due(recent, minutes=1)
     make_due(oldest, minutes=5)
-    started = [runs.start_next_run().task_id for _ in range(3)]
+    started = [start_next_run(runs).task_id for _ in range(3)]
     assert started == [oldest, recent, one_time]
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
     assert tasks.get_task(waiting)["status"] == TaskStatus.SCHEDULED
 
 
 def test_missed_times_run_once(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     make_due(task_id, minutes=60 * 24 * 3)
-    runs.finish_run(runs.start_next_run().id, RunStatus.SUCCESS, "done")
-    assert runs.start_next_run() is None
+    task_service(runs).finish_run(start_next_run(runs).id, RunStatus.SUCCESS, "done")
+    assert start_next_run(runs) is None
 
 
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_times_during_its_own_run_are_skipped(tasks, runs, make_due, interrupted):
     task_id = tasks.create_task(HOURLY)
     make_due(task_id)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     make_due(task_id)
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
 
     if interrupted:
-        runs.end_interrupted_runs("crashed")
+        task_service(runs).end_interrupted_runs("crashed")
     else:
-        runs.finish_run(run.id, RunStatus.SUCCESS, "done")
-    assert runs.start_next_run() is None
+        task_service(runs).finish_run(run.id, RunStatus.SUCCESS, "done")
+    assert start_next_run(runs) is None
     assert is_in_future(tasks.get_task(task_id))
 
 
@@ -155,15 +156,15 @@ def test_cancelling_a_run_keeps_the_schedule(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     assert not tasks.cancel_task(task_id)
     make_due(task_id)
-    runs.start_next_run()
+    start_next_run(runs)
     assert tasks.cancel_task(task_id)
     make_due(task_id)
-    assert runs.start_next_run() is None
-    runs.end_interrupted_runs("interrupted")
+    assert start_next_run(runs) is None
+    task_service(runs).end_interrupted_runs("interrupted")
     assert tasks.get_task(task_id)["status"] == TaskStatus.CANCELLED
 
     make_due(task_id)
-    assert runs.start_next_run().task_id == task_id
+    assert start_next_run(runs).task_id == task_id
 
 
 def test_failed_scheduled_task_can_be_retried_before_one_time_tasks(
@@ -172,13 +173,26 @@ def test_failed_scheduled_task_can_be_retried_before_one_time_tasks(
     tasks.create_task(ONE_TIME)
     task_id = tasks.create_task(HOURLY)
     make_due(task_id)
-    runs.finish_run(runs.start_next_run().id, RunStatus.FAILED, "broken")
+    task_service(runs).finish_run(start_next_run(runs).id, RunStatus.FAILED, "broken")
     assert tasks.retry_task(task_id)
-    assert runs.start_next_run().task_id == task_id
+    assert start_next_run(runs).task_id == task_id
 
 
 def test_deleting_a_task_stops_its_schedule(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     make_due(task_id)
     assert tasks.delete_task(task_id)
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
+
+
+def test_no_run_starts_for_a_task_deleted_while_starting(tasks, runs, monkeypatch):
+    tasks.create_task(ONE_TIME)
+    create_run = runs.create_run
+
+    def delete_then_create(task_id):
+        assert tasks.delete_task(task_id)
+        return create_run(task_id)
+
+    monkeypatch.setattr(runs, "create_run", delete_then_create)
+    assert start_next_run(runs) is None
+    assert runs.list_unfinished_runs() == []

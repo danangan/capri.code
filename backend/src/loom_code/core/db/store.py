@@ -1,13 +1,22 @@
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import cast
+from typing import Any, TypedDict, cast
 
 from sqlalchemy import ColumnElement, CursorResult, Executable, Select, func
 from sqlalchemy.orm import Session, sessionmaker
 
 from .engine import create_sqlite_engine
 from .schema import open_schema
+
+Row = dict[str, Any]
+"""A row as column name -> value."""
+
+
+class Page[T](TypedDict):
+    items: list[T]
+    total: int
+    """Of every matching item, not only this page's."""
 
 
 class BaseStore:
@@ -48,14 +57,14 @@ class BaseStore:
         order: Sequence[ColumnElement],
         limit: int,
         offset: int,
-    ) -> dict:
-        """Returns a page of rows as dicts, and the total number of rows."""
+    ) -> Page[Row]:
+        """Returns a page of rows, and the total number of rows."""
         count = query.with_only_columns(func.count(), maintain_column_froms=True)
         # Both queries have to see the same rows
         with self._session() as session:
             rows = session.execute(query.order_by(*order).limit(limit).offset(offset))
             items = [dict(row) for row in rows.mappings()]
-            total = session.scalar(count)
+            total = session.execute(count).scalar_one()
         return {"items": items, "total": total}
 
 

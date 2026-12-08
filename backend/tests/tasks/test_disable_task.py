@@ -3,14 +3,15 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from shared import start_next_run, task_service
 
 from loom_code.core.api.router.tasks import Task as TaskRequest
-from loom_code.core.tasks.dto import RunStatus, TaskFields, TaskStatus
+from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
 
 TASK = {"instruction": "Update packages", "repos": ["owner/repo"], "model": "model-a"}
-HOURLY = TaskFields(**(TASK | {"schedule": "0 * * * *"}))
+HOURLY = TaskDTO(**(TASK | {"schedule": "0 * * * *"}))
 
 
 @pytest.fixture
@@ -45,7 +46,7 @@ def test_disabled_task_is_not_run(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     assert tasks.set_disabled(task_id, True)
     make_due(task_id)
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
     task = tasks.get_task(task_id)
     assert task["disabled"]
     assert task["status"] == TaskStatus.SCHEDULED
@@ -65,33 +66,33 @@ def test_enabling_an_enabled_task_keeps_a_due_run(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     make_due(task_id)
     assert tasks.set_disabled(task_id, False)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     assert run and run.task_id == task_id
 
 
 def test_disabling_takes_a_retry_out_of_the_queue(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     make_due(task_id)
-    runs.finish_run(runs.start_next_run().id, RunStatus.FAILED, "broken")
+    task_service(runs).finish_run(start_next_run(runs).id, RunStatus.FAILED, "broken")
     assert tasks.retry_task(task_id)
     tasks.set_disabled(task_id, True)
-    assert runs.start_next_run() is None
+    assert start_next_run(runs) is None
     assert not tasks.retry_task(task_id)
 
 
 def test_a_run_in_progress_finishes_without_scheduling_another(tasks, runs, make_due):
     task_id = tasks.create_task(HOURLY)
     make_due(task_id)
-    run = runs.start_next_run()
+    run = start_next_run(runs)
     tasks.set_disabled(task_id, True)
-    runs.finish_run(run.id, RunStatus.SUCCESS, "done")
+    task_service(runs).finish_run(run.id, RunStatus.SUCCESS, "done")
     task = tasks.get_task(task_id)
     assert task["status"] == TaskStatus.SUCCESS
     assert task["next_run_at"] is None
 
 
 def test_a_one_time_task_cannot_be_disabled(tasks):
-    task_id = tasks.create_task(TaskFields(**(TASK)))
+    task_id = tasks.create_task(TaskDTO(**(TASK)))
     assert not tasks.set_disabled(task_id, True)
     with pytest.raises(ValueError, match="only a scheduled task"):
         TaskRequest.model_validate(TASK | {"disabled": True})
@@ -115,7 +116,7 @@ def test_updating_keeps_it_disabled_unless_asked(tasks):
 def test_removing_the_schedule_enables_it(tasks):
     task_id = tasks.create_task(HOURLY)
     tasks.set_disabled(task_id, True)
-    tasks.update_task(task_id, TaskFields(**(TASK)))
+    tasks.update_task(task_id, TaskDTO(**(TASK)))
     assert not tasks.get_task(task_id)["disabled"]
 
 

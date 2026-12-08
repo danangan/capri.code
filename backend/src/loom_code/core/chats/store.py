@@ -4,7 +4,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..db.orm import contains, now, rowid
-from ..db.store import BaseStore, rows_changed
+from ..db.store import BaseStore, Page, Row, rows_changed
 from .db_models import Chat, ChatMessage
 from .dto import MAX_TITLE_CHARS, ChatContext, ReplyStatus
 
@@ -91,7 +91,7 @@ class ChatStore(BaseStore):
         offset: int = 0,
         search: str = "",
         has_repo: bool | None = None,
-    ) -> dict:
+    ) -> Page[Row]:
         """Returns a page of matching chats, latest activity first, and the total number
         of them. Searches the title and repo."""
         query = select(Chat.id, Chat.title, Chat.repo, Chat.updated_at).where(

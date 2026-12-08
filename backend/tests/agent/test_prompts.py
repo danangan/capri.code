@@ -2,6 +2,7 @@ import pytest
 from langchain.messages import AIMessage, HumanMessage
 from langchain.tools import tool
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from shared import do_run, start_next_run, task_service
 
 from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
 from loom_code.core.agent.prompts import (
@@ -17,10 +18,9 @@ from loom_code.core.api.router.tasks import Task as TaskRequest
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.settings.dto import LLMConfig
 from loom_code.core.skills.dto import Skill
-from loom_code.core.tasks.dto import RunStatus, TaskFields
+from loom_code.core.tasks.dto import RunStatus, TaskDTO
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
-from loom_code.core.worker.run import do_run
 
 CUSTOM = "You write haikus. Use {braces} and {repo} as they are."
 WRAPPED_CUSTOM = (
@@ -73,7 +73,7 @@ def make_agent(monkeypatch, tmp_path, seen):
             return super()._generate(messages, *args, **kwargs)
 
     monkeypatch.setattr(
-        "loom_code.core.agent.model.init_chat_model",
+        "loom_code.core.agent.task.init_chat_model",
         lambda **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
@@ -82,12 +82,16 @@ def make_agent(monkeypatch, tmp_path, seen):
         lambda **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
-    def make(sandbox_off=True, extras=False, chat_repos=None):
-        """A ChatAgent for chat_repos, if given, or else a TaskAgent"""
+    def make(
+        sandbox_off=True,
+        extras=False,
+        chat_repos=None,
+        repos=("owner/repo",),
+        system_prompt=None,
+        instruction="Fix",
+    ):
+        """A ChatAgent for chat_repos, if given, or else a TaskAgent for repos"""
         provider = WorkspaceSandboxProvider(tmp_path) if sandbox_off else VMProvider()
-        get_llm_config = lambda: LLMConfig.model_validate(
-            {"api_url": "http://localhost", "api_key": "x"}
-        )
         integration_tools = [jira_shop_get_issue] if extras else []
         skills = [SKILL] if extras else []
         if chat_repos is not None:
@@ -105,21 +109,22 @@ def make_agent(monkeypatch, tmp_path, seen):
                 skills=skills,
             )
         return TaskAgent(
-            get_llm_config=get_llm_config,
-            get_default_model=lambda: "model",
+            "id",
+            "model",
+            list(repos),
+            instruction,
+            llm_config=LLMConfig.model_validate(
+                {"api_url": "http://localhost", "api_key": "x"}
+            ),
             context_window=32_768,
             git_helper=None,  # ty: ignore[invalid-argument-type]
-            get_sandbox_provider=lambda: provider,  # ty: ignore[invalid-argument-type]
-            get_integration_tools=lambda: integration_tools,
-            get_skills=lambda: skills,
+            sandbox_provider=provider,  # ty: ignore[invalid-argument-type]
+            system_prompt=system_prompt,
+            integration_tools=integration_tools,
+            skills=skills,
         )
 
     return make
-
-
-@pytest.fixture
-def agent(make_agent):
-    return make_agent()
 
 
 def assert_in_order(system, parts):
@@ -134,17 +139,8 @@ def assert_in_order(system, parts):
 def test_every_task_prompt_starts_with_the_base_rules(
     make_agent, seen, custom, repos, sandbox_off, extras
 ):
-    agent = make_agent(sandbox_off, extras)
-    repo = repos[0] if repos else None
-    logs = []
-    agent.start_task(
-        "id",
-        "Fix",
-        repo,
-        system_prompt=custom,
-        on_log=logs.append,
-        repos=repos,
-    )
+    agent = make_agent(sandbox_off, extras, repos=repos, system_prompt=custom)
+    logs = list(agent.start())
     # TodoListMiddleware adds its own text to what the model gets
     system = logs[0]["content"]
     assert seen["system"].startswith(system)
@@ -202,8 +198,8 @@ def test_every_chat_prompt_starts_with_the_base_rules(
     assert_in_order(system, [BASE_PROMPT, CHAT_PROMPT, provider, *extra])
 
 
-def test_tasks_push_changes_to_an_agent_branch_by_default(agent, seen):
-    agent.start_task("id", "Fix", "owner/repo")
+def test_tasks_push_changes_to_an_agent_branch_by_default(make_agent, seen):
+    list(make_agent().start())
     system = seen["system"]
     assert "commit it on a new branch named agent/<short-name> and push it" in system
     assert (
@@ -218,13 +214,14 @@ def test_tasks_push_changes_to_an_agent_branch_by_default(agent, seen):
     assert GIT_TOOLS <= seen["tools"]
 
 
-def test_custom_prompt_without_a_repo(agent, seen, tmp_path):
+def test_custom_prompt_without_a_repo(make_agent, seen, tmp_path):
+    agent = make_agent(repos=[], system_prompt=CUSTOM, instruction="Write one")
     tasks, runs = TaskStore(tmp_path / "test.db"), RunStore(tmp_path / "test.db")
-    request = TaskFields(instruction="Write one", system_prompt=CUSTOM)
+    request = TaskDTO(instruction="Write one", system_prompt=CUSTOM, model="model")
     task_id = tasks.create_task(request)
-    run = runs.start_next_run()
-    assert run == runs.get_run_input(run.id)
-    do_run(run, agent, runs)
+    run = start_next_run(runs)
+    assert run == task_service(runs).get_run(run.id)
+    do_run(run, agent, task_service(runs))
 
     assert runs.list_runs(task_id, 1)["items"][0]["status"] == RunStatus.SUCCESS
     assert seen["system"].startswith(f"{BASE_PROMPT}\n\n{WRAPPED_CUSTOM}\n\n")
@@ -237,8 +234,8 @@ def test_custom_prompt_without_a_repo(agent, seen, tmp_path):
     assert runs.get_logs(run.id)[0]["content"].startswith(BASE_PROMPT)
 
 
-def test_custom_prompt_with_a_repo(agent, seen):
-    agent.start_task("id", "Review it", "owner/repo", system_prompt=CUSTOM)
+def test_custom_prompt_with_a_repo(make_agent, seen):
+    list(make_agent(system_prompt=CUSTOM, instruction="Review it").start())
     assert seen["system"].startswith(
         f"{BASE_PROMPT}\n\n{WRAPPED_CUSTOM}\n\n{TASK_RULES_PROMPT}"
     )
@@ -257,7 +254,9 @@ def test_title_prompt_opening_is_unchanged():
 
 def test_a_task_does_not_need_a_repository(client, task_store):
     def create(**body):
-        response = client.post("/tasks", json={"instruction": "Fix", **body})
+        response = client.post(
+            "/tasks", json={"instruction": "Fix", "model": "m", **body}
+        )
         return response.status_code
 
     assert create(system_prompt=" ") == 422
@@ -267,12 +266,12 @@ def test_a_task_does_not_need_a_repository(client, task_store):
     assert create(repo="o/r") == 202
     assert create(system_prompt="Be brief") == 202
     assert create(repo="o/r", system_prompt="Be brief") == 202
-    TaskRequest(instruction="Fix")
+    TaskRequest(instruction="Fix", model="m")
 
 
 def test_tasks_without_a_repo_can_be_searched(tmp_path):
     tasks = TaskStore(tmp_path / "test.db")
-    request = TaskFields(instruction="Write a haiku", system_prompt="Be brief")
+    request = TaskDTO(instruction="Write a haiku", system_prompt="Be brief")
     task_id = tasks.create_task(request)
     for search in ("", "haiku"):
         assert tasks.list_tasks(10, 0, search)["items"][0]["id"] == task_id

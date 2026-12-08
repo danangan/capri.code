@@ -1,9 +1,7 @@
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable, Iterator
 
 from langchain.messages import AIMessage, ToolMessage
 from langchain_core.messages import BaseMessage
-
-OnLog = Callable[[dict], None]
 
 
 def _to_log(message: BaseMessage) -> dict:
@@ -44,12 +42,11 @@ class MessageLogger:
     """Logs each message once. Summarizing removes messages from the agent's history,
     but the ones it keeps have the same ID."""
 
-    def __init__(self, on_log: OnLog):
-        self._on_log = on_log
+    def __init__(self):
         self._logged: set[str | None] = set()
 
-    def log(self, messages: Iterable[BaseMessage]):
+    def new_logs(self, messages: Iterable[BaseMessage]) -> Iterator[dict]:
         for message in messages:
             if message.id not in self._logged:
                 self._logged.add(message.id)
-                self._on_log(_to_log(message))
+                yield _to_log(message)

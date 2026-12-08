@@ -5,13 +5,14 @@ import pytest
 from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain.tools import tool
+from shared import start_next_run, task_service
 from test_context_middleware import CONTEXT_WINDOW, FakeModel
 
 from loom_code.core.agent.chat import _describe
 from loom_code.core.agent.log import MessageLogger
 from loom_code.core.agent.middleware import create_context_middleware
 from loom_code.core.security.redaction import PLACEHOLDER, redact, redact_log
-from loom_code.core.tasks.dto import RunStatus, TaskFields
+from loom_code.core.tasks.dto import RunStatus, TaskDTO
 from loom_code.core.tasks.run_store import RunStore
 from loom_code.core.tasks.task_store import TaskStore
 
@@ -126,12 +127,12 @@ def test_large_outputs_are_fast(part):
 
 def test_every_stored_log_is_redacted(tmp_path):
     path = tmp_path / "tasks.db"
-    TaskStore(path).create_task(TaskFields(instruction="Fix", repos=["owner/repo"]))
+    TaskStore(path).create_task(TaskDTO(instruction="Fix", repos=["owner/repo"]))
     store = RunStore(path)
-    run = store.start_next_run()
+    run = start_next_run(store)
     assert run
     store.add_log(run.id, {"type": "tool", "content": GITHUB})
-    store.finish_run(run.id, RunStatus.FAILED, "password: hunter2")
+    task_service(store).finish_run(run.id, RunStatus.FAILED, "password: hunter2")
     assert GITHUB not in str(store.get_logs(run.id))
     assert "hunter2" not in str(store.get_logs(run.id))
     assert GITHUB.encode() not in path.read_bytes()
@@ -159,9 +160,9 @@ def run(tool_, args=None):
         tools=[tool_],
         middleware=create_context_middleware(model, CONTEXT_WINDOW),
     )
-    logger = MessageLogger(logs.append)
+    logger = MessageLogger()
     for state in agent.stream({"messages": [HumanMessage("Go")]}, stream_mode="values"):
-        logger.log(state["messages"])
+        logs.extend(logger.new_logs(state["messages"]))
     result = model.requests[-1][-1]
     assert isinstance(model.requests[-1][-2], AIMessage)
     assert isinstance(result, ToolMessage)

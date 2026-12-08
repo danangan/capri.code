@@ -12,7 +12,7 @@ def main():
 
             run()
         case ["worker", "start"]:
-            from .core.worker.run import run
+            from .core.worker.worker import run
 
             run()
         case ["db", "migrate"]:

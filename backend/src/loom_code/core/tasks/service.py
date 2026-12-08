@@ -1,7 +1,6 @@
-from collections.abc import Callable
-from dataclasses import replace
-
-from .dto import RunStatus, TaskFields, TaskStatus
+from ..db.orm import now
+from ..db.store import Page, Row
+from .dto import UNFINISHED, RunDTO, RunStatus, TaskDTO, TaskStatus
 from .run_store import RunStore
 from .task_store import TaskStore
 
@@ -15,35 +14,102 @@ class TaskConflictError(Exception):
 
 
 class TaskService:
-    """What the API does with tasks and their runs. The worker starts and ends runs
-    with RunStore."""
+    """Tasks and their runs, for the API and the worker. Decides when runs start and
+    end, and what that changes in their tasks."""
 
     def __init__(
         self,
         task_store: TaskStore,
         run_store: RunStore,
-        get_default_model: Callable[[], str | None],
     ):
         self._task_store = task_store
         self._run_store = run_store
-        self._get_default_model = get_default_model
 
-    def create_task(self, fields: TaskFields) -> str:
-        """A worker runs it, since it takes minutes. Without a schedule, it runs once,
-        right away. A model of None is the LLM server's current default."""
-        return self._task_store.create_task(self._with_model(fields))
+    def create_task(self, task: TaskDTO) -> str:
+        self._task_store.create_task(task)
+
+    def start_next_run(self) -> RunDTO | None:
+        """Starts a run of the task that's been due the longest, or of the oldest
+        pending one if no scheduled task is due or pending."""
+        tasks = [_to_task(row) for row in self._task_store.list_startable_tasks()]
+        for task in sorted(tasks, key=_run_order):
+            assert task.id
+            # None if it changed since it was listed, such as by being deleted
+            if run := self._start_run(task.id):
+                return run
+        return None
+
+    def _start_run(self, task_id: str) -> RunDTO | None:
+        task = self._task_store.mark_started(task_id)
+        if task is None:
+            return None
+        run_id = self._run_store.create_run(task_id)
+        # The API can delete a task until its run exists, but not after
+        if self._task_store.get_task(task_id) is None:
+            self._run_store.delete_run(run_id)
+            return None
+        return _to_run(run_id, task)
+
+    def finish_run(self, run_id: str, status: RunStatus, result: str | None):
+        """Does nothing if the run has already ended."""
+        run = self._run_store.get_run(run_id)
+        if run is None:
+            return
+        ended = self._run_store.update_run(
+            run_id,
+            status=status,
+            result=result,
+            finished_at=now(),
+            if_status=UNFINISHED,
+        )
+        if not ended:
+            return
+        if status == RunStatus.FAILED:
+            self._run_store.add_log(run_id, {"type": "error", "content": result})
+        elif status == RunStatus.CANCELLED:
+            self._run_store.add_log(
+                run_id, {"type": "cancelled", "content": "Cancelled by the user"}
+            )
+        # Times that passed during the run are skipped
+        self._task_store.reschedule(run["task_id"])
+
+    def list_unfinished_runs(self) -> list[str]:
+        """Their IDs, oldest first."""
+        return [run["id"] for run in self._run_store.list_unfinished_runs()]
+
+    def end_interrupted_runs(self, reason: str):
+        """Marks running runs as failed and cancelling ones as cancelled. Only for the
+        worker, which does one run at a time. Delete their sandboxes first."""
+        for run in self._run_store.list_unfinished_runs():
+            if run["status"] == RunStatus.CANCELLING:
+                self.finish_run(run["id"], RunStatus.CANCELLED, None)
+            else:
+                self.finish_run(run["id"], RunStatus.FAILED, reason)
+
+    def get_run(self, run_id: str) -> RunDTO | None:
+        """What the agent needs to do it."""
+        run = self._run_store.get_run(run_id)
+        task = run and self._task_store.get_task(run["task_id"])
+        return _to_run(run_id, task) if task else None
+
+    def is_cancelling(self, run_id: str) -> bool:
+        return self._run_store.is_cancelling(run_id)
+
+    def add_log(self, run_id: str, log: dict):
+        self._run_store.add_log(run_id, log)
 
     def list_tasks(
         self,
         limit: int,
         offset: int,
         search: str,
-        status: TaskStatus | None,
+        status: list[TaskStatus] | None,
         scheduled: bool | None,
-    ) -> dict:
-        return self._task_store.list_tasks(
+    ) -> Page[TaskDTO]:
+        page = self._task_store.list_tasks(
             limit, offset, search.strip(), status, scheduled
         )
+        return Page(items=[_to_task(row) for row in page["items"]], total=page["total"])
 
     def get_task(self, task_id: str) -> dict:
         task = self._task_store.get_task(task_id)
@@ -51,10 +117,10 @@ class TaskService:
             raise TaskNotFoundError
         return task
 
-    def update_task(self, task_id: str, fields: TaskFields) -> dict:
+    def update_task(self, task_id: str, fields: TaskDTO) -> dict:
         """Replaces every field, except `disabled` when it's None. Allowed while
         running, since a run copies the task when it starts."""
-        if not self._task_store.update_task(task_id, self._with_model(fields)):
+        if not self._task_store.update_task(task_id, fields):
             raise TaskNotFoundError
         return self.get_task(task_id)
 
@@ -65,12 +131,12 @@ class TaskService:
         offset: int,
         status: RunStatus | None,
         order: str,
-    ) -> dict:
+    ) -> Page[Row]:
         self.get_task(task_id)
         return self._run_store.list_runs(task_id, limit, offset, status, order)
 
     def get_run_logs(self, run_id: str, after: int) -> list[dict]:
-        if self._run_store.get_run_input(run_id) is None:
+        if self._run_store.get_run(run_id) is None:
             raise TaskNotFoundError
         return self._run_store.get_logs(run_id, after)
 
@@ -125,8 +191,39 @@ class TaskService:
             self.get_task(task_id)
             raise TaskConflictError(conflict)
 
-    def _with_model(self, fields: TaskFields) -> TaskFields:
-        # Records the default now, so a later config change doesn't affect queued tasks
-        if fields.model is not None:
-            return fields
-        return replace(fields, model=self._get_default_model())
+
+def _to_task(row: Row) -> TaskDTO:
+    return TaskDTO(
+        id=row["id"],
+        title=row["title"],
+        instruction=row["instruction"],
+        system_prompt=row["system_prompt"],
+        repos=row["repos"],
+        model=row["model"],
+        timeout_minutes=row["timeout_minutes"],
+        status=TaskStatus(row["status"]),
+        schedule=row["schedule"],
+        timezone=row["timezone"],
+        next_run_at=row["next_run_at"],
+        disabled=row["disabled"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _run_order(task: TaskDTO) -> tuple:
+    """Scheduled tasks first, due the longest first, then the oldest one-time ones."""
+    return (task.schedule is None, task.next_run_at or "", task.created_at or "")
+
+
+def _to_run(run_id: str, task: Row) -> RunDTO:
+    return RunDTO(
+        id=run_id,
+        task_id=task["id"],
+        instruction=task["instruction"],
+        repo=task["repo"],
+        repos=task["repos"],
+        model=task["model"],
+        system_prompt=task["system_prompt"],
+        timeout_minutes=task["timeout_minutes"],
+    )

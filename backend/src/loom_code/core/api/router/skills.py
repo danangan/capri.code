@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Annotated
 
@@ -75,7 +75,7 @@ class ExtractionResultPublic(BaseModel):
 
 
 @contextmanager
-def _http_errors() -> Iterator[None]:
+def _http_errors() -> Generator[None]:
     try:
         yield
     except SkillNotFoundError:
