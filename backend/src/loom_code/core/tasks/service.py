@@ -26,7 +26,7 @@ class TaskService:
         self._run_store = run_store
 
     def create_task(self, task: TaskDTO) -> str:
-        self._task_store.create_task(task)
+        return self._task_store.create_task(task)
 
     def start_next_run(self) -> RunDTO | None:
         """Starts a run of the task that's been due the longest, or of the oldest

@@ -95,7 +95,8 @@ def test_a_task_needs_a_model(client, task_store):
     assert client.post("/tasks", json=TASK).status_code == 422
     assert client.post("/tasks", json=TASK | {"model": ""}).status_code == 422
     assert task_store.tasks == []
-    assert client.post("/tasks", json=TASK | {"model": "model-b"}).status_code == 202
+    response = client.post("/tasks", json=TASK | {"model": "model-b"})
+    assert (response.status_code, response.json()) == (202, {"id": "task-id"})
     assert task_store.tasks[0].model == "model-b"
 
 
