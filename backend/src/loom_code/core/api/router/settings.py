@@ -42,10 +42,22 @@ class SandboxConfig(BaseModel):
         return dto.SandboxConfig(enabled=self.enabled)
 
 
+class AgentConfig(BaseModel):
+    default_model: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Preselected for new chats and tasks while the LLM server lists it",
+    )
+
+    def to_dto(self) -> dto.AgentConfig:
+        return dto.AgentConfig(default_model=self.default_model)
+
+
 class UserConfigPublic(BaseModel):
     llm: LLMConfigPublic | None
     github: GitHubConfigPublic | None
     sandbox: SandboxConfig
+    agent: AgentConfig
 
 
 class LLMConfigUpdate(BaseModel):
@@ -96,6 +108,10 @@ def create_config_router(settings_service: SettingsService) -> APIRouter:
     def update_sandbox_config(update: SandboxConfig):
         settings_service.update_sandbox(update.to_dto())
 
+    @router.put("/agent", status_code=status.HTTP_204_NO_CONTENT)
+    def update_agent_config(update: AgentConfig):
+        settings_service.update_agent(update.to_dto())
+
     return router
 
 
@@ -119,6 +135,9 @@ def create_model_router(llm_client: LLMClient) -> APIRouter:
                 error=f"Could not list models: {e}",
                 problem=problem,
             )
-        return ModelList(default=pick_default_model(models), models=models)
+        return ModelList(
+            default=pick_default_model(models, llm_client.get_preferred_model()),
+            models=models,
+        )
 
     return router

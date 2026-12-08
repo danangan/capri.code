@@ -29,10 +29,16 @@ export interface SandboxConfig {
   enabled: boolean
 }
 
+export interface AgentConfig {
+  /** Preselected for new chats and tasks while the LLM server lists it */
+  default_model: string | null
+}
+
 export interface UserConfig {
   llm: LLMConfig | null
   github: GitHubConfig | null
   sandbox: SandboxConfig
+  agent: AgentConfig
 }
 
 export const getConfig = () => request<UserConfig>('/config')
@@ -45,6 +51,9 @@ export const updateGitHubConfig = (config: GitHubConfigUpdate) =>
 
 export const updateSandboxConfig = (config: SandboxConfig) =>
   request<void>('/config/sandbox', { method: 'PUT', body: JSON.stringify(config) })
+
+export const updateAgentConfig = (config: AgentConfig) =>
+  request<void>('/config/agent', { method: 'PUT', body: JSON.stringify(config) })
 
 export const listModels = () => request<ModelList>('/models')
 

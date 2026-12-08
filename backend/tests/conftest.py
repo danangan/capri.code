@@ -17,7 +17,7 @@ from loom_code.core.git.github import GitHubUnavailableError
 from loom_code.core.integrations.registry import INTEGRATIONS
 from loom_code.core.integrations.service import IntegrationService
 from loom_code.core.integrations.store import InstanceStore
-from loom_code.core.llm import LLMUnavailableError
+from loom_code.core.llm import LLMUnavailableError, pick_default_model
 from loom_code.core.settings.store import open_cipher, open_user_config_store
 from loom_code.core.skills.dto import ExtractionResult, SkillImportError
 from loom_code.core.skills.store import SkillStore
@@ -132,8 +132,15 @@ class FakeLLMClient:
             raise self.error_type(self.error)
         return list(self.models)
 
+    def get_preferred_model(self):
+        return None
+
     def get_default_model(self):
-        return self.list_models()[0]
+        return pick_default_model(self.list_models(), self.get_preferred_model())
+
+    def use(self, get_preferred_model):
+        self.get_preferred_model = get_preferred_model
+        return self
 
 
 class FakeGitClient:
@@ -255,7 +262,9 @@ def client(
     monkeypatch.setattr(app, "TaskStore", lambda path: task_store)
     # It also has the runs
     monkeypatch.setattr(app, "RunStore", lambda path: task_store)
-    monkeypatch.setattr(app, "LLMClient", lambda get_llm: llm_client)
+    monkeypatch.setattr(
+        app, "LLMClient", lambda get_llm, get_preferred: llm_client.use(get_preferred)
+    )
     monkeypatch.setattr(app, "SkillExtractor", lambda *args: skill_extractor)
     monkeypatch.setattr(app, "GitHubHelper", lambda *args: git_client)
     config = Config(

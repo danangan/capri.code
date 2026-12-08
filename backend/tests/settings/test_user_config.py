@@ -83,6 +83,7 @@ def test_api_never_returns_secrets(client, github):
         "llm": None,
         "github": None,
         "sandbox": {"enabled": True},
+        "agent": {"default_model": None},
     }
     assert client.put("/config/llm", json=LLM).status_code == 204
     assert client.put("/config/github", json=github).status_code == 204
@@ -90,6 +91,7 @@ def test_api_never_returns_secrets(client, github):
         "llm": {"api_url": "http://llm/v1"},
         "github": {},
         "sandbox": {"enabled": True},
+        "agent": {"default_model": None},
     }
 
 

@@ -56,7 +56,13 @@ class SandboxConfig(BaseModel):
     )
 
 
+class AgentConfig(BaseModel):
+    default_model: str | None = None
+    """Preselected for new chats and tasks while the LLM server lists it."""
+
+
 class UserConfig(BaseModel):
     llm: LLMConfig | None = None
     github: GitHubConfig | None = None
     sandbox: SandboxConfig = SandboxConfig(enabled=True)
+    agent: AgentConfig = AgentConfig()

@@ -10,10 +10,18 @@ interface Props {
   onSave: () => Promise<void>
   /** Something that buttons change. When it changes, it's no longer shown as saved. */
   unsavedKey?: string
+  disabled?: boolean
   children: ReactNode
 }
 
-export function SettingsCard({ title, description, onSave, unsavedKey, children }: Props) {
+export function SettingsCard({
+  title,
+  description,
+  onSave,
+  unsavedKey,
+  disabled = false,
+  children,
+}: Props) {
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [savedKey, setSavedKey] = useState(unsavedKey)
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +53,11 @@ export function SettingsCard({ title, description, onSave, unsavedKey, children 
             <ErrorAlert>{error}</ErrorAlert>
           )}
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={status === 'saving'}>
+            <Button
+              type="submit"
+              aria-label={`Save ${title}`}
+              disabled={disabled || status === 'saving'}
+            >
               {status === 'saving' ? 'Saving…' : 'Save'}
             </Button>
             <span className="text-muted-foreground text-sm" role="status">

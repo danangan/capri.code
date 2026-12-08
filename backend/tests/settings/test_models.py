@@ -61,6 +61,36 @@ def test_the_default_is_the_first_listed_model(models, expected):
     assert pick_default_model(models) == expected
 
 
+def test_the_preferred_model_is_the_default_while_it_is_listed():
+    assert pick_default_model(["b", "a"], "a") == "a"
+    assert pick_default_model(["b", "a"], "gone") == "b"
+
+
+def test_the_saved_default_model_is_the_default(client):
+    assert (
+        client.put("/config/agent", json={"default_model": "model-b"}).status_code
+        == 204
+    )
+    assert client.get("/config").json()["agent"] == {"default_model": "model-b"}
+    assert client.get("/models").json()["default"] == "model-b"
+
+    assert (
+        client.put("/config/agent", json={"default_model": "gone"}).status_code == 204
+    )
+    assert client.get("/models").json()["default"] == DEFAULT_MODEL
+
+    assert client.put("/config/agent", json={"default_model": ""}).status_code == 422
+    assert client.put("/config/agent", json={}).status_code == 204
+    assert client.get("/models").json()["default"] == DEFAULT_MODEL
+
+
+def test_saving_the_default_model_keeps_the_llm_server(client):
+    llm = {"api_url": "http://llm/v1", "api_key": "secret"}
+    client.put("/config/llm", json=llm)
+    client.put("/config/agent", json={"default_model": "model-a"})
+    assert client.get("/config").json()["llm"] == {"api_url": "http://llm/v1"}
+
+
 def test_a_task_needs_a_model(client, task_store):
     assert client.post("/tasks", json=TASK).status_code == 422
     assert client.post("/tasks", json=TASK | {"model": ""}).status_code == 422

@@ -11,7 +11,7 @@ from ..db.store import BaseStore
 from ..db.system_data import SystemDataStore
 from ..security.encryption import DecryptionError, SecretCipher, load_or_create_key
 from .db_models import UserConfigRow
-from .dto import GitHubConfig, LLMConfig, SandboxConfig, UserConfig
+from .dto import AgentConfig, GitHubConfig, LLMConfig, SandboxConfig, UserConfig
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,14 @@ class UserConfigStore(BaseStore):
     def save_sandbox(self, sandbox: SandboxConfig):
         self._save("sandbox", sandbox)
 
-    def _save(self, section: str, config: LLMConfig | GitHubConfig | SandboxConfig):
+    def save_agent(self, agent: AgentConfig):
+        self._save("agent", agent)
+
+    def _save(
+        self,
+        section: str,
+        config: LLMConfig | GitHubConfig | SandboxConfig | AgentConfig,
+    ):
         values = config.model_dump()
         for field in SECRET_FIELDS.get(section, ()):
             if values[field] is not None:

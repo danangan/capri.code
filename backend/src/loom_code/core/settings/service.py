@@ -1,4 +1,5 @@
 from .dto import (
+    AgentConfig,
     GitHubConfig,
     GitHubConfigUpdate,
     LLMConfig,
@@ -42,3 +43,6 @@ class SettingsService:
 
     def update_sandbox(self, sandbox: SandboxConfig):
         self._user_config_store.save_sandbox(sandbox)
+
+    def update_agent(self, agent: AgentConfig):
+        self._user_config_store.save_agent(agent)

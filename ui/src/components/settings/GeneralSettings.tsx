@@ -2,6 +2,7 @@ import { getConfig } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
+import { AgentSettings } from './AgentSettings'
 import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
 import { SandboxSettings } from './SandboxSettings'
@@ -18,6 +19,13 @@ export function GeneralSettings() {
       {config && (
         <>
           <LLMSettings saved={config.llm} onSaved={refresh} />
+          <AgentSettings
+            // Lists the new server's models after it changes
+            key={config.llm?.api_url ?? ''}
+            saved={config.agent}
+            llmConfigured={config.llm !== null}
+            onSaved={refresh}
+          />
           <GitHubSettings saved={config.github} onSaved={refresh} />
           <SandboxSettings saved={config.sandbox} onSaved={refresh} />
         </>

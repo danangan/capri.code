@@ -45,7 +45,10 @@ def _create_app(config: Config, api_token: str) -> FastAPI:
     database = config.database_path
     user_config_store = open_user_config_store(database)
     variable_store = VariableStore(database, open_cipher(database))
-    llm_client = LLMClient(user_config_store.get_llm)
+    llm_client = LLMClient(
+        user_config_store.get_llm,
+        lambda: user_config_store.get().agent.default_model,
+    )
     integration_service = IntegrationService(
         INTEGRATIONS, InstanceStore(database), variable_store
     )
