@@ -68,13 +68,6 @@ JUDGE = JudgeSettings()
 def judge_env() -> dict[str, str]:
     """Env vars that point the `deepeval` CLI at the judge model."""
     api_key = JUDGE.api_key.get_secret_value()
-    if JUDGE.llm_provider == "anthropic":
-        return {
-            "USE_ANTHROPIC_MODEL": "1",
-            "ANTHROPIC_MODEL_NAME": JUDGE.llm_model,
-            "ANTHROPIC_API_KEY": api_key,
-            "ANTHROPIC_BASE_URL": JUDGE.api_base_url,
-        }
     return {
         "USE_LOCAL_MODEL": "1",
         "LOCAL_MODEL_NAME": JUDGE.llm_model,
