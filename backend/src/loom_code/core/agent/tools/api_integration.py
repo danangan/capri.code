@@ -7,13 +7,14 @@ from urllib.parse import urlsplit
 
 from langchain.tools import BaseTool, ToolRuntime, tool
 
-from ..api_integration.dto import ApiIntegration
-from .context import AgentContext
-from .tools import ensure_sandbox
+from ...api_integration.dto import ApiIntegration
+from ..context import AgentContext
+from .sandbox import ensure_sandbox
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 TIMEOUT_SECONDS = 120
 HEADER = re.compile(r"^[A-Za-z0-9-]+:[^\r\n]*$")
+TOOL_NAMES = ("discover_api_integrations", "authenticated_curl")
 STATUS_MARKER = "\nHTTP status: "
 
 

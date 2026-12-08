@@ -5,10 +5,10 @@ from typing import Final
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain.chat_models import init_chat_model
 from langchain.messages import HumanMessage, SystemMessage, ToolCall
-from langchain.tools import BaseTool
 from langchain_core.globals import set_debug
 from langchain_core.messages import BaseMessage
 
+from ..api_integration.dto import ApiIntegration
 from ..security.redaction import redact_log
 from ..skills.dto import Skill
 from .base import _join_prompts, build_agent
@@ -76,7 +76,7 @@ class ChatAgent:
         config: ChatAgentConfig,
         git_helper: GitHelperProtocol,
         sandbox_provider: SandboxProviderProtocol,
-        integration_tools: list[BaseTool] | None = None,
+        api_integrations: Sequence[ApiIntegration] = (),
         skills: Sequence[Skill] = (),
         git_base_url: str = "https://github.com",
         api_base_url: str = "https://api.github.com",
@@ -91,7 +91,6 @@ class ChatAgent:
         self._context = AgentContext(
             chat_id, self._repo, git_helper, sandbox_provider, base_branch
         )
-        integration_tools = integration_tools or []
         prompt = self.SYSTEM_PROMPT
         if len(repos) > 1:
             prompt += CHAT_REPOS_PROMPT.format(
@@ -116,9 +115,9 @@ class ChatAgent:
                 ),
             ),
             _join_prompts(
-                [prompt], sandbox_provider.instructions, integration_tools, skills
+                [prompt], sandbox_provider.instructions, api_integrations, skills
             ),
-            integration_tools,
+            api_integrations,
             skills,
             config.context_window,
             # Unlike a task, a chat's first message isn't always the most important

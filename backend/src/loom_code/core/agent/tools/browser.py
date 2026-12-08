@@ -6,7 +6,7 @@ import requests
 from langchain.chat_models import BaseChatModel
 from langchain.tools import BaseTool, tool
 
-from ..security.redaction import redact
+from ...security.redaction import redact
 from .page_text import PageError, select_text, to_text
 
 TIMEOUT_SECONDS = 30

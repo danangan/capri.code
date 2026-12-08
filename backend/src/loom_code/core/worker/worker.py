@@ -8,7 +8,6 @@ from threading import Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..agent.api_tools import create_api_tools
 from ..agent.task import TaskAgent
 from ..api_integration.service import ApiIntegrationService
 from ..api_integration.store import ApiIntegrationStore
@@ -126,7 +125,7 @@ class Worker:
             sandbox_provider=create_sandbox_provider(user_config_store),
             system_prompt=run.system_prompt,
             debug_mode=config.debug,
-            integration_tools=create_api_tools(api_integrations),
+            api_integrations=api_integrations,
             skills=SkillStore(path).list_enabled(),
         )
 

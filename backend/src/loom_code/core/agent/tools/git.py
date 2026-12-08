@@ -1,20 +1,13 @@
 import shlex
-import subprocess
 from functools import cache
 
 import requests
-from langchain.chat_models import BaseChatModel
-from langchain.tools import BaseTool, ToolRuntime, tool
+from langchain.tools import ToolRuntime, tool
 
-from ..git.command import OPERATORS, refused_push, tokenize
-from ..git.github import ForeignURLError
-from .calculator import calculator
-from .context import AgentContext
-from .web_browser import create_web_browser
-
-
-def _format(result: subprocess.CompletedProcess) -> str:
-    return f"exit code: {result.returncode}\n{result.stdout}{result.stderr}"
+from ...git.command import OPERATORS, refused_push, tokenize
+from ...git.github import ForeignURLError
+from ..context import AgentContext
+from .sandbox import ensure_sandbox, format_result
 
 
 def _add_creds(command: str, auth) -> str:
@@ -60,25 +53,6 @@ def _refusal(context: AgentContext, command: str, repo: str) -> str | None:
         return f"Refused: couldn't look up the repository's default branch: {e}"
 
 
-class SandboxClosedError(RuntimeError):
-    pass
-
-
-def ensure_sandbox(context: AgentContext) -> None:
-    """Creates the sandbox on first use, once, even with parallel tool calls."""
-    with context.sandbox_lock:
-        if context.closed:
-            raise SandboxClosedError(
-                "The sandbox is stopped, since this work has ended"
-            )
-        if context.sandbox_ready:
-            return
-        # Set first, so a sandbox that fails to start is still cleaned up
-        context.sandbox_created = True
-        context.sandbox_provider.create(context.task_id)
-        context.sandbox_ready = True
-
-
 @tool
 def run_github_command(
     runtime: ToolRuntime[AgentContext],
@@ -96,7 +70,7 @@ def run_github_command(
             runtime.context.git_helper.auth_command,
         )
 
-    return _format(
+    return format_result(
         runtime.context.sandbox_provider.run_command(runtime.context.task_id, command)
     )
 
@@ -115,26 +89,3 @@ def call_github_api(
         return {"error": str(e), "response": e.response.text}
     except ForeignURLError as e:
         return {"error": str(e)}
-
-
-@tool
-def run_command(runtime: ToolRuntime[AgentContext], command: str) -> str:
-    """Run a shell command in the sandbox and return its exit code and output. The first command starts the sandbox, which can take a while, so only use it to edit files, run code or tests, or search many files."""
-    ensure_sandbox(runtime.context)
-    return _format(
-        runtime.context.sandbox_provider.run_command(runtime.context.task_id, command)
-    )
-
-
-def create_tools(model: BaseChatModel, context_window: int) -> list[BaseTool]:
-    return [
-        run_github_command,
-        call_github_api,
-        run_command,
-        calculator,
-        # A quarter of the window at 2 chars/token, like ToolOutputLimitMiddleware
-        create_web_browser(model, max_chars=context_window // 2),
-    ]
-
-
-__all__ = ["create_tools", "ensure_sandbox"]

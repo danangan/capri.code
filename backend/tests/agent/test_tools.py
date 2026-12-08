@@ -1,4 +1,4 @@
-from loom_code.core.agent.tools import _add_creds
+from loom_code.core.agent.tools.git import _add_creds
 
 
 def auth(args):

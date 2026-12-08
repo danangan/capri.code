@@ -2,10 +2,10 @@ from collections.abc import Callable, Iterator, Sequence
 
 from langchain.chat_models import init_chat_model
 from langchain.messages import HumanMessage
-from langchain.tools import BaseTool
 from langchain_core.globals import set_debug
 from langchain_core.messages import BaseMessage
 
+from ..api_integration.dto import ApiIntegration
 from ..settings.dto import LLMConfig
 from ..skills.dto import Skill
 from .base import _join_prompts, build_agent
@@ -41,7 +41,7 @@ class TaskAgent:
         debug_mode: bool = False,
         git_base_url: str = "https://github.com",
         api_base_url: str = "https://api.github.com",
-        integration_tools: list[BaseTool] | None = None,
+        api_integrations: Sequence[ApiIntegration] = (),
         skills: Sequence[Skill] = (),
     ):
         """`system_prompt` replaces the default task instructions, but not the base
@@ -57,11 +57,10 @@ class TaskAgent:
         self._base_urls = {"git_base_url": git_base_url, "api_base_url": api_base_url}
         self._git_helper = git_helper
         self._sandbox_provider = sandbox_provider
-        integration_tools = integration_tools or []
         self._system_prompt = _join_prompts(
             self._create_task_prompt(system_prompt, repos),
             sandbox_provider.instructions,
-            integration_tools,
+            api_integrations,
             skills,
             end=[RESULTS_PROMPT],
         )
@@ -78,7 +77,7 @@ class TaskAgent:
                 ),
             ),
             self._system_prompt,
-            integration_tools,
+            api_integrations,
             skills,
             context_window,
             summarization=TaskSummarizationMiddleware,

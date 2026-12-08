@@ -3,7 +3,6 @@ from langchain.messages import AIMessage, HumanMessage
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from shared import do_run, start_next_run, task_service
 
-from loom_code.core.agent.api_tools import create_api_tools
 from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
 from loom_code.core.agent.prompts import (
     BASE_PROMPT,
@@ -94,7 +93,7 @@ def make_agent(monkeypatch, tmp_path, seen):
     ):
         """A ChatAgent for chat_repos, if given, or else a TaskAgent for repos"""
         provider = WorkspaceSandboxProvider(tmp_path) if sandbox_off else VMProvider()
-        integration_tools = create_api_tools([API]) if extras else []
+        api_integrations = [API] if extras else []
         skills = [SKILL] if extras else []
         if chat_repos is not None:
             return ChatAgent(
@@ -107,7 +106,7 @@ def make_agent(monkeypatch, tmp_path, seen):
                 ),
                 git_helper=None,  # ty: ignore[invalid-argument-type]
                 sandbox_provider=provider,  # ty: ignore[invalid-argument-type]
-                integration_tools=integration_tools,
+                api_integrations=api_integrations,
                 skills=skills,
             )
         return TaskAgent(
@@ -122,7 +121,7 @@ def make_agent(monkeypatch, tmp_path, seen):
             git_helper=None,  # ty: ignore[invalid-argument-type]
             sandbox_provider=provider,  # ty: ignore[invalid-argument-type]
             system_prompt=system_prompt,
-            integration_tools=integration_tools,
+            api_integrations=api_integrations,
             skills=skills,
         )
 

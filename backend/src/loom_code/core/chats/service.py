@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from langchain.messages import AIMessage, HumanMessage
 from langchain_core.messages import BaseMessage, messages_from_dict, messages_to_dict
 
-from ..agent.api_tools import create_api_tools
 from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
 from ..api_integration.service import ApiIntegrationService
@@ -142,9 +141,7 @@ class ChatService:
                 ),
                 git_helper=self._git_helper,
                 sandbox_provider=create_sandbox_provider(self._user_config_store),
-                integration_tools=create_api_tools(
-                    self._api_integration_service.list_for_agent()
-                ),
+                api_integrations=self._api_integration_service.list_for_agent(),
                 skills=self._skill_store.list_enabled(),
             )
         with self._lock:

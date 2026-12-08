@@ -40,7 +40,7 @@
     "core/agent/chat.py": [
       "ChatAgent.reply"
     ],
-    "core/agent/tools.py": [
+    "core/agent/tools/sandbox.py": [
       "ensure_sandbox"
     ],
     "core/agent/context.py": [

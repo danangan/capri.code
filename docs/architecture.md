@@ -38,7 +38,7 @@ flowchart TB
 | Sandbox | [core/sandbox](../backend/src/loom_code/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
 | Git/GitHub | [core/git](../backend/src/loom_code/core/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
 | Settings | [core/settings](../backend/src/loom_code/core/settings) | Single-row user config: LLM, GitHub, sandbox. Secrets encrypted at rest. |
-| API integrations | [core/api_integration](../backend/src/loom_code/core/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/api_tools.py](../backend/src/loom_code/core/agent/api_tools.py). |
+| API integrations | [core/api_integration](../backend/src/loom_code/core/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.py](../backend/src/loom_code/core/agent/tools/api_integration.py). |
 | Skills | [core/skills](../backend/src/loom_code/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
 | Security | [core/security](../backend/src/loom_code/core/security) | Fernet encryption, secret redaction, private file permissions. |
 | Entry points | [app.py](../backend/src/loom_code/app.py), [worker.py](../backend/src/loom_code/worker.py), [db.py](../backend/src/loom_code/db.py), [main.py](../backend/src/loom_code/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/loom_code/core/agent/chat.py) and [core/agent/task.py](../backend/src/loom_code/core/agent/task.py) builds each agent. |
@@ -180,7 +180,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Lifecycle
 
-- Tools call `ensure_sandbox(context)` before every command ([tools.py](../backend/src/loom_code/core/agent/tools.py)).
+- Tools call `ensure_sandbox(context)` before every command ([tools/sandbox.py](../backend/src/loom_code/core/agent/tools/sandbox.py)).
 - Creation is guarded by a lock. `sandbox_created` is set before `create()` so a failed start is still cleaned up; `sandbox_ready` is set after.
 - `agent_context`, in [context.py](../backend/src/loom_code/core/agent/context.py), is a context manager for a task run. On exit it calls `AgentContext.close`, which sets `closed`, so no new sandbox can start, then calls `provider.stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.

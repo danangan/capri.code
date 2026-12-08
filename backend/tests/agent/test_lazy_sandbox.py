@@ -4,7 +4,7 @@ import time
 import pytest
 
 from loom_code.core.agent.context import agent_context
-from loom_code.core.agent.tools import SandboxClosedError, ensure_sandbox
+from loom_code.core.agent.tools.sandbox import SandboxClosedError, ensure_sandbox
 
 
 class Provider:

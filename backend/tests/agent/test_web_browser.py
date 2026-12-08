@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from loom_code.core.agent import web_browser as module
-from loom_code.core.agent.page_text import select_text
-from loom_code.core.agent.tools import create_tools
-from loom_code.core.agent.web_browser import create_web_browser
+from loom_code.core.agent.tools import browser as module
+from loom_code.core.agent.tools.browser import create_web_browser
+from loom_code.core.agent.tools.page_text import select_text
+from loom_code.core.agent.tools.tools import create_tools
 
 HTML = b"""<html><head><style>hidden-style</style></head><body>
 <script>hidden-script</script><h1>Title</h1><p>First</p><p>Second<br>line</p>

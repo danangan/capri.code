@@ -1,6 +1,6 @@
 import pytest
 
-from loom_code.core.agent.calculator import calculator
+from loom_code.core.agent.tools.calculator import calculator
 
 
 @pytest.mark.parametrize(
