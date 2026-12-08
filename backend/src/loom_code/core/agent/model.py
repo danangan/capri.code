@@ -3,7 +3,7 @@ from collections.abc import Callable
 from langchain.chat_models import BaseChatModel, init_chat_model
 from pydantic import PrivateAttr
 
-from ..settings.models import LLMConfig
+from ..settings.dto import LLMConfig
 
 
 class DynamicChatModel(BaseChatModel):

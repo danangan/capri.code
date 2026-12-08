@@ -13,23 +13,15 @@ export interface Repository {
   default_branch: string
 }
 
-// The API never returns the saved API key or private key
+// The API never returns the saved API key
 export interface LLMConfig {
   api_url: string
 }
 
-export type GitHubAuthType = 'app' | 'token'
-
-// The API never returns the saved private key or API token
-export interface GitHubConfig {
-  auth_type: GitHubAuthType
-  app_client_id: string | null
-}
+// Present once a token is saved, which the API never returns
+export type GitHubConfig = Record<string, never>
 
 export interface GitHubConfigUpdate {
-  auth_type: GitHubAuthType
-  app_client_id?: string
-  app_private_key?: string
   api_token?: string
 }
 

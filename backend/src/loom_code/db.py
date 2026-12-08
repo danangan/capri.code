@@ -1,13 +1,9 @@
-"""Database commands. The desktop app runs `db migrate` after it stops a worker of
-another version, and before it starts the API and worker, so nothing else uses the
-database meanwhile."""
-
 import logging
 import signal
 import sys
 
 from .core.config import Config
-from .core.database.upgrade import needs_upgrade, upgrade
+from .core.db.schema import needs_upgrade, upgrade
 
 
 def migrate():

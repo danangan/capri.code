@@ -1,13 +1,13 @@
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from ..database.orm import now
-from ..database.store import Store, rows_changed
-from .models import Skill, SkillUpdate
-from .tables import SkillRow
+from ..db.orm import now
+from ..db.store import BaseStore, rows_changed
+from .db_models import SkillRow
+from .dto import Skill, SkillUpdate
 
 
-class SkillStore(Store):
+class SkillStore(BaseStore):
     def list_skills(self) -> list[Skill]:
         """Sorted by name."""
         with self._session() as session:

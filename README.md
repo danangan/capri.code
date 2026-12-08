@@ -20,7 +20,7 @@ Integrations give the agent tools for the systems you already use. With Jira con
 - scan a Jira project, pick up issues, implement them, and open pull requests;
 - triage issues, summarizing user impact and estimating the effort to fix them.
 
-There are also integrations for Linear, Sentry, Confluence, Notion, and Context7. GitHub repositories are connected through a GitHub App or a personal access token. Each integration instance uses secrets and variables you choose; secrets are encrypted on your machine.
+There are also integrations for Linear, Sentry, Confluence, Notion, and Context7. GitHub repositories are connected with a personal access token. Each integration instance uses secrets and variables you choose; secrets are encrypted on your machine.
 
 ## Isolation
 

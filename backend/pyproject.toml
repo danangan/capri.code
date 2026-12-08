@@ -19,13 +19,12 @@ dependencies = [
     "langchain>=1.5.2",
     "openai>=3.60.0",
     "pydantic-settings>=2.16.3",
-    "pyjwt[crypto]>=2.15.1",
     "requests>=2.34.2",
     "sqlalchemy>=2.1.9",
 ]
 
 [project.scripts]
-api = "loom_code.api:api"
+api = "loom_code.app:api"
 worker = "loom_code.worker:worker"
 cleanup-sandboxes = "loom_code.core.sandbox.cleanup:main"
 

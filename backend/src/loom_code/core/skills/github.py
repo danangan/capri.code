@@ -9,7 +9,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import requests
 
-from .models import MAX_FILE_CHARS, MAX_FILES, SkillImportError, SourceFile
+from .dto import MAX_FILE_CHARS, MAX_FILES, SkillImportError, SourceFile
 
 # Doesn't need an account, and gets every file with one request
 ARCHIVE_URL = "https://codeload.github.com/{owner}/{repo}/tar.gz/{ref}"

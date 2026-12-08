@@ -21,7 +21,10 @@ export interface Task {
   /** Cron, or null for a one-time task. */
   schedule: string | null
   timezone: string | null
+  /** null for a one-time or disabled task. */
   next_run_at: string | null
+  /** Only a scheduled task can be. Its runs don't start. */
+  disabled: boolean
   created_at: string
   updated_at: string
 }
@@ -50,6 +53,8 @@ export interface TaskRequest {
   timeout_minutes?: number
   schedule?: string
   timezone?: string
+  /** Omit to keep it as it is: enabled for a new task. */
+  disabled?: boolean
 }
 
 export interface RunLog {
@@ -103,6 +108,14 @@ export const retryTask = (id: string) =>
 
 export const cancelTask = (id: string) =>
   request<void>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
+
+/** Stops a scheduled task's later runs. A run in progress continues. */
+export const disableTask = (id: string) =>
+  request<void>(`/tasks/${encodeURIComponent(id)}/disable`, { method: 'POST' })
+
+/** Its next run is the next scheduled time from now. */
+export const enableTask = (id: string) =>
+  request<void>(`/tasks/${encodeURIComponent(id)}/enable`, { method: 'POST' })
 
 export const deleteTask = (id: string) =>
   request<void>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })

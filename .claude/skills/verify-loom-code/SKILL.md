@@ -37,7 +37,7 @@ v() { .claude/skills/verify-loom-code/scripts/verify.mjs --run my-run "$@"; }
 v up
 ```
 
-To test a database upgrade, use `v up --old-database v0`, `v1`, `v2` or `v3`. Each has the same [made-up data](fixtures/), in that version's format. Never copy the user's database.
+To test a database upgrade, use `v up --old-database 0001_baseline`, which has [made-up data](fixtures/) at that Alembic revision. Databases from before Alembic can't be upgraded. Never copy the user's database.
 
 It's ready when `v up` prints JSON, usually in under a minute. By then, the database has the stub LLM server's settings, the worker has logged `Worker ready`, and the UI's main navigation is visible. If it fails, it cleans up and prints where the logs are.
 

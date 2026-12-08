@@ -15,7 +15,7 @@ export function CancelTaskButton({ id, scheduled, onCancelled }: Props) {
       label="Cancel"
       title="Cancel this run?"
       description={`The agent stops right away. Any branch or pull request it already created stays on GitHub.${
-        scheduled ? ' The schedule continues. To stop it, delete the task.' : ''
+        scheduled ? ' The schedule continues. To stop it, disable the task.' : ''
       }`}
       confirmLabel="Cancel run"
       pendingLabel="Cancelling…"

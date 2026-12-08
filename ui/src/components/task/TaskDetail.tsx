@@ -11,6 +11,8 @@ import { usePolling } from '@/hooks/usePolling'
 import { describeCron } from '@/lib/schedule'
 import { taskTitle } from '@/lib/utils'
 import { CancelTaskButton } from './CancelTaskButton'
+import { DisabledBadge } from './DisabledBadge'
+import { DisableTaskButton } from './DisableTaskButton'
 import { RetryTaskButton } from './RetryTaskButton'
 import { RunList } from './RunList'
 import { StatusBadge } from './StatusBadge'
@@ -96,11 +98,12 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="min-w-0 text-xl font-semibold text-balance break-words">{taskTitle(task)}</h1>
               <StatusBadge status={task.status} />
+              {task.disabled && <DisabledBadge />}
             </div>
             <Summary task={task} />
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {finished && (
+            {finished && !task.disabled && (
               <RetryTaskButton
                 key={`retry-${task.id}`}
                 id={task.id}
@@ -116,6 +119,14 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
                 id={task.id}
                 scheduled={task.schedule !== null}
                 onCancelled={handleChanged}
+              />
+            )}
+            {task.schedule && (
+              <DisableTaskButton
+                key={`disable-${task.id}`}
+                id={task.id}
+                disabled={task.disabled}
+                onChanged={handleChanged}
               />
             )}
             <Button asChild variant="outline" size="sm">

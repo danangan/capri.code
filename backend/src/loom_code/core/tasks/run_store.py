@@ -1,33 +1,17 @@
 import json
 import re
 import uuid
-from dataclasses import dataclass
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from ..database.orm import now, rowid, to_text
-from ..database.store import Store
+from ..db.orm import now, rowid
+from ..db.store import BaseStore
 from ..security.redaction import redact_log
-from .models import RunStatus
-from .schedule import next_run
-from .tables import Log, Run, Task
+from .db_models import Log, Run, Task
+from .dto import RunInput, RunStatus
 
 UNFINISHED = (RunStatus.RUNNING, RunStatus.CANCELLING)
-
-
-@dataclass(frozen=True)
-class RunInput:
-    """What the agent needs to do a run."""
-
-    id: str
-    task_id: str
-    instruction: str
-    repo: str | None
-    repos: list[str]
-    model: str | None
-    system_prompt: str | None
-    timeout_minutes: int
 
 
 def _run_input(run_id: str, task: Task) -> RunInput:
@@ -43,7 +27,7 @@ def _run_input(run_id: str, task: Task) -> RunInput:
     )
 
 
-class RunStore(Store):
+class RunStore(BaseStore):
     """Starts and ends runs, and stores their logs."""
 
     def start_next_run(self) -> RunInput | None:
@@ -54,8 +38,9 @@ class RunStore(Store):
             task = session.scalars(
                 select(Task)
                 .where(
+                    ~Task.disabled,
                     Task.queued
-                    | ((Task.next_run_at <= now()) & Task.status.not_in(UNFINISHED))
+                    | ((Task.next_run_at <= now()) & Task.status.not_in(UNFINISHED)),
                 )
                 .order_by(Task.schedule.is_(None), Task.next_run_at, Task.created_at)
                 .limit(1)
@@ -72,7 +57,7 @@ class RunStore(Store):
                 )
             )
             task.queued = False
-            _set_next_run(task)
+            task.reschedule()
         return _run_input(run_id, task)
 
     def get_task_model(self, task_id: str) -> str | None:
@@ -159,16 +144,6 @@ class RunStore(Store):
         return [log.log | {"seq": log.id} for log in logs]
 
 
-def _set_next_run(task: Task):
-    """Called when a run starts and ends. Both set it to a future time, so missed
-    ones run once, and ones due during a run of the same task are skipped."""
-    task.next_run_at = None
-    if task.schedule:
-        assert task.timezone, "A schedule has a timezone"
-        task.next_run_at = to_text(next_run(task.schedule, task.timezone))
-    task.updated_at = now()
-
-
 def _end(session: Session, run_id: str, status: RunStatus, result: str | None):
     task_id = session.scalar(
         update(Run)
@@ -187,7 +162,7 @@ def _end(session: Session, run_id: str, status: RunStatus, result: str | None):
         )
     task = session.get(Task, task_id)
     assert task
-    _set_next_run(task)
+    task.reschedule()
 
 
 def _add_log(session: Session, run_id: str, log: dict):

@@ -66,7 +66,7 @@ KillClones(jobs) ==
                   \A j \in Jobs : IF j \in jobs /\ clone[j] THEN (vm[j] => v[j]) ELSE v[j] = vm[j]}
 
 ------------------------------------------------------------------------------
-\* Startup. worker.py: worker, and core/worker/worker.py: run_worker. core/api/app.py:
+\* Startup. worker.py: worker, and core/worker/worker.py: run_worker. core/app/app.py:
 \* create_app, and core/chats/replies.py: ChatService.start, which blocks the API's startup.
 
 StartHost(h) ==

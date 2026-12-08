@@ -13,7 +13,7 @@ from langchain.agents.middleware import (
 from langchain.chat_models import BaseChatModel
 from langchain.tools import BaseTool
 
-from ..skills.models import Skill
+from ..skills.dto import Skill
 from ..skills.tool import create_skill_tool
 from .context import AgentContext
 from .middleware import IntegrationErrorMiddleware, create_context_middleware
@@ -47,7 +47,6 @@ def build_agent(
     integration_tools: list[BaseTool],
     skills: Sequence[Skill],
     context_window: int,
-    has_repo: bool,
     summarization: type[SummarizationMiddleware],
 ):
     middleware: list[AgentMiddleware[Any, Any]] = [
@@ -59,7 +58,7 @@ def build_agent(
     return create_agent(
         model=model,
         tools=[
-            *create_tools(model, context_window, has_repo),
+            *create_tools(model, context_window),
             *integration_tools,
             # Half of what one tool can return, see ToolOutputLimitMiddleware
             *([create_skill_tool(skills, context_window // 4)] if skills else []),

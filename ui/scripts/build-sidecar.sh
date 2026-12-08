@@ -17,7 +17,7 @@ uv run pyinstaller --noconfirm --onefile \
   --paths src \
   --collect-all deepeval \
   --add-data "$PWD/src/loom_code/core/sandbox/base.yaml:loom_code/core/sandbox" \
-  --add-data "$PWD/src/loom_code/core/database/migrations:loom_code/core/database/migrations" \
+  --add-data "$PWD/src/loom_code/core/db/migrations:loom_code/core/db/migrations" \
   --add-data "$PWD/build/VERSION:loom_code" \
   --collect-submodules langchain_openai \
   --collect-submodules tiktoken_ext \

@@ -73,8 +73,8 @@ SCENARIOS = {
 
 def install_points(role: str, test_dir: Path):
     """Records each point, and kills this process at the chosen one."""
+    from loom_code.core.db.store import BaseStore
     from loom_code.core.sandbox import lima
-    from loom_code.core.database.store import Store
 
     crash_at = int(os.environ["CRASH_AT"]) if os.environ["CRASH_ROLE"] == role else 0
     labels: list[str] = []
@@ -95,7 +95,7 @@ def install_points(role: str, test_dir: Path):
         frame = sys._getframe(1)
         while frame:
             code = frame.f_code
-            is_store = Path(code.co_filename).name in ("store.py", "run_store.py")
+            is_store = Path(code.co_filename).name.endswith("store.py")
             if is_store and not code.co_name.startswith("_"):
                 return code.co_name
             frame = frame.f_back
@@ -108,7 +108,9 @@ def install_points(role: str, test_dir: Path):
                 yield session
                 # What the commit would write
                 session.flush()
-                changes = session.connection().connection.driver_connection.total_changes
+                changes = (
+                    session.connection().connection.driver_connection.total_changes
+                )
             if changes:
                 point(f"after {store_method()}")
 
@@ -125,17 +127,18 @@ def install_points(role: str, test_dir: Path):
             point(f"after limactl {args[0]}")
         return result
 
-    Store._session = record_commits(Store._session)
-    Store._transaction = record_commits(Store._transaction)
+    BaseStore._session = record_commits(BaseStore._session)
+    BaseStore._transaction = record_commits(BaseStore._transaction)
     lima.limactl = limactl_and_record
 
 
 def create_stub_agent(agent_class: type, test_dir: Path):
     """Only replaces the model. It uses the real ensure_sandbox and agent_context."""
+    from langchain.messages import AIMessage
+
     from loom_code.core.agent.context import agent_context
     from loom_code.core.agent.tools import ensure_sandbox
     from loom_code.core.sandbox.lima import LimaSandboxProvider
-    from langchain.messages import AIMessage
 
     class StubAgent(agent_class):
         def __init__(self):
@@ -169,7 +172,11 @@ def create_stub_agent(agent_class: type, test_dir: Path):
 
 def skip_tracing():
     """DeepEval takes several seconds to import, in every process."""
-    for name in ("deepeval", "deepeval.integrations", "deepeval.integrations.langchain"):
+    for name in (
+        "deepeval",
+        "deepeval.integrations",
+        "deepeval.integrations.langchain",
+    ):
         sys.modules[name] = ModuleType(name)
     sys.modules["deepeval.integrations.langchain"].CallbackHandler = object
 
@@ -203,7 +210,9 @@ def child(role: str):
             )
         name = "run_worker"
     else:
-        replies.ChatAgent = lambda *args, **kwargs: create_stub_agent(ChatAgent, test_dir)
+        replies.ChatAgent = lambda *args, **kwargs: create_stub_agent(
+            ChatAgent, test_dir
+        )
         name = "start"
         app = replies.ChatService
 
@@ -248,7 +257,7 @@ class Host:
     """A worker or API. Each has its own process group, as the app gives them."""
 
     def __init__(
-        self, test: "Test", role: str, phase: str, crash_role: str, crash_at: int
+        self, test: Test, role: str, phase: str, crash_role: str, crash_at: int
     ):
         self.role = role
         self.log = test.dir / f"{role}-{phase}.log"
@@ -293,7 +302,9 @@ class Host:
         code = self.process.wait(TIMEOUT_SECONDS)
         expected = {-signal.SIGKILL} if self.role == "worker" else {0, -signal.SIGTERM}
         if code not in expected:
-            raise RuntimeError(f"The {self.role} failed:\n{self.log.read_text()[-2000:]}")
+            raise RuntimeError(
+                f"The {self.role} failed:\n{self.log.read_text()[-2000:]}"
+            )
 
     def kill_group(self):
         try:
@@ -305,12 +316,11 @@ class Host:
 
 class Test:
     def __init__(self, folder: str, task: str | None = None, chat: str | None = None):
-        from loom_code.core.chats.models import ChatRequest
-        from loom_code.core.sandbox.base_vm import _name
         from loom_code.core.chats.store import ChatStore
-        from loom_code.core.tasks.models import TaskRequest
+        from loom_code.core.sandbox.base_vm import _name
+        from loom_code.core.tasks.dto import TaskFields
         from loom_code.core.tasks.run_store import RunStore
-        from loom_code.core.tasks.store import TaskStore
+        from loom_code.core.tasks.task_store import TaskStore
 
         self.dir = Path(folder).resolve()
         for name in ("bin", "home", "tmp", "vms"):
@@ -343,11 +353,9 @@ class Test:
         self.tasks, self.runs = TaskStore(database), RunStore(database)
         self.chats = ChatStore(database)
         self.task_id = task and self.tasks.create_task(
-            TaskRequest(instruction=task, repo="test/test")
+            TaskFields(instruction=task, repos=["test/test"])
         )
-        self.chat_id = chat and self.chats.create_chat(
-            ChatRequest(message=chat), "stub"
-        )
+        self.chat_id = chat and self.chats.create_chat(chat, [], "main", "stub")
         if self.chat_id:
             # Pending, so the API starts it when it starts
             self.chats.send_message(self.chat_id, chat)
@@ -444,7 +452,9 @@ def run_scenario(name: str, role: str = "", crash_at: int = 0):
             if host_role == role:
                 # It may have ended the work just before the point
                 if host.process.wait(TIMEOUT_SECONDS) != -signal.SIGKILL:
-                    raise RuntimeError(f"{name}: the {role} didn't reach point {crash_at}")
+                    raise RuntimeError(
+                        f"{name}: the {role} didn't reach point {crash_at}"
+                    )
             else:
                 host.stop()
 
@@ -526,7 +536,9 @@ def main():
             "late command: run": pool.submit(late_command, "run"),
             "late command: reply": pool.submit(late_command, "reply"),
             "worker stopped during a clone": pool.submit(stopped_during_clone, "run"),
-            "app quit during a reply's clone": pool.submit(stopped_during_clone, "reply"),
+            "app quit during a reply's clone": pool.submit(
+                stopped_during_clone, "reply"
+            ),
         }
         left += [name for name, result in others.items() if result.result()]
     points = [f"{name}: {role} {label}" for name, role, _, label in crashes]

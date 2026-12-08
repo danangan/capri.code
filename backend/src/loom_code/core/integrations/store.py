@@ -5,11 +5,11 @@ from uuid import uuid4
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from ..database.orm import now, rowid
-from ..database.store import Store, rows_changed
+from ..db.orm import now, rowid
+from ..db.store import BaseStore, rows_changed
 from .base import IntegrationStatus
-from .models import InstanceSettings
-from .tables import InstanceRow
+from .db_models import InstanceRow
+from .dto import InstanceSettings
 
 
 class NameTakenError(Exception):
@@ -35,7 +35,7 @@ class Instance:
         return get_slug(self.name)
 
 
-class InstanceStore(Store):
+class InstanceStore(BaseStore):
     """Stores the instances of integrations. It only has the names of their secrets and
     variables, not their values."""
 

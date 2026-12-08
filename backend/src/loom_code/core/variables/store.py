@@ -1,21 +1,14 @@
-from dataclasses import dataclass, field
-
 from sqlalchemy import case, delete, select
 from sqlalchemy.dialects.sqlite import insert
 
-from ..database.orm import now
-from ..database.store import Store, rows_changed
+from ..db.orm import now
+from ..db.store import BaseStore, rows_changed
 from ..security.encryption import DecryptionError, SecretCipher
-from .tables import VariableRow
+from .db_models import VariableRow
+from .dto import Variable
 
 
-@dataclass(frozen=True)
-class Variable:
-    value: str = field(repr=False)
-    secret: bool
-
-
-class VariableStore(Store):
+class VariableStore(BaseStore):
     """Stores the user's secrets, which are encrypted, and variables, which aren't.
     Doesn't know what they're used for."""
 

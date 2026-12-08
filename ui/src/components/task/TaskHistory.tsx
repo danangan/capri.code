@@ -2,6 +2,7 @@ import { deleteTasks, listTasks } from '@/api'
 import { describeCron } from '@/lib/schedule'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { HistoryList, type FilterSelect } from '@/components/history/HistoryList'
+import { DisabledBadge } from '@/components/task/DisabledBadge'
 import { StatusBadge } from '@/components/task/StatusBadge'
 import { STATUS_LABELS } from '@/lib/status'
 import { taskTitle } from '@/lib/utils'
@@ -43,7 +44,10 @@ export function TaskHistory({ onDeleted }: { onDeleted: () => void }) {
         <>
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-sm font-medium">{taskTitle(task)}</span>
-            <StatusBadge status={task.status} />
+            <div className="flex shrink-0 items-center gap-1.5">
+              {task.disabled && <DisabledBadge />}
+              <StatusBadge status={task.status} />
+            </div>
           </div>
           {task.title && (
             <p className="text-muted-foreground truncate text-sm">{task.instruction}</p>

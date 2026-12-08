@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { getChat, isActive, listModels, sendMessage, updateChatModel, type ChatMessage as Message } from '@/api'
+import {
+  getChat,
+  isActive,
+  listModels,
+  sendMessage,
+  updateChatModel,
+  updateChatRepos,
+  type ChatMessage as Message,
+} from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { ModelSelect } from '@/components/common/ModelSelect'
+import { RepoMultiSelect } from '@/components/common/RepoMultiSelect'
 import { clearReply, startReply, useLiveReply, type LiveReply } from '@/lib/liveReplies'
 import { modelProblem } from '@/lib/models'
 import { PageLayout } from '@/components/page/PageLayout'
@@ -9,7 +18,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
 import { ChatMessage } from './ChatMessage'
 import { ChatOptions } from './ChatOptions'
-import { ChatRepos } from './ChatRepos'
 import { MessageInput } from './MessageInput'
 
 const POLL_MS = 1500
@@ -88,7 +96,19 @@ export function Chat({ id, onSent, onDeleted }: Props) {
             disabled={replying || (last && isActive(last.status)) || modelProblem(models) !== null}
           />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <ChatRepos chat={chat} />
+            <RepoMultiSelect
+              compact
+              label="Repositories"
+              value={chat.repos.map((full_name) => ({ full_name, default_branch: chat.base_branch ?? 'main' }))}
+              onChange={async (repos) => {
+                await updateChatRepos(
+                  id,
+                  repos.map((r) => r.full_name),
+                  repos[0]?.default_branch,
+                )
+                await refresh()
+              }}
+            />
             <div className="ml-auto flex items-center gap-1">
               <ModelSelect
                 compact

@@ -8,13 +8,13 @@ import sys
 def main():
     match sys.argv[1:]:
         case ["api", "start"]:
-            from loom_code.api import api
+            from .core.api import run
 
-            api()
+            run()
         case ["worker", "start"]:
-            from loom_code.worker import worker
+            from .core.worker.run import run
 
-            worker()
+            run()
         case ["db", "migrate"]:
             from loom_code.db import migrate
 

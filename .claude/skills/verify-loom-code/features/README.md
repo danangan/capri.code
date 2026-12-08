@@ -42,4 +42,4 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Skills](./skills.md): finding skills in files, reviewing, saving and replacing them, and using them. **GitHub can't be reached.**
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
-- [Settings](./settings.md): LLM server, saved secrets, a GitHub token and the sandbox warning. A GitHub App isn't covered.
+- [Settings](./settings.md): LLM server, saved secrets, a GitHub token and the sandbox warning.

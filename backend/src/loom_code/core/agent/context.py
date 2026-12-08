@@ -23,11 +23,9 @@ class SandboxProviderProtocol(Protocol):
 
 @runtime_checkable
 class GitHelperProtocol(Protocol):
-    def request(
-        self, repo: str, method: str, url: str, payload: dict | None
-    ) -> dict: ...
+    def request(self, method: str, url: str, payload: dict | None) -> dict: ...
 
-    def auth_command(self, repo: str, args: list[str]) -> list[str]:
+    def auth_command(self, args: list[str]) -> list[str]:
         """Adds credentials and author identity to a `git ...` argv."""
         ...
 

@@ -11,7 +11,7 @@
     "api.py": [
       "api"
     ],
-    "core/api/app.py": [
+    "core/app/app.py": [
       "create_app"
     ],
     "core/sandbox/provider.py": [
@@ -64,15 +64,15 @@
     "core/sandbox/limactl.py": [
       "limactl"
     ],
-    "core/database/engine.py": [
+    "core/db/engine.py": [
       "create_sqlite_engine"
     ],
-    "core/database/store.py": [
-      "Store._session",
-      "Store._transaction",
+    "core/db/store.py": [
+      "BaseStore._session",
+      "BaseStore._transaction",
       "rows_changed"
     ],
-    "core/tasks/tables.py": [
+    "core/tasks/db_models.py": [
       "Task",
       "Run"
     ],
@@ -91,7 +91,7 @@
       "TaskStore.retry_task",
       "TaskStore.delete_task"
     ],
-    "core/chats/tables.py": [
+    "core/chats/db_models.py": [
       "ChatMessage"
     ],
     "core/chats/store.py": [

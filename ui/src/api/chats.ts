@@ -62,6 +62,9 @@ export const getChat = (id: string) => request<Chat>(chatPath(id))
 export const updateChatModel = (id: string, model: string) =>
   request<Chat>(`${chatPath(id)}/model?model=${encodeURIComponent(model)}`, { method: 'PATCH' })
 
+export const updateChatRepos = (id: string, repos: string[], base_branch?: string) =>
+  request<Chat>(`${chatPath(id)}/repos`, { method: 'PATCH', body: JSON.stringify({ repos, base_branch }) })
+
 export const renameChat = (id: string, title: string) =>
   request<Chat>(`${chatPath(id)}/title`, { method: 'PATCH', body: JSON.stringify({ title }) })
 

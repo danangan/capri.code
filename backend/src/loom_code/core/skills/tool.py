@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 from langchain.tools import BaseTool, tool
 
-from .models import Skill
+from .dto import Skill
 
 
 def create_skill_tool(skills: Sequence[Skill], max_chars: int) -> BaseTool:

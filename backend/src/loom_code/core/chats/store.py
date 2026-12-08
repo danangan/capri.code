@@ -1,38 +1,24 @@
 import uuid
-from dataclasses import dataclass
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from ..database.orm import contains, now, rowid
-from ..database.store import Store, rows_changed
-from .models import MAX_TITLE_CHARS, ChatRequest, ReplyStatus
-from .tables import Chat, ChatMessage
+from ..db.orm import contains, now, rowid
+from ..db.store import BaseStore, rows_changed
+from .db_models import Chat, ChatMessage
+from .dto import MAX_TITLE_CHARS, ChatContext, ReplyStatus
 
 
 def default_title(message: str) -> str:
     return message.splitlines()[0][:MAX_TITLE_CHARS]
 
 
-@dataclass(frozen=True)
-class ChatContext:
-    """What the agent needs to reply in a chat."""
-
-    chat_id: str
-    repo: str | None
-    repos: list[str]
-    base_branch: str | None
-    model: str
-    history: list[dict]
-    """The agent's messages, including tool calls, from its earlier replies."""
-    new_messages: list[dict]
-    """Messages the history doesn't cover: those of failed replies."""
-
-
-class ChatStore(Store):
+class ChatStore(BaseStore):
     """Stores chats and their messages."""
 
-    def create_chat(self, request: ChatRequest) -> str:
+    def create_chat(
+        self, message: str, repos: list[str], base_branch: str, model: str
+    ) -> str:
         """Without the message, which ChatService.reply adds"""
         chat_id = str(uuid.uuid4())
         created_at = now()
@@ -40,11 +26,11 @@ class ChatStore(Store):
             session.add(
                 Chat(
                     id=chat_id,
-                    title=default_title(request.message),
-                    repo=request.repo,
-                    repos=request.repos,
-                    base_branch=request.base_branch if request.repo else None,
-                    model=request.model,
+                    title=default_title(message),
+                    repo=repos[0] if repos else None,
+                    repos=repos,
+                    base_branch=base_branch if repos else None,
+                    model=model,
                     created_at=created_at,
                     updated_at=created_at,
                 )
@@ -121,6 +107,17 @@ class ChatStore(Store):
     def update_model(self, chat_id: str, model: str) -> bool:
         with self._session() as session:
             return _update_chat(session, chat_id, model=model, updated_at=now())
+
+    def update_repos(self, chat_id: str, repos: list[str], base_branch: str) -> bool:
+        with self._session() as session:
+            return _update_chat(
+                session,
+                chat_id,
+                repo=repos[0] if repos else None,
+                repos=repos,
+                base_branch=base_branch if repos else None,
+                updated_at=now(),
+            )
 
     def rename_chat(self, chat_id: str, title: str) -> bool:
         with self._session() as session:

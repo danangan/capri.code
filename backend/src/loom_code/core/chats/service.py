@@ -12,14 +12,14 @@ from langchain_core.messages import BaseMessage, messages_from_dict, messages_to
 
 from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
-from ..integrations.manager import IntegrationManager
+from ..integrations.service import IntegrationService
 from ..sandbox.provider import create_sandbox_provider
 from ..security.redaction import redact
-from ..settings.models import LLMConfig
+from ..settings.dto import LLMConfig
 from ..settings.store import UserConfigStore
 from ..skills.store import SkillStore
-from .models import MAX_TITLE_CHARS, ChatRequest
-from .store import ChatContext, ChatStore, default_title
+from .dto import MAX_TITLE_CHARS, ChatContext, ChatRepos, NewChat
+from .store import ChatStore, default_title
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ class ChatService:
         chat_store: ChatStore,
         user_config_store: UserConfigStore,
         git_helper: GitHelperProtocol,
-        integration_manager: IntegrationManager,
+        integration_service: IntegrationService,
         skill_store: SkillStore,
         context_window: int,
         debug: bool = False,
@@ -64,7 +64,7 @@ class ChatService:
         self._debug = debug
         self._user_config_store = user_config_store
         self._git_helper = git_helper
-        self._integration_manager = integration_manager
+        self._integration_service = integration_service
         self._skill_store = skill_store
         self._lock = threading.Lock()
         self._busy: set[str] = set()
@@ -81,9 +81,12 @@ class ChatService:
             self._agents.clear()
         self._retire(agents)
 
-    def create_chat(self, request: ChatRequest) -> Iterator[dict]:
+    def create_chat(self, chat: NewChat) -> Iterator[dict]:
         """See reply"""
-        return self.reply(self._chat_store.create_chat(request), request.message)
+        chat_id = self._chat_store.create_chat(
+            chat.message, chat.repos, chat.base_branch, chat.model
+        )
+        return self.reply(chat_id, chat.message)
 
     def reply(self, chat_id: str, message: str) -> Iterator[dict]:
         """Replies to the message with the chat's history, as OpenAI chat.completion.chunk
@@ -137,7 +140,7 @@ class ChatService:
                 ),
                 git_helper=self._git_helper,
                 sandbox_provider=create_sandbox_provider(self._user_config_store),
-                integration_tools=self._integration_manager.create_tools(),
+                integration_tools=self._integration_service.create_tools(),
                 skills=self._skill_store.list_enabled(),
             )
         with self._lock:
@@ -156,6 +159,12 @@ class ChatService:
 
     def update_model(self, chat_id: str, model: str) -> dict | None:
         if not self._chat_store.update_model(chat_id, model):
+            return None
+        return self._chat_store.get_chat(chat_id)
+
+    def update_repos(self, chat_id: str, repos: ChatRepos) -> dict | None:
+        """The agent is rebuilt with them at the next reply."""
+        if not self._chat_store.update_repos(chat_id, repos.repos, repos.base_branch):
             return None
         return self._chat_store.get_chat(chat_id)
 
@@ -283,7 +292,14 @@ class ChatService:
     @staticmethod
     def _checksum(context: ChatContext, llm: LLMConfig) -> str:
         key_hash = hashlib.sha256(llm.api_key.get_secret_value().encode()).hexdigest()
-        parts = [context.chat_id, context.model, llm.api_url, key_hash]
+        parts = [
+            context.chat_id,
+            context.model,
+            llm.api_url,
+            key_hash,
+            *context.repos,
+            context.base_branch or "",
+        ]
         return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
     @staticmethod

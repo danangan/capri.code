@@ -26,8 +26,7 @@ RESULTS = SKILL / "results"
 TLC_VERSION = "1.7.4"
 TLC_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 TLC_URL = (
-    "https://github.com/tlaplus/tlaplus/releases/download/"
-    f"v{TLC_VERSION}/tla2tools.jar"
+    f"https://github.com/tlaplus/tlaplus/releases/download/v{TLC_VERSION}/tla2tools.jar"
 )
 INVARIANT = "NoForgottenVM"
 VIOLATION_EXIT_CODE = 12
@@ -214,7 +213,11 @@ def main():
     RESULTS.mkdir(exist_ok=True)
 
     changed = check_coverage(source)
-    print("Covered code changed since the sync commit" if changed else "Covered code is unchanged")
+    print(
+        "Covered code changed since the sync commit"
+        if changed
+        else "Covered code is unchanged"
+    )
     for name in changed:
         print(f"  REVIEW {name}")
     model_ok = check_model()

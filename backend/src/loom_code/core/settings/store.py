@@ -2,27 +2,28 @@ import json
 import logging
 from pathlib import Path
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from ..database.orm import now
-from ..database.store import Store
-from ..database.system_data import SystemDataStore
+from ..db.orm import now
+from ..db.store import BaseStore
+from ..db.system_data import SystemDataStore
 from ..security.encryption import DecryptionError, SecretCipher, load_or_create_key
-from .models import GitHubConfig, LLMConfig, SandboxConfig, UserConfig
-from .tables import UserConfigRow
+from .db_models import UserConfigRow
+from .dto import GitHubConfig, LLMConfig, SandboxConfig, UserConfig
 
 logger = logging.getLogger(__name__)
 
 # Section -> its encrypted fields
-SECRET_FIELDS = {"llm": ("api_key",), "github": ("app_private_key", "api_token")}
+SECRET_FIELDS = {"llm": ("api_key",), "github": ("api_token",)}
 
 
 class NotConfiguredError(Exception):
     pass
 
 
-class UserConfigStore(Store):
+class UserConfigStore(BaseStore):
     """Stores the user's settings as JSON in a single row, with secrets encrypted."""
 
     def __init__(self, path: Path, cipher: SecretCipher):
@@ -30,7 +31,8 @@ class UserConfigStore(Store):
         self._cipher = cipher
 
     def get(self) -> UserConfig:
-        """Leaves out sections whose secret can't be decrypted, so they can be re-entered."""
+        """Leaves out sections whose secret can't be decrypted, or that are no longer valid,
+        such as a GitHub App, so they can be re-entered."""
         with self._session() as session:
             config = session.scalar(select(UserConfigRow.config)) or {}
         for section, fields in SECRET_FIELDS.items():
@@ -51,6 +53,12 @@ class UserConfigStore(Store):
                     )
                     del config[section]
                     break
+        for section in list(config):
+            try:
+                UserConfig.model_validate({section: config[section]})
+            except ValidationError:
+                logger.warning("Dropped invalid %s settings, enter them again", section)
+                del config[section]
         return UserConfig.model_validate(config)
 
     def get_llm(self) -> LLMConfig:

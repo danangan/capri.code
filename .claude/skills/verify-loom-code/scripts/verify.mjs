@@ -7,7 +7,7 @@ import { control, fingerprint, PYTHON, REPO, runPaths, SKILL } from './common.mj
 
 const USAGE = `usage: verify [--run <name>] <command>
 
-  up [--old-database <v0-v3>]     Start an isolated app and open its UI. With the option,
+  up [--old-database <revision>]  Start an isolated app and open its UI. With the option,
                                   its made-up data is from that database version.
   doctor                          Check the run without changing anything
   down                            Stop the run and keep its evidence
@@ -82,10 +82,13 @@ function ownProcesses() {
   })
 }
 
+// Alembic revisions that fixtures/ has made-up data for
+const OLD_DATABASES = ['0001_baseline']
+
 async function up() {
   const [option, version] = args
-  if (option && (option !== '--old-database' || !['v0', 'v1', 'v2', 'v3'].includes(version) || args.length > 2)) {
-    throw new Error('up only accepts --old-database v0, v1, v2 or v3')
+  if (option && (option !== '--old-database' || !OLD_DATABASES.includes(version) || args.length > 2)) {
+    throw new Error(`up only accepts --old-database ${OLD_DATABASES.join(', ')}`)
   }
   for (const [file, fix] of [
     [PYTHON, 'cd backend && uv sync'],

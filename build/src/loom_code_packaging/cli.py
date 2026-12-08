@@ -78,7 +78,9 @@ def main(argv: list[str] | None = None) -> None:
         app_path = args.app.resolve() if args.app else None
         if not args.skip_build:
             # The freshly built app is picked up from the bundle directory below.
-            build(repo, install=not args.no_install, signing_identity=args.sign_identity)
+            build(
+                repo, install=not args.no_install, signing_identity=args.sign_identity
+            )
 
         app = load_app(repo, app_path)
         signed_during_build = not args.skip_build and bool(args.sign_identity)
@@ -90,11 +92,15 @@ def main(argv: list[str] | None = None) -> None:
         artifacts = []
         if "dmg" in formats:
             artifacts.append(
-                make_dmg(app, out / f"{app.stem}.dmg", signing_identity=args.sign_identity)
+                make_dmg(
+                    app, out / f"{app.stem}.dmg", signing_identity=args.sign_identity
+                )
             )
         if "pkg" in formats:
             artifacts.append(
-                make_pkg(app, out / f"{app.stem}.pkg", signing_identity=installer_identity)
+                make_pkg(
+                    app, out / f"{app.stem}.pkg", signing_identity=installer_identity
+                )
             )
     except BuildError as exc:
         sys.exit(f"error: {exc}")

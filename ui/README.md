@@ -62,7 +62,7 @@ A GitHub repository is downloaded once and read in memory. It can have up to 100
 
 ## Settings
 
-Set up the LLM server, GitHub App and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+Set up the LLM server, GitHub token and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
 
 ### Secrets and variables
 

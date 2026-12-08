@@ -131,7 +131,16 @@ def make_dmg(app: App, output: Path, *, signing_identity: str | None) -> Path:
         )
 
     if signing_identity:
-        run(["codesign", "--force", "--timestamp", "--sign", signing_identity, str(output)])
+        run(
+            [
+                "codesign",
+                "--force",
+                "--timestamp",
+                "--sign",
+                signing_identity,
+                str(output),
+            ]
+        )
     return output
 
 
@@ -189,6 +198,8 @@ def run(
     try:
         subprocess.run(cmd, cwd=cwd, env=env, check=True)
     except subprocess.CalledProcessError as exc:
-        raise BuildError(f"command failed with exit code {exc.returncode}: {cmd[0]}") from exc
+        raise BuildError(
+            f"command failed with exit code {exc.returncode}: {cmd[0]}"
+        ) from exc
     except FileNotFoundError as exc:
         raise BuildError(f"{cmd[0]} is required but not on PATH") from exc

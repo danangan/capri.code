@@ -8,14 +8,14 @@ from langchain_core.messages import BaseMessage
 
 from ..config import Config
 from ..git.github import GitHubHelper
-from ..integrations.manager import IntegrationManager
 from ..integrations.registry import INTEGRATIONS
+from ..integrations.service import IntegrationService
 from ..integrations.store import InstanceStore
 from ..llm import LLMClient
 from ..sandbox.provider import create_sandbox_provider
-from ..settings.models import LLMConfig
+from ..settings.dto import LLMConfig
 from ..settings.store import open_cipher, open_user_config_store
-from ..skills.models import Skill
+from ..skills.dto import Skill
 from ..skills.store import SkillStore
 from ..variables.store import VariableStore
 from .base import _join_prompts, build_agent
@@ -124,7 +124,6 @@ class TaskAgent:
             integration_tools,
             skills,
             self._context_window,
-            has_repo=bool(repos),
             summarization=TaskSummarizationMiddleware,
         )
         text = f"Task:\n{instruction}"
@@ -153,7 +152,7 @@ class TaskAgent:
 
 def create(config: Config) -> TaskAgent:
     user_config_store = open_user_config_store(config.database_path)
-    integration_manager = IntegrationManager(
+    integration_service = IntegrationService(
         INTEGRATIONS,
         InstanceStore(config.database_path),
         VariableStore(config.database_path, open_cipher(config.database_path)),
@@ -167,6 +166,6 @@ def create(config: Config) -> TaskAgent:
         context_window=config.llm_context_window,
         get_sandbox_provider=lambda: create_sandbox_provider(user_config_store),
         debug_mode=config.debug,
-        get_integration_tools=integration_manager.create_tools,
+        get_integration_tools=integration_service.create_tools,
         get_skills=SkillStore(config.database_path).list_enabled,
     )

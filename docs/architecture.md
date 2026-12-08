@@ -31,18 +31,18 @@ flowchart TB
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
-| API | [core/api](../backend/src/loom_code/core/api) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills. Starts each chat reply in its own thread when a message is posted ([replies.py](../backend/src/loom_code/core/chats/replies.py)). Replies stop when the app quits. |
+| API | [core/app](../backend/src/loom_code/core/app) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [core/app/router](../backend/src/loom_code/core/app/router), are token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.py](../backend/src/loom_code/core/chats/service.py)). |
 | Worker | [core/worker](../backend/src/loom_code/core/worker) | Does due or pending task runs on a thread, one at a time, and cleans up interrupted runs' sandboxes. |
 | Agent | [core/agent](../backend/src/loom_code/core/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared LangChain `create_agent` loop with tools, prompts, middleware, model selection, and the sandbox lifecycle. |
-| Database | [core/database](../backend/src/loom_code/core/database) | SQLAlchemy store base and engine, Alembic migrations, upgrades from before Alembic, app-generated data (encryption salt). |
+| Database | [core/db](../backend/src/loom_code/core/db) | SQLAlchemy store base and engine, Alembic migrations, upgrades from before Alembic, app-generated data (encryption salt). |
 | Sandbox | [core/sandbox](../backend/src/loom_code/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
-| Git/GitHub | [core/git](../backend/src/loom_code/core/git) | GitHub App or PAT authentication, REST calls, git credential injection, and a push guard. |
+| Git/GitHub | [core/git](../backend/src/loom_code/core/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
 | Settings | [core/settings](../backend/src/loom_code/core/settings) | Single-row user config: LLM, GitHub, sandbox. Secrets encrypted at rest. |
 | Integrations | [core/integrations](../backend/src/loom_code/core/integrations) | Jira, Linear, Sentry, Confluence, Notion, Context7 tool instances; tools run in the backend, not the sandbox. |
 | Skills | [core/skills](../backend/src/loom_code/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
 | Variables | [core/variables](../backend/src/loom_code/core/variables) | Named secrets (encrypted) and plain variables available to integrations. |
 | Security | [core/security](../backend/src/loom_code/core/security) | Fernet encryption, secret redaction, private file permissions. |
-| Entry points | [api.py](../backend/src/loom_code/api.py), [worker.py](../backend/src/loom_code/worker.py), [db.py](../backend/src/loom_code/db.py), [main.py](../backend/src/loom_code/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/loom_code/core/agent/chat.py) and [core/agent/task.py](../backend/src/loom_code/core/agent/task.py) builds each agent. |
+| Entry points | [app.py](../backend/src/loom_code/app.py), [worker.py](../backend/src/loom_code/worker.py), [db.py](../backend/src/loom_code/db.py), [main.py](../backend/src/loom_code/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/loom_code/core/agent/chat.py) and [core/agent/task.py](../backend/src/loom_code/core/agent/task.py) builds each agent. |
 
 ### Process and concurrency model
 
@@ -70,9 +70,9 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 ## Database models
 
-One SQLite database at `~/.loom-code/data/loom-code.db`, accessed with the [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/). Each domain defines its tables in a `tables.py`. Every store subclasses [`Store`](../backend/src/loom_code/core/database/store.py):
+One SQLite database at `~/.loom-code/data/loom-code.db`, accessed with the [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/). Each domain package (such as `core/chats`) has its tables in `db_models.py` and its store in `store.py`, which subclasses [`BaseStore`](../backend/src/loom_code/core/db/store.py). Its `service.py` uses the store with the types in `dto.py`. A router in `core/api/router/` validates requests with its own API models, converts them with `to_dto()`, and only calls the service. Fields are repeated in each layer on purpose. [core/db/metadata.py](../backend/src/loom_code/core/db/metadata.py) lists every table for Alembic:
 
-- A new connection per session (`NullPool`), so API threads don't share one ([engine.py](../backend/src/loom_code/core/database/engine.py)).
+- A new connection per session (`NullPool`), so API threads don't share one ([engine.py](../backend/src/loom_code/core/db/engine.py)).
 - `_session()` begins with `BEGIN`. `_transaction()` begins with `BEGIN IMMEDIATE`, for anything that reads before it writes: a deferred transaction that has read fails at once, instead of waiting, if the other process is writing.
 - Check-then-write operations that must be atomic, like `claim_reply` and `delete_task`, are single `UPDATE`/`DELETE` statements run through `rows_changed`.
 - 30-second busy timeout for the other process.
@@ -90,7 +90,7 @@ Standalone tables: `user_config`, `variables`, `integration_instances`, `skills`
 
 ### tasks
 
-[core/tasks/tables.py](../backend/src/loom_code/core/tasks/tables.py)
+[core/tasks/db_models.py](../backend/src/loom_code/core/tasks/db_models.py)
 
 | Column | Notes |
 | --- | --- |
@@ -117,16 +117,16 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 ### chats and chat_messages
 
-[core/chats/tables.py](../backend/src/loom_code/core/chats/tables.py)
+[core/chats/db_models.py](../backend/src/loom_code/core/chats/db_models.py)
 
 - `chats` holds the repo set, base branch, model, and a JSON `history` (the summarized message list).
 - `chat_messages` holds every message with `role`, `content`, `status`, a JSON `steps` list of tool calls, and `in_history`.
-- A partial unique index allows one unfinished reply per chat. `POST /chats` and `POST /chats/{id}/messages` start the pending reply; the API also starts any left pending when it starts.
+- `POST /chats` and `POST /chats/{id}/messages` stream the reply in the request, and save the message and reply together when it ends. `PATCH /chats/{id}/model` and `/repos` change the chat's settings, and its agent is rebuilt with them at the next reply.
 - When a reply finishes, messages up to it are marked `in_history = 1` and the summarized history replaces the chat's `history`.
 
 ### user_config
 
-A single row (`id = 1`) holding JSON for `llm`, `github`, and `sandbox`. Secret fields (`llm.api_key`, `github.app_private_key`, `github.api_token`) are Fernet-encrypted. If a secret can't be decrypted, that whole section is dropped from the returned config so the user can re-enter it.
+A single row (`id = 1`) holding JSON for `llm`, `github`, and `sandbox`. Secret fields (`llm.api_key`, `github.api_token`) are Fernet-encrypted. If a secret can't be decrypted, or a section no longer validates (such as a saved GitHub App), that whole section is dropped from the returned config so the user can re-enter it.
 
 The Fernet key is derived from a random salt in `system_data` plus `~/.loom-code/data/loom-code.key`. Losing either makes existing secrets unrecoverable.
 
@@ -148,11 +148,11 @@ Key-value store for app-generated data. Currently the encryption salt.
 
 ### Versioning and upgrades
 
-- [Alembic](https://alembic.sqlalchemy.org/) migrations live in [database/migrations/versions](../backend/src/loom_code/core/database/migrations/versions). `0001_baseline` is the schema of version 8, the last before Alembic.
-- `PRAGMA user_version` is 9 once Alembic manages the database, so apps from before Alembic refuse it. Versions 0–8 are first upgraded by [legacy_upgrade.py](../backend/src/loom_code/core/database/legacy_upgrade.py), whose SQL is frozen.
-- A store opening a new database migrates it to the latest revision. Opening one at any other revision raises `OutdatedDatabaseError` ([schema.py](../backend/src/loom_code/core/database/schema.py)).
-- [upgrade.py](../backend/src/loom_code/core/database/upgrade.py) upgrades in one transaction, after backing up the file to `loom-code.db.before-<revision>`.
-- To change a table, edit its `tables.py`, then generate a migration from `backend/` against a scratch database ([alembic.ini](../backend/alembic.ini)): `uv run alembic upgrade head && uv run alembic revision --autogenerate --rev-id 0003_<name> -m "<what changes>"`. Review it, since SQLite changes often need batch mode. `test_tables_match_the_migrations` fails until the migration matches the tables.
+- [Alembic](https://alembic.sqlalchemy.org/) migrations live in [db/migrations/versions](../backend/src/loom_code/core/db/migrations/versions). `0001_baseline` is the schema of version 8, the last before Alembic.
+- The Alembic revision is the database's version. Databases from before Alembic can't be upgraded, and are refused.
+- A store opening a new database migrates it to the latest revision. Opening one at any other revision raises `OutdatedDatabaseError` ([schema.py](../backend/src/loom_code/core/db/schema.py)).
+- [schema.py](../backend/src/loom_code/core/db/schema.py) creates new databases, and upgrades older ones in one transaction, after backing up the file to `loom-code.db.before-<revision>`.
+- To change a table, edit its domain's `db_models.py`, then generate a migration from `backend/` against a scratch database ([alembic.ini](../backend/alembic.ini)): `uv run alembic upgrade head && uv run alembic revision --autogenerate --rev-id 0004_<name> -m "<what changes>"`. Review it, since SQLite changes often need batch mode. `test_tables_match_the_migrations` fails until the migration matches the tables.
 - The Rust shell runs `main db migrate` before it starts the API and worker, and the worker stops at once when the app quits, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
 
 ## Sandbox design and implementation
@@ -165,7 +165,8 @@ The sandbox is the boundary between agent commands and the host. It is chosen pe
 
 ```python
 class SandboxProviderProtocol(Protocol):
-    instructions: str                       # appended to the system prompt
+    instructions: str  # appended to the system prompt
+
     def create(self, id: str) -> None: ...
     def stop(self, id: str) -> None: ...
     def run_command(self, id: str, command: str) -> subprocess.CompletedProcess: ...

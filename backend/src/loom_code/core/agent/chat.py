@@ -10,10 +10,16 @@ from langchain_core.globals import set_debug
 from langchain_core.messages import BaseMessage
 
 from ..security.redaction import redact_log
-from ..skills.models import Skill
+from ..skills.dto import Skill
 from .base import _join_prompts, build_agent
 from .context import AgentContext, GitHelperProtocol, SandboxProviderProtocol
-from .prompts import CHAT_PROMPT, CHAT_REPO_PROMPT, CHAT_REPOS_PROMPT, TITLE_PROMPT
+from .prompts import (
+    CHAT_NO_REPO_PROMPT,
+    CHAT_PROMPT,
+    CHAT_REPO_PROMPT,
+    CHAT_REPOS_PROMPT,
+    TITLE_PROMPT,
+)
 
 MAX_STEP_CHARS = 300
 TITLE_TIMEOUT_SECONDS = 30
@@ -96,6 +102,8 @@ class ChatAgent:
             prompt += CHAT_REPO_PROMPT.format(
                 repo=self._repo, base_branch=base_branch, **GITHUB_URLS
             )
+        else:
+            prompt += CHAT_NO_REPO_PROMPT.format(**GITHUB_URLS)
         self._agent = build_agent(
             init_chat_model(
                 model_provider="openai",
@@ -114,7 +122,6 @@ class ChatAgent:
             integration_tools,
             skills,
             config.context_window,
-            has_repo=bool(repos),
             # Unlike a task, a chat's first message isn't always the most important
             summarization=SummarizationMiddleware,
         )

@@ -1,0 +1,124 @@
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
+
+from ...llm import (
+    LLMClient,
+    LLMNotConfiguredError,
+    LLMUnavailableError,
+    pick_default_model,
+)
+from ...settings import dto
+from ...settings.dto import ApiKey, ApiToken, ApiUrl
+from ...settings.service import SettingsError, SettingsService
+
+
+class ModelList(BaseModel):
+    """`default` is None when the LLM server can't be used, and `problem` says why."""
+
+    default: str | None
+    models: list[str]
+    error: str | None = None
+    problem: Literal["not_configured", "unreachable"] | None = None
+
+
+class LLMConfigPublic(BaseModel):
+    """An OpenAI-compatible server. Its key is never returned."""
+
+    api_url: str
+
+
+class GitHubConfigPublic(BaseModel):
+    """A personal access token, which is never returned."""
+
+
+class SandboxConfig(BaseModel):
+    enabled: bool = Field(
+        description="Runs tasks in a VM. Otherwise, they run directly on this computer."
+    )
+
+    def to_dto(self) -> dto.SandboxConfig:
+        return dto.SandboxConfig(enabled=self.enabled)
+
+
+class UserConfigPublic(BaseModel):
+    llm: LLMConfigPublic | None
+    github: GitHubConfigPublic | None
+    sandbox: SandboxConfig
+
+
+class LLMConfigUpdate(BaseModel):
+    api_url: ApiUrl
+    api_key: ApiKey | None = Field(
+        default=None, description="Required when the URL changes"
+    )
+
+    def to_dto(self) -> dto.LLMConfigUpdate:
+        return dto.LLMConfigUpdate(api_url=self.api_url, api_key=self.api_key)
+
+
+class GitHubConfigUpdate(BaseModel):
+    api_token: ApiToken | None = Field(
+        default=None, description="Keeps the saved token if omitted"
+    )
+
+    def to_dto(self) -> dto.GitHubConfigUpdate:
+        return dto.GitHubConfigUpdate(api_token=self.api_token)
+
+
+def _incomplete(e: SettingsError) -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+
+
+def create_config_router(settings_service: SettingsService) -> APIRouter:
+    router = APIRouter(prefix="/config")
+
+    @router.get("", response_model=UserConfigPublic)
+    def get_config():
+        return settings_service.get_config()
+
+    @router.put("/llm", status_code=status.HTTP_204_NO_CONTENT)
+    def update_llm_config(update: LLMConfigUpdate):
+        try:
+            settings_service.update_llm(update.to_dto())
+        except SettingsError as e:
+            raise _incomplete(e) from None
+
+    @router.put("/github", status_code=status.HTTP_204_NO_CONTENT)
+    def update_github_config(update: GitHubConfigUpdate):
+        try:
+            settings_service.update_github(update.to_dto())
+        except SettingsError as e:
+            raise _incomplete(e) from None
+
+    @router.put("/sandbox", status_code=status.HTTP_204_NO_CONTENT)
+    def update_sandbox_config(update: SandboxConfig):
+        settings_service.update_sandbox(update.to_dto())
+
+    return router
+
+
+def create_model_router(llm_client: LLMClient) -> APIRouter:
+    router = APIRouter(prefix="/models")
+
+    @router.get("")
+    def list_models() -> ModelList:
+        # Also the health check: it reaches the LLM server with the saved key
+        try:
+            models = llm_client.list_models()
+        except LLMUnavailableError as e:
+            problem = (
+                "not_configured"
+                if isinstance(e, LLMNotConfiguredError)
+                else "unreachable"
+            )
+            return ModelList(
+                default=None,
+                models=[],
+                error=f"Could not list models: {e}",
+                problem=problem,
+            )
+        return ModelList(default=pick_default_model(models), models=models)
+
+    return router

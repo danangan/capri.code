@@ -25,8 +25,8 @@ interface Props {
   compact?: boolean
 }
 
-// The API's message when the GitHub App isn't set up, which Retry can't fix
-const GITHUB_NOT_SET_UP = /Set up the GitHub App/
+// The API's message when GitHub isn't set up, which Retry can't fix
+const GITHUB_NOT_SET_UP = /Set up GitHub/
 
 const matches = (value: string, search: string) =>
   value.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0
@@ -38,7 +38,7 @@ export function RepoMultiSelect({ label = 'Repositories', value, onChange, compa
   const { data: repos, error, refresh } = usePolling(listRepos, null)
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState<Set<string>>(new Set())
-  const empty = repos?.length === 0
+  const empty = repos?.length === 0 && value.length === 0
   const selected = new Set(value.map((r) => r.full_name))
 
   function toggle(repo: Repository) {
@@ -54,9 +54,12 @@ export function RepoMultiSelect({ label = 'Repositories', value, onChange, compa
     setOpen(open)
   }
 
+  // Selected ones that aren't listed anymore can still be removed
+  const listed = new Set((repos ?? []).map((r) => r.full_name))
+  const all = [...value.filter((r) => !listed.has(r.full_name)), ...(repos ?? [])]
   const ordered = [
-    ...(repos ?? []).filter((r) => pinned.has(r.full_name)),
-    ...(repos ?? []).filter((r) => !pinned.has(r.full_name)),
+    ...all.filter((r) => pinned.has(r.full_name)),
+    ...all.filter((r) => !pinned.has(r.full_name)),
   ]
 
   const summary =

@@ -41,13 +41,21 @@ def _add_creds(command: str, auth) -> str:
     return " ".join(out)
 
 
+class _NoRepoError(Exception):
+    pass
+
+
 def _refusal(context: AgentContext, command: str, repo: str) -> str | None:
     @cache
     def protected() -> set[str]:
+        if not repo:
+            raise _NoRepoError
         return {context.git_helper.default_branch(repo), context.base_branch} - {None}
 
     try:
         return refused_push(command, protected)
+    except _NoRepoError:
+        return "Refused: set repo to the repository (owner/name) you push to"
     except requests.RequestException as e:
         return f"Refused: couldn't look up the repository's default branch: {e}"
 
@@ -78,15 +86,14 @@ def run_github_command(
     require_creds: bool = False,
     repo: str | None = None,
 ) -> str:
-    """Run a git command in the sandbox. If this command requires credentials for the git host (e.g. clone, fetch, push), set require_creds to True. With several repositories, set repo to the one the command is for. Chained commands (&&, ;, |) are supported; credentials are added only to the git commands. Pushes must name the branch, and force-pushes, deleting remote branches or tags, and pushes to the base or default branch are refused."""
-    repo = repo or runtime.context.repo
-    if refusal := _refusal(runtime.context, command, repo):
+    """Run a git command in the sandbox. If this command requires credentials for the git host (e.g. clone, fetch, push), set require_creds to True. To push with several repositories, or none in the instructions, set repo to the one (owner/name) you push to. Chained commands (&&, ;, |) are supported; credentials are added only to the git commands. Pushes must name the branch, and force-pushes, deleting remote branches or tags, and pushes to the base or default branch are refused."""
+    if refusal := _refusal(runtime.context, command, repo or runtime.context.repo):
         return refusal
     ensure_sandbox(runtime.context)
     if require_creds:
         command = _add_creds(
             command,
-            lambda args: runtime.context.git_helper.auth_command(repo, args),
+            runtime.context.git_helper.auth_command,
         )
 
     return _format(
@@ -100,13 +107,10 @@ def call_github_api(
     method: str,
     url: str,
     payload: dict | None = None,
-    repo: str | None = None,
 ) -> dict:
-    """Call the git host's REST API (base URL given in the instructions) and return the JSON response. Doesn't need the sandbox. Use it to read a few files (GET <base>/repos/<repo>/contents/<path>?ref=<branch>, base64 content up to 1 MB, or a directory listing), issues and pull requests without cloning. With several repositories, set repo to the one the call is for."""
+    """Call the git host's REST API (base URL given in the instructions) and return the JSON response. Doesn't need the sandbox. Use it to read a few files (GET <base>/repos/<repo>/contents/<path>?ref=<branch>, base64 content up to 1 MB, or a directory listing), issues and pull requests without cloning."""
     try:
-        return runtime.context.git_helper.request(
-            repo or runtime.context.repo, method, url, payload
-        )
+        return runtime.context.git_helper.request(method, url, payload)
     except requests.HTTPError as e:
         return {"error": str(e), "response": e.response.text}
     except ForeignURLError as e:
@@ -122,11 +126,10 @@ def run_command(runtime: ToolRuntime[AgentContext], command: str) -> str:
     )
 
 
-def create_tools(
-    model: BaseChatModel, context_window: int, has_repo: bool = True
-) -> list[BaseTool]:
+def create_tools(model: BaseChatModel, context_window: int) -> list[BaseTool]:
     return [
-        *([run_github_command, call_github_api] if has_repo else []),
+        run_github_command,
+        call_github_api,
         run_command,
         calculator,
         # A quarter of the window at 2 chars/token, like ToolOutputLimitMiddleware
