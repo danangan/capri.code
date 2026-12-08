@@ -24,7 +24,8 @@ use crate::logs;
 
 const NAME: &str = "worker";
 const BINARY: &str = "loom-code-backend";
-/// Set by build.rs. Empty if the backend hasn't been packaged, such as in development.
+/// The app's version from package.json, set by build.rs. Empty if the backend hasn't been
+/// packaged, such as in development.
 const VERSION: &str = env!("BACKEND_VERSION");
 /// How long launchd waits for it to stop before killing it, such as when logging out.
 const EXIT_TIMEOUT_SECS: u64 = 10;

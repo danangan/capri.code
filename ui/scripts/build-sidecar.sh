@@ -9,8 +9,8 @@ OUTPUT="${SIDECAR_OUTPUT:-$UI/src-tauri/binaries}"
 
 cd "$UI/../backend"
 mkdir -p build "$OUTPUT"
-# The app checks that the backend it's connected to is from the same build
-date -u +%Y%m%d%H%M%S > build/VERSION
+# The app restarts the worker only when this changes
+node -p "require('$UI/package.json').version" > build/VERSION
 # LangChain loads providers by name, so PyInstaller can't detect them
 uv run pyinstaller --noconfirm --onefile \
   --name "loom-code-backend-$TARGET" \
