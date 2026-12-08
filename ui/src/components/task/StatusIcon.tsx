@@ -2,6 +2,7 @@ import {
   Ban,
   CircleCheck,
   CircleDashed,
+  CirclePause,
   CircleX,
   Clock,
   LoaderCircle,
@@ -22,6 +23,7 @@ const ICONS: Record<TaskStatus, [LucideIcon, string]> = {
   failed: [CircleX, 'text-destructive'],
   cancelling: [LoaderCircle, `text-warning ${SPIN}`],
   cancelled: [Ban, 'text-muted-foreground'],
+  interrupted: [CirclePause, 'text-warning'],
 }
 
 export function StatusIcon({ status }: { status: TaskStatus }) {

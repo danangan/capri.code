@@ -4,6 +4,8 @@ import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { useRunLogs } from '@/hooks/useRunLogs'
 import { formatDuration } from '@/lib/duration'
 
+const INTERRUPTED = 'Interrupted. It continues when the worker starts again'
+
 /** Only says what the log shows, so it isn't a guess. */
 function describe(log: RunLog | undefined): string {
   switch (log?.type) {
@@ -22,6 +24,8 @@ function describe(log: RunLog | undefined): string {
       return 'Reported an error'
     case 'cancelled':
       return 'Cancelled'
+    case 'interrupted':
+      return INTERRUPTED
     default:
       return "Waiting for the model's first response"
   }
@@ -46,7 +50,13 @@ export function RunActivity({ run }: { run: Run }) {
     <div className="bg-muted grid min-w-0 gap-1 rounded-xl p-4 text-sm">
       {/* Not the times, which would be announced every second */}
       <p className="font-medium break-words" role="status">
-        {run.status === 'cancelling' ? 'Cancelling' : logs ? describe(latest) : 'Loading…'}
+        {run.status === 'cancelling'
+          ? 'Cancelling'
+          : run.status === 'interrupted'
+            ? INTERRUPTED
+            : logs
+              ? describe(latest)
+              : 'Loading…'}
       </p>
       <p className="text-muted-foreground text-xs">
         Running for {formatDuration(run.started_at, now)}

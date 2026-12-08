@@ -20,7 +20,7 @@ class StepAgent:
         self.max_steps = max_steps
         self.steps = 0
 
-    def start(self, is_stopping):
+    def start(self, is_stopping, save_history=None):
         while self.steps < self.max_steps:
             self.on_step(self.steps)
             self.steps += 1
@@ -78,7 +78,7 @@ def test_running_task_stays_locked_until_it_has_stopped(tasks, runs, run):
     assert not tasks.retry_task(run.task_id)
 
     assert task_service(runs).list_unfinished_runs() == [run.id]
-    task_service(runs).end_interrupted_runs("interrupted")
+    task_service(runs).recover_runs(max_interruptions=0)
     assert task_service(runs).list_unfinished_runs() == []
     cancelled = (TaskStatus.CANCELLED, TaskStatus.CANCELLED)
     assert statuses(tasks, runs, run) == cancelled
@@ -106,7 +106,7 @@ def test_a_task_is_either_started_or_cancelled(tasks, runs):
         started = start.result() is not None
         expected = TaskStatus.CANCELLING if started else TaskStatus.CANCELLED
         assert tasks.get_task(task_id)["status"] == expected
-        task_service(runs).end_interrupted_runs("next")
+        task_service(runs).recover_runs(max_interruptions=0)
 
 
 def test_cancelling_stops_the_run_at_its_next_step(tasks, runs, run):
@@ -123,7 +123,7 @@ def test_cancelling_stops_the_run_at_its_next_step(tasks, runs, run):
 
 def test_result_is_kept_if_the_run_finishes_first(tasks, runs, run):
     class FinishingAgent:
-        def start(self, is_stopping):
+        def start(self, is_stopping, save_history=None):
             # After its last check of is_stopping
             tasks.cancel_task(run.task_id)
             yield {"type": "ai", "content": "done"}

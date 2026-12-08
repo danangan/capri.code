@@ -9,7 +9,7 @@ class RunStatus(StrEnum):
     PENDING = "pending"
     """Waiting to be picked up by the worker"""
     INTERRUPTED = "interrupted"
-    """Unintentional interruption/cancellation, e.g. worker is being forced to quit"""
+    """The worker stopped during it. It continues when the worker starts again."""
     RUNNING = "running"
     """Currently being worked on"""
     SUCCESS = "success"
@@ -22,7 +22,7 @@ class RunStatus(StrEnum):
     """"""
 
 
-UNFINISHED = (RunStatus.RUNNING, RunStatus.CANCELLING)
+UNFINISHED = (RunStatus.RUNNING, RunStatus.CANCELLING, RunStatus.INTERRUPTED)
 
 
 class TaskStatus(StrEnum):
@@ -38,6 +38,7 @@ class TaskStatus(StrEnum):
     FAILED = RunStatus.FAILED
     CANCELLING = RunStatus.CANCELLING
     CANCELLED = RunStatus.CANCELLED
+    INTERRUPTED = RunStatus.INTERRUPTED
 
 
 @dataclass(frozen=True)
@@ -79,3 +80,5 @@ class RunDTO:
     model: str | None
     system_prompt: str | None
     timeout_minutes: int
+    history: list[dict] | None = None
+    """The agent's messages when it was interrupted, to continue from."""

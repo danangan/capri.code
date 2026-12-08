@@ -51,3 +51,6 @@ export async function listAllIds(
 
 export const isActive = (status: TaskStatus | ReplyStatus) =>
   status === 'pending' || status === 'running' || status === 'cancelling'
+
+/** Also an interrupted run, which continues when the worker starts again. */
+export const isUnfinished = (status: TaskStatus) => isActive(status) || status === 'interrupted'

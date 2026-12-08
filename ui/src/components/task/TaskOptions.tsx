@@ -16,7 +16,7 @@ export function TaskOptions({ task, onDeleted }: Props) {
   const [deleting, setDeleting] = useState(false)
   const { copied, copy } = useCopy()
   const deleteDisabledReason =
-    task.status === 'running' || task.status === 'cancelling'
+    task.status === 'running' || task.status === 'cancelling' || task.status === 'interrupted'
       ? "A running task can't be deleted"
       : undefined
 

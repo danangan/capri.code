@@ -18,6 +18,7 @@ RUN_COLUMNS = (
     Run.result,
     Run.started_at,
     Run.finished_at,
+    Run.interruptions,
 )
 
 
@@ -93,9 +94,47 @@ class RunStore(BaseStore):
         with self._session() as session:
             changed = rows_changed(
                 session,
-                query.values(status=status, result=result, finished_at=finished_at),
+                query.values(
+                    status=status, result=result, finished_at=finished_at, history=None
+                ),
             )
         return changed > 0
+
+    def interrupt_run(self, run_id: str) -> bool:
+        """Marks a running one as interrupted. Returns False if it isn't running."""
+        with self._session() as session:
+            query = (
+                update(Run)
+                .where(Run.id == run_id, Run.status == RunStatus.RUNNING)
+                .values(
+                    status=RunStatus.INTERRUPTED, interruptions=Run.interruptions + 1
+                )
+            )
+            return rows_changed(session, query) > 0
+
+    def resume_run(self, run_id: str) -> bool:
+        """Marks an interrupted one as running. Returns False if it isn't interrupted."""
+        with self._session() as session:
+            query = (
+                update(Run)
+                .where(Run.id == run_id, Run.status == RunStatus.INTERRUPTED)
+                .values(status=RunStatus.RUNNING)
+            )
+            return rows_changed(session, query) > 0
+
+    def save_history(self, run_id: str, history: list[dict]):
+        """Only while it's unfinished."""
+        with self._session() as session:
+            rows_changed(
+                session,
+                update(Run)
+                .where(Run.id == run_id, Run.status.in_(UNFINISHED))
+                .values(history=history),
+            )
+
+    def get_history(self, run_id: str) -> list[dict] | None:
+        with self._session() as session:
+            return session.scalar(select(Run.history).where(Run.id == run_id))
 
     def delete_run(self, run_id: str):
         """Also deletes its logs."""

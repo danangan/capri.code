@@ -5,7 +5,7 @@ from sqlalchemy import Select, delete, select, update
 from ..db.orm import contains, now, rowid
 from ..db.store import BaseStore, Page, Row, rows_changed
 from .db_models import Log, Run, Task
-from .dto import RunStatus, TaskDTO, TaskStatus
+from .dto import UNFINISHED, RunStatus, TaskDTO, TaskStatus
 
 COLUMNS = (
     Task.id,
@@ -150,7 +150,7 @@ class TaskStore(BaseStore):
                 update(Run)
                 .where(
                     Run.task_id == task_id,
-                    Run.status.in_((RunStatus.RUNNING, RunStatus.CANCELLING)),
+                    Run.status.in_(UNFINISHED),
                 )
                 .values(status=RunStatus.CANCELLING),
             )
@@ -164,7 +164,7 @@ class TaskStore(BaseStore):
     def retry_task(self, task_id: str) -> bool:
         """Queues another run of a finished task, including a successful one. Returns
         False if it's disabled, still running, cancelling or already queued."""
-        unfinished = (TaskStatus.RUNNING, TaskStatus.CANCELLING, TaskStatus.PENDING)
+        unfinished = (*UNFINISHED, TaskStatus.PENDING)
         with self._session() as session:
             return (
                 rows_changed(
@@ -181,14 +181,13 @@ class TaskStore(BaseStore):
             )
 
     def delete_task(self, task_id: str) -> bool:
-        """Also deletes its runs and logs. Returns False if the task doesn't exist or is
-        running."""
-        running = (TaskStatus.RUNNING, TaskStatus.CANCELLING)
+        """Also deletes its runs and logs. Returns False if the task doesn't exist or has
+        an unfinished run."""
         with self._session() as session:
             # One statement, so a worker can't start the task between check and delete
             deleted = rows_changed(
                 session,
-                delete(Task).where(Task.id == task_id, Task.status.not_in(running)),
+                delete(Task).where(Task.id == task_id, Task.status.not_in(UNFINISHED)),
             )
             if not deleted:
                 return False

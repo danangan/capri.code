@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 # How often it looks for due and pending tasks when it's idle
 SCAN_SECONDS = 60
 STOP_CHECK_SECONDS = 1
+# More than this, and the run fails instead of continuing, such as one that makes the
+# worker crash
+MAX_INTERRUPTIONS = 3
 
 
 class Worker:
@@ -45,13 +48,16 @@ class Worker:
         self._discard_sandbox = discard_sandbox
         # A plain flag, since setting a threading.Event in a signal handler can deadlock
         self._stopping = False
+        self._current_run: str | None = None
 
     def start(self):
-        """Returns once stopped. Ctrl-C lets the current run finish."""
+        """Returns once stopped. Ctrl-C lets the current run finish. SIGTERM interrupts
+        it, and it continues when a worker starts again."""
         with process_lock(self._config.database_path.with_suffix(".worker.lock")):
-            self._end_interrupted_runs()
+            self._recover_runs()
             self._stopping = False
             signal.signal(signal.SIGINT, self._stop)
+            signal.signal(signal.SIGTERM, self._terminate)
             runs = Thread(target=self._run_tasks)
             runs.start()
             logger.info("Worker ready")
@@ -65,7 +71,15 @@ class Worker:
 
     def do_run(self, run: RunDTO):
         """Stops at the agent's next step if the run is cancelled or passes its timeout.
-        A command or LLM call that's running finishes first."""
+        A command or LLM call that's running finishes first. A continued run gets its
+        whole timeout again."""
+        self._current_run = run.id
+        try:
+            self._do_run(run)
+        finally:
+            self._current_run = None
+
+    def _do_run(self, run: RunDTO):
         deadline = time.monotonic() + run.timeout_minutes * 60
         stopped_by: RunStatus | None = None
 
@@ -82,7 +96,10 @@ class Worker:
                 # Tasks saved before a model was required
                 raise ValueError("Choose a model for this task, then run it again.")
             result = ""
-            for log in self._create_agent(run).start(is_stopping):
+            agent = self._create_agent(run)
+            for log in agent.start(
+                is_stopping, lambda h: self._save_history(run.id, h)
+            ):
                 self._add_log(run.id, log)
                 result = log["content"]
         except Exception as e:
@@ -127,13 +144,28 @@ class Worker:
             debug_mode=config.debug,
             api_integrations=api_integrations,
             skills=SkillStore(path).list_enabled(),
+            history=run.history,
         )
 
     def _stop(self, *_):
         self._stopping = True
 
-    def _end_interrupted_runs(self):
-        # Their sandboxes are deleted before they're marked as ended. Otherwise, if this
+    def _terminate(self, *_):
+        """Marks the current run as interrupted, then kills this process group. That
+        also kills the run's commands, which could otherwise create a VM after the next
+        worker has cleaned up. The next worker deletes its VM and continues it. Its
+        process group is its own, or launchd's job, with uv or PyInstaller's
+        launcher."""
+        if run_id := self._current_run:
+            try:
+                self._task_service.interrupt_run(run_id)
+            except Exception:
+                # The next worker finds it running, and marks it then
+                logger.exception("Could not mark run %s as interrupted", run_id)
+        os.killpg(os.getpgrp(), signal.SIGKILL)
+
+    def _recover_runs(self):
+        # Their sandboxes are deleted before they continue or end. Otherwise, if this
         # worker stops in between, the next one wouldn't know about them.
         for id in self._task_service.list_unfinished_runs():
             logger.warning("Run %s was interrupted", id)
@@ -141,10 +173,7 @@ class Worker:
                 self._discard_sandbox(id)
             except Exception:
                 logger.exception("Failed to delete the sandbox of run %s", id)
-        # Not retried, since a task may already have pushed a branch or opened a PR
-        self._task_service.end_interrupted_runs(
-            "The worker stopped before this run finished"
-        )
+        self._task_service.recover_runs(MAX_INTERRUPTIONS)
 
     def _run_tasks(self):
         while not self._stopping:
@@ -168,6 +197,13 @@ class Worker:
             logger.exception("Could not check if run %s was cancelled", run_id)
             return False
 
+    def _save_history(self, run_id: str, history: list[dict]):
+        try:
+            self._task_service.save_history(run_id, history)
+        except Exception:
+            # Only needed if it's interrupted, so it shouldn't fail the run
+            logger.exception("Could not save the messages of run %s", run_id)
+
     def _add_log(self, run_id: str, log: dict):
         try:
             self._task_service.add_log(run_id, log)
@@ -177,10 +213,7 @@ class Worker:
 
 
 def _kill_group(*_):
-    """Interrupts any run, and kills its commands, which could otherwise create a VM
-    after the next worker has cleaned up. The next worker deletes its VM and marks it as
-    failed. Its process group is its own, or launchd's job, with uv or PyInstaller's
-    launcher."""
+    """Until the worker starts. See Worker._terminate."""
     os.killpg(os.getpgrp(), signal.SIGKILL)
 
 

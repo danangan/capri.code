@@ -5,7 +5,8 @@ import threading
 import time
 import uuid
 from collections.abc import Generator, Iterator
-from dataclasses import dataclass
+from contextlib import closing
+from dataclasses import dataclass, field
 
 from langchain.messages import AIMessage, HumanMessage
 from langchain_core.messages import BaseMessage, messages_from_dict, messages_to_dict
@@ -19,7 +20,7 @@ from ..security.redaction import redact
 from ..settings.dto import LLMConfig
 from ..settings.store import UserConfigStore
 from ..skills.store import SkillStore
-from .dto import MAX_TITLE_CHARS, ChatContext, ChatRepos, NewChat
+from .dto import MAX_TITLE_CHARS, ChatContext, ChatRepos, NewChat, ReplyStatus
 from .store import ChatStore, default_title
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 # How long a chat's agent, and its sandbox, are kept after it was last used
 AGENT_TTL_SECONDS = 60 * 60
 SWEEP_SECONDS = 60
+INTERRUPTED = "The app stopped before this reply finished"
 
 
 class ChatBusyError(Exception):
@@ -43,6 +45,14 @@ class CachedAgent:
     checksum: str
     """Of what the agent was built with that can change, see ChatService._checksum"""
     used_at: float
+
+
+@dataclass
+class _Reply:
+    message: str
+    steps: list[str] = field(default_factory=list)
+    saved: bool = False
+    """Set by whichever saves it first: the reply, or interrupt."""
 
 
 class ChatService:
@@ -69,6 +79,8 @@ class ChatService:
         self._skill_store = skill_store
         self._lock = threading.Lock()
         self._busy: set[str] = set()
+        # By chat ID, while replying
+        self._replies: dict[str, _Reply] = {}
         # By chat ID. One per chat, since the sandbox ID is the chat's.
         self._agents: dict[str, CachedAgent] = {}
         self._closed = threading.Event()
@@ -81,6 +93,30 @@ class ChatService:
             agents = [cached.agent for cached in self._agents.values()]
             self._agents.clear()
         self._retire(agents)
+
+    def interrupt(self):
+        """Saves the replies in progress as interrupted, for when the API stops. They
+        stop at their next chunk."""
+        with self._lock:
+            replies = {
+                chat_id: reply
+                for chat_id, reply in self._replies.items()
+                if not reply.saved
+            }
+            for reply in replies.values():
+                reply.saved = True
+        for chat_id, reply in replies.items():
+            logger.warning("The reply in chat %s was interrupted", chat_id)
+            try:
+                self._chat_store.add_failed_reply(
+                    chat_id,
+                    reply.message,
+                    INTERRUPTED,
+                    list(reply.steps),
+                    ReplyStatus.INTERRUPTED,
+                )
+            except Exception:
+                logger.exception("Could not save the reply in chat %s", chat_id)
 
     def create_chat(self, chat: NewChat) -> Generator[dict]:
         """See reply"""
@@ -189,6 +225,7 @@ class ChatService:
             if chat_id in self._busy:
                 raise ChatBusyError
             self._busy.add(chat_id)
+            reply = self._replies[chat_id] = _Reply(message)
         try:
             context = self._chat_store.get_context(chat_id)
             if context is None:
@@ -199,13 +236,21 @@ class ChatService:
                 return self._chunk(context, completion_id, delta, finish_reason)
 
             yield chunk({"role": "assistant", "content": ""})
-            yield from self._reply(context, message, chunk)
+            yield from self._reply(context, reply, chunk)
         finally:
             with self._lock:
                 self._busy.discard(chat_id)
+                self._replies.pop(chat_id, None)
 
-    def _reply(self, context: ChatContext, message: str, chunk) -> Iterator[dict]:
-        steps: list[str] = []
+    def _claim(self, reply: _Reply) -> bool:
+        """Whether this reply should save itself, which it can only do once."""
+        with self._lock:
+            claimed, reply.saved = not reply.saved, True
+        return claimed
+
+    def _reply(self, context: ChatContext, reply: _Reply, chunk) -> Iterator[dict]:
+        message, steps = reply.message, reply.steps
+        interrupted = {"chat_id": context.chat_id, "error": {"message": INTERRUPTED}}
         messages = (
             messages_from_dict(context.history)
             + [self._to_message(m) for m in context.new_messages]
@@ -213,23 +258,30 @@ class ChatService:
         )
         try:
             agent = self._get_agent(context)
-            for event in agent.reply(messages):
-                if isinstance(event, Token):
-                    yield chunk({"content": event.text})
-                elif isinstance(event, Step):
-                    steps.append(event.description)
-                    yield chunk({"step": event.description})
-                elif isinstance(event, Done):
-                    messages = event.messages
+            with closing(agent.reply(messages)) as events:
+                for event in events:
+                    if reply.saved:
+                        yield interrupted
+                        return
+                    yield from self._event(event, steps, chunk)
+                    if isinstance(event, Done):
+                        messages = event.messages
         except GeneratorExit:
             # The client disconnected
-            self._fail(context, message, "The reply was stopped", steps)
+            if self._claim(reply):
+                self._fail(context, message, "The reply was stopped", steps)
             raise
         except Exception as e:
             logger.exception("Chat %s failed to reply", context.chat_id)
             error = redact(str(e)) or type(e).__name__
-            self._fail(context, message, error, steps)
-            yield {"chat_id": context.chat_id, "error": {"message": error}}
+            if self._claim(reply):
+                self._fail(context, message, error, steps)
+                yield {"chat_id": context.chat_id, "error": {"message": error}}
+            else:
+                yield interrupted
+            return
+        if not self._claim(reply):
+            yield interrupted
             return
         content = str(messages[-1].text)
         self._chat_store.add_reply(
@@ -242,6 +294,14 @@ class ChatService:
                 message,
             )
             self._write_title(agent, context, first, content)
+
+    @staticmethod
+    def _event(event, steps: list[str], chunk) -> Iterator[dict]:
+        if isinstance(event, Token):
+            yield chunk({"content": event.text})
+        elif isinstance(event, Step):
+            steps.append(event.description)
+            yield chunk({"step": event.description})
 
     def _fail(self, context: ChatContext, message: str, error: str, steps: list[str]):
         # The next reply starts with a new agent

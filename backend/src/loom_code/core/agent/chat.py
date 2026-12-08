@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -124,7 +124,7 @@ class ChatAgent:
             summarization=SummarizationMiddleware,
         )
 
-    def reply(self, messages: list[BaseMessage]) -> Iterator[Token | Step | Done]:
+    def reply(self, messages: list[BaseMessage]) -> Generator[Token | Step | Done]:
         """Yields the reply's text as the model writes it, and its tool calls, then
         Done"""
         for mode, chunk in self._agent.stream(

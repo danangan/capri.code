@@ -99,6 +99,11 @@ you don't have. After three failed attempts at the same problem, stop.
 </task_rules>"""
 
 # The `results` block is parsed into the labelled outcomes the UI shows
+RESUME_PROMPT = """[The worker stopped during this run and has started again. Continue the \
+task from where you were. Your sandbox was replaced, so cloned repositories, changed files and \
+installed tools are gone. What you pushed or sent to other services is still there, so check \
+it before doing it again.]"""
+
 RESULTS_PROMPT = """<results>
 Your last message is saved as the task's result. Start it with one line, `Done:`, \
 `Needs input:` or `Failed:`, and a summary someone who didn't read the task can follow. Then \

@@ -12,7 +12,12 @@ from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig, Done, Step, To
 from loom_code.core.api.router.chats import _stream
 from loom_code.core.chats import service as service_module
 from loom_code.core.chats.dto import ChatRepos, NewChat, ReplyStatus
-from loom_code.core.chats.service import ChatBusyError, ChatNotFoundError, ChatService
+from loom_code.core.chats.service import (
+    INTERRUPTED,
+    ChatBusyError,
+    ChatNotFoundError,
+    ChatService,
+)
 from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
 from loom_code.core.settings.dto import LLMConfig
 
@@ -713,3 +718,29 @@ def test_chat_can_be_renamed(client):
     assert (
         client.patch("/chats/missing/title", json={"title": "New"}).status_code == 404
     )
+
+
+def test_an_interrupted_reply_is_saved_once_and_stops(chat_service):
+    chat_id = create(chat_service)["id"]
+    chunks = chat_service.reply(chat_id, "Long task")
+    next(chunks)
+    next(chunks)
+    chat_service.interrupt()
+    chat = chat_service.get_chat(chat_id)
+    assert [(m["role"], m["status"], m["content"]) for m in chat["messages"][-2:]] == [
+        ("user", ReplyStatus.SUCCESS, "Long task"),
+        ("assistant", ReplyStatus.INTERRUPTED, INTERRUPTED),
+    ]
+    assert last(chat)["steps"] == ["run_command ls"]
+    # The reply stops at its next chunk, without saving it again
+    assert list(chunks) == [{"chat_id": chat_id, "error": {"message": INTERRUPTED}}]
+    assert chat_service.get_chat(chat_id) == chat
+    # It's in the next reply's context, like a failed one
+    assert last(send(chat_service, chat_id, "Long task"))["status"] == "success"
+
+
+def test_interrupting_without_replies_saves_nothing(chat_service):
+    chat_id = create(chat_service)["id"]
+    before = chat_service.get_chat(chat_id)
+    chat_service.interrupt()
+    assert chat_service.get_chat(chat_id) == before

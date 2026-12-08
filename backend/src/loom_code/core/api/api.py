@@ -1,5 +1,7 @@
 import logging
 import sys
+from collections.abc import Callable
+from types import FrameType
 
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI
@@ -11,6 +13,7 @@ from ..api_integration.store import ApiIntegrationStore
 from ..chats.service import ChatService
 from ..chats.store import ChatStore
 from ..config import Config
+from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
 from ..llm import LLMClient
 from ..settings.service import SettingsService
@@ -34,10 +37,22 @@ from .router import (
 from .token import create_bearer_token_check, take_token
 
 SHUTDOWN_TIMEOUT_SECONDS = 5
-from ..db.schema import needs_upgrade
 
 
-def _create_app(config: Config, api_token: str) -> FastAPI:
+class _Server(uvicorn.Server):
+    """Calls on_exit when it gets SIGTERM or SIGINT, before it starts to stop."""
+
+    def __init__(self, config: uvicorn.Config, on_exit: Callable[[], None]):
+        super().__init__(config)
+        self._on_exit = on_exit
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        if not self.should_exit:
+            self._on_exit()
+        super().handle_exit(sig, frame)
+
+
+def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     database = config.database_path
     user_config_store = open_user_config_store(database)
     llm_client = LLMClient(
@@ -98,7 +113,7 @@ def _create_app(config: Config, api_token: str) -> FastAPI:
     # Last, since it copies the router's routes
     app.include_router(router)
 
-    return app
+    return app, chat_service
 
 
 def run():
@@ -108,12 +123,14 @@ def run():
     if needs_upgrade(config.database_path):
         sys.exit("The database is from an older version. Run `main db migrate` first.")
 
-    app = _create_app(config, api_token)
+    app, chat_service = _create_app(config, api_token)
 
-    # Stops on SIGTERM, waiting this long for open requests, such as streams
-    uvicorn.run(
+    # Stops on SIGTERM, waiting this long for open requests, such as streams. Replies
+    # in progress are saved as interrupted first, since they may not end in time.
+    server_config = uvicorn.Config(
         app,
         host=config.host,
         port=config.port,
         timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS,
     )
+    _Server(server_config, chat_service.interrupt).run()

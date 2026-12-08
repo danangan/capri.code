@@ -24,7 +24,7 @@ class FakeAgent:
         self.calls = []
         self._run = run
 
-    def start(self, is_stopping=lambda: False):
+    def start(self, is_stopping=lambda: False, save_history=lambda _: None):
         self.calls.append(is_stopping)
         yield {"type": "ai", "content": "Working"}
         yield {"type": "ai", "content": self._run()}
@@ -110,7 +110,7 @@ def test_failing_to_save_a_log_does_not_fail_the_run(tasks, runs, monkeypatch):
     assert tasks.get_task(task_id)["status"] == TaskStatus.SUCCESS
 
 
-def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
+def test_worker_continues_interrupted_runs_first_and_finishes_before_stopping(
     tasks, runs, start_worker, restore_signals
 ):
     def run():
@@ -130,7 +130,12 @@ def test_worker_fails_interrupted_runs_and_finishes_its_run_before_stopping(
 
     assert discarded == [interrupted_run.id]
     statuses = [tasks.get_task(i)["status"] for i in (interrupted, current, queued)]
-    assert statuses == [TaskStatus.FAILED, TaskStatus.SUCCESS, TaskStatus.PENDING]
+    assert statuses == [TaskStatus.SUCCESS, TaskStatus.PENDING, TaskStatus.PENDING]
+    assert [log["type"] for log in runs.get_logs(interrupted_run.id)] == [
+        "interrupted",
+        "ai",
+        "ai",
+    ]
 
 
 def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
@@ -159,9 +164,9 @@ def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
 
     discarded = []
     start_worker(FakeAgent(stop), lambda id: discarded.append((id, status())))
-    # It's only shown as failed once its sandbox is deleted
+    # It only continues once its sandbox is deleted
     assert discarded == [(run.id, TaskStatus.RUNNING)]
-    assert status() == TaskStatus.FAILED
+    assert status() == TaskStatus.SUCCESS
 
 
 def test_worker_scans_again_after_the_interval(

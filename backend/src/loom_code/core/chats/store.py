@@ -79,10 +79,15 @@ class ChatStore(BaseStore):
             _update_chat(session, chat_id, history=history, updated_at=now())
 
     def add_failed_reply(
-        self, chat_id: str, message: str, error: str, steps: list[str]
+        self,
+        chat_id: str,
+        message: str,
+        error: str,
+        steps: list[str],
+        status: ReplyStatus = ReplyStatus.FAILED,
     ):
         with self._session() as session:
-            _add_messages(session, chat_id, message, error, ReplyStatus.FAILED, steps)
+            _add_messages(session, chat_id, message, error, status, steps)
             _update_chat(session, chat_id, updated_at=now())
 
     def list_chats(

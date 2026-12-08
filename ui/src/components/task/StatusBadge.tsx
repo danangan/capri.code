@@ -10,6 +10,7 @@ const STYLES: Record<TaskStatus, string> = {
   failed: 'bg-destructive/10 text-destructive',
   cancelling: 'bg-warning/15 text-warning',
   cancelled: 'bg-muted text-muted-foreground',
+  interrupted: 'bg-warning/15 text-warning',
 }
 
 export function StatusBadge({ status }: { status: TaskStatus }) {

@@ -7,6 +7,8 @@ MAX_TITLE_CHARS = 80
 class ReplyStatus(StrEnum):
     SUCCESS = "success"
     FAILED = "failed"
+    INTERRUPTED = "interrupted"
+    """The API stopped during it."""
 
 
 @dataclass(frozen=True)

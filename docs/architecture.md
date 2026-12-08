@@ -32,7 +32,7 @@ flowchart TB
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
 | API | [core/app](../backend/src/loom_code/core/app) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [core/app/router](../backend/src/loom_code/core/app/router), are token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.py](../backend/src/loom_code/core/chats/service.py)). |
-| Worker | [core/worker](../backend/src/loom_code/core/worker) | Does due or pending task runs on a thread, one at a time, and cleans up interrupted runs' sandboxes. |
+| Worker | [core/worker](../backend/src/loom_code/core/worker) | Does due or pending task runs on a thread, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
 | Agent | [core/agent](../backend/src/loom_code/core/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared LangChain `create_agent` loop with tools, prompts, middleware, model selection, and the sandbox lifecycle. |
 | Database | [core/db](../backend/src/loom_code/core/db) | SQLAlchemy store base and engine, Alembic migrations, upgrades from before Alembic, app-generated data (encryption salt). |
 | Sandbox | [core/sandbox](../backend/src/loom_code/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
@@ -49,8 +49,9 @@ flowchart TB
 - One worker, and one API doing replies, at a time, enforced by an `flock` on `loom-code.worker.lock` and `loom-code.replies.lock` ([process_lock.py](../backend/src/loom_code/core/process_lock.py)). An API that's stopping finishes its reply's current step while the next one waits.
 - One task run at a time. Chat replies run at the same time as it and as each other, each with its own VM.
 - The worker scans every 60 seconds when idle. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another.
-- On SIGTERM, the worker kills its process group at once, including its commands, and the API stops replies at their next step. Ctrl-C lets the worker's current run finish.
-- On startup the worker deletes sandboxes left by unfinished runs, then marks them failed (or cancelled if they were cancelling). The API does the same for running replies. They are not retried.
+- On SIGTERM, the worker marks its run `interrupted`, then kills its process group, including its commands. Ctrl-C lets the worker's current run finish.
+- On SIGTERM, the API saves replies in progress as `interrupted`, then waits up to 5 seconds for their streams. The UI offers `Retry`, which sends the message again.
+- On startup the worker deletes sandboxes left by unfinished runs. Cancelling ones end as cancelled. Running ones, left by a crash, become `interrupted`. Interrupted runs continue first, in the same run, from the messages saved after each step, with a note that the sandbox was replaced. A run interrupted more than 3 times fails.
 
 ### API surface
 
@@ -108,7 +109,7 @@ A task has no stored status. It is derived at read time from its latest run: `qu
 
 ### runs
 
-One row per attempt. `status` is `running`, `success`, `failed`, `cancelling`, or `cancelled`. A partial unique index allows only one unfinished run per task. `result` is the agent's final message; the UI parses a fenced `results` JSON block from it for labelled outcomes and finds pull request URLs.
+One row per attempt. `status` is `running`, `success`, `failed`, `cancelling`, `cancelled`, or `interrupted`. A partial unique index allows only one unfinished (running, cancelling or interrupted) run per task. `history` is the agent's messages while it's unfinished, and `interruptions` counts how often the worker stopped during it. `result` is the agent's final message; the UI parses a fenced `results` JSON block from it for labelled outcomes and finds pull request URLs.
 
 ### logs
 
@@ -150,7 +151,7 @@ Key-value store for app-generated data. Currently the encryption salt.
 - A store opening a new database migrates it to the latest revision. Opening one at any other revision raises `OutdatedDatabaseError` ([schema.py](../backend/src/loom_code/core/db/schema.py)).
 - [schema.py](../backend/src/loom_code/core/db/schema.py) creates new databases, and upgrades older ones in one transaction, after backing up the file to `loom-code.db.before-<revision>`.
 - To change a table, edit its domain's `db_models.py`, then generate a migration from `backend/` against a scratch database ([alembic.ini](../backend/alembic.ini)): `uv run alembic upgrade head && uv run alembic revision --autogenerate --rev-id 0004_<name> -m "<what changes>"`. Review it, since SQLite changes often need batch mode. `test_tables_match_the_migrations` fails until the migration matches the tables.
-- The Rust shell runs `main db migrate` before it starts the API and worker, and the worker stops at once when the app quits, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
+- The Rust shell stops a worker of another version, which marks its run `interrupted`, then runs `main db migrate`, then starts the API and worker, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
 
 ## Sandbox design and implementation
 

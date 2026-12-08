@@ -87,7 +87,7 @@ export function Chat({ id, onSent, onDeleted }: Props) {
   const canRetry =
     !replying &&
     last?.role === 'assistant' &&
-    (last.status === 'failed' || last.status === 'cancelled') &&
+    (last.status === 'failed' || last.status === 'cancelled' || last.status === 'interrupted') &&
     previous?.role === 'user'
 
   return (

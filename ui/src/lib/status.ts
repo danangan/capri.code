@@ -8,4 +8,5 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   failed: 'Failed',
   cancelling: 'Cancelling',
   cancelled: 'Cancelled',
+  interrupted: 'Interrupted',
 }

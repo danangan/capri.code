@@ -1,6 +1,6 @@
 import { CalendarClock, FolderGit2, Pencil, Sparkles, Timer } from 'lucide-react'
 import { useCallback, useEffect, type ReactNode } from 'react'
-import { getTask, isActive, listModels, type Task } from '@/api'
+import { getTask, isUnfinished, listModels, type Task } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { PageLayout } from '@/components/page/PageLayout'
@@ -88,7 +88,7 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
   }
 
   const finished = task.status === 'failed' || task.status === 'cancelled' || task.status === 'success'
-  const running = task.status === 'pending' || task.status === 'running'
+  const running = task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
 
   return (
     <PageLayout>
@@ -190,7 +190,7 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
         <RunList
           key={task.id}
           taskId={task.id}
-          polling={isActive(task.status) || task.schedule !== null}
+          polling={isUnfinished(task.status) || task.schedule !== null}
         />
       </section>
     </PageLayout>

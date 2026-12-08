@@ -15,8 +15,9 @@ class Run(Base):
             "runs_unfinished",
             "task_id",
             unique=True,
-            sqlite_where=text("status IN ('running', 'cancelling')"),
+            sqlite_where=text("status IN ('running', 'cancelling', 'interrupted')"),
         ),
+        CheckConstraint("json_valid(history)"),
     )
 
     id: Mapped[str] = mapped_column(primary_key=True)
@@ -25,6 +26,9 @@ class Run(Base):
     result: Mapped[str | None]
     started_at: Mapped[str]
     finished_at: Mapped[str | None]
+    history: Mapped[list[dict] | None] = mapped_column(JSONText)
+    """The agent's messages, so an interrupted run can continue. None once it ends."""
+    interruptions: Mapped[int] = mapped_column(server_default="0")
 
 
 class Task(Base):

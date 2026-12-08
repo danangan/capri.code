@@ -1,6 +1,6 @@
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react'
 import { useCallback, useState, type ReactNode } from 'react'
-import { isActive, listRuns, type RunStatus } from '@/api'
+import { isUnfinished, listRuns, type RunStatus } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePages } from '@/hooks/usePages'
@@ -18,6 +18,7 @@ const RUN_STATUS_LABELS: Record<RunStatus, string> = {
   failed: 'Failed',
   cancelling: 'Cancelling',
   cancelled: 'Cancelled',
+  interrupted: 'Interrupted',
 }
 
 interface Props {
@@ -113,8 +114,8 @@ function RunPages({
             <RunItem
               key={run.id}
               run={run}
-              active={isActive(run.status)}
-              defaultOpen={(i === 0 && page === 0) || isActive(run.status)}
+              active={isUnfinished(run.status)}
+              defaultOpen={(i === 0 && page === 0) || isUnfinished(run.status)}
             />
           ))}
         </ol>

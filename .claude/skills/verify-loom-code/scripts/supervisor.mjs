@@ -113,6 +113,33 @@ function startBackend(role, env) {
   children[role] = child
 }
 
+const workerReadyCount = () =>
+  readFileSync(path.join(paths.logs, 'worker.log'), 'utf8').split('Worker ready').length - 1
+
+// As the app does when the backend's version changes: SIGTERM, migrate, then start it
+async function restart(role, env, apiUrl, pauseSeconds = 0) {
+  const child = children[role]
+  if (!['api', 'worker'].includes(role) || !child) throw new Error('Choose api or worker')
+  const exited = () => child.exitCode !== null || child.signalCode !== null
+  child.kill('SIGTERM')
+  const deadline = Date.now() + STOP_MS
+  while (!exited() && Date.now() < deadline) await sleep(100)
+  if (!exited()) process.kill(-child.pid, 'SIGKILL')
+  while (!exited()) await sleep(100)
+  const stoppedBy = child.signalCode ?? `exit ${child.exitCode}`
+  await sleep(Number(pauseSeconds) * 1000)
+  migrate(env)
+  if (role === 'api') {
+    startBackend('api', { ...env, LOOM_CODE_API_TOKEN: readToken() })
+    await waitFor('The API', async () => (await callApi(apiUrl, 'GET', '/config')).status === 200)
+  } else {
+    const before = workerReadyCount()
+    startBackend('worker', env)
+    await waitFor('The worker', async () => workerReadyCount() > before)
+  }
+  return `${role} stopped (${stoppedBy}) and started again`
+}
+
 async function waitFor(name, check) {
   const deadline = Date.now() + READY_MS
   while (Date.now() < deadline) {
@@ -392,16 +419,14 @@ async function main() {
   if (seeded.status !== 204) throw new Error(`Could not save the LLM server: ${seeded.body}`)
 
   startBackend('worker', env)
-  await waitFor('The worker', async () =>
-    readFileSync(path.join(paths.logs, 'worker.log'), 'utf8').includes('Worker ready'),
-  )
+  await waitFor('The worker', async () => workerReadyCount() > 0)
 
   const uiPort = await freePort()
   const uiUrl = `http://127.0.0.1:${uiPort}`
   await startUI(uiPort)
   const page = await openPage(uiUrl, apiUrl)
   const state = { run, pid: process.pid, artifacts, source, apiUrl, uiUrl, llmUrl }
-  await serve(createCommands(page, apiUrl, state))
+  await serve({ ...createCommands(page, apiUrl, state), restart: (role, pause) => restart(role, env, apiUrl, pause) })
   writeFileSync(paths.state, JSON.stringify(state, null, 2))
 }
 

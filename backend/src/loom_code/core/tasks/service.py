@@ -29,14 +29,32 @@ class TaskService:
         return self._task_store.create_task(task)
 
     def start_next_run(self) -> RunDTO | None:
-        """Starts a run of the task that's been due the longest, or of the oldest
-        pending one if no scheduled task is due or pending."""
+        """Continues the oldest interrupted run. Otherwise, starts a run of the task
+        that's been due the longest, or of the oldest pending one if no scheduled task
+        is due or pending."""
+        if run := self._resume_next_run():
+            return run
         tasks = [_to_task(row) for row in self._task_store.list_startable_tasks()]
         for task in sorted(tasks, key=_run_order):
             assert task.id
             # None if it changed since it was listed, such as by being deleted
             if run := self._start_run(task.id):
                 return run
+        return None
+
+    def _resume_next_run(self) -> RunDTO | None:
+        for run in self._run_store.list_unfinished_runs():
+            if run["status"] != RunStatus.INTERRUPTED:
+                continue
+            # False if it changed since it was listed, such as by being cancelled
+            if not self._run_store.resume_run(run["id"]):
+                continue
+            task = self._task_store.get_task(run["task_id"])
+            if task is None:
+                self.finish_run(run["id"], RunStatus.FAILED, "The task was deleted")
+                continue
+            history = self._run_store.get_history(run["id"])
+            return _to_run(run["id"], task, history)
         return None
 
     def _start_run(self, task_id: str) -> RunDTO | None:
@@ -74,17 +92,42 @@ class TaskService:
         self._task_store.reschedule(run["task_id"])
 
     def list_unfinished_runs(self) -> list[str]:
-        """Their IDs, oldest first."""
+        """Their IDs, oldest first, including interrupted ones."""
         return [run["id"] for run in self._run_store.list_unfinished_runs()]
 
-    def end_interrupted_runs(self, reason: str):
-        """Marks running runs as failed and cancelling ones as cancelled. Only for the
-        worker, which does one run at a time. Delete their sandboxes first."""
+    def interrupt_run(self, run_id: str):
+        """For when the worker stops during it. Does nothing if it isn't running."""
+        if self._run_store.interrupt_run(run_id):
+            self._run_store.add_log(
+                run_id,
+                {
+                    "type": "interrupted",
+                    "content": "The worker stopped. The run continues from here when"
+                    " it starts again.",
+                },
+            )
+
+    def recover_runs(self, max_interruptions: int):
+        """For a worker that's starting, after deleting the sandboxes of unfinished
+        runs. Running ones were interrupted, so they continue, unless they were
+        interrupted more than `max_interruptions` times. Cancelling ones end."""
         for run in self._run_store.list_unfinished_runs():
             if run["status"] == RunStatus.CANCELLING:
                 self.finish_run(run["id"], RunStatus.CANCELLED, None)
-            else:
-                self.finish_run(run["id"], RunStatus.FAILED, reason)
+            elif run["status"] == RunStatus.RUNNING:
+                self.interrupt_run(run["id"])
+        for run in self._run_store.list_unfinished_runs():
+            if run["interruptions"] > max_interruptions:
+                # Such as a run that makes the worker crash
+                self.finish_run(
+                    run["id"],
+                    RunStatus.FAILED,
+                    f"Stopped after the worker was interrupted {run['interruptions']}"
+                    " times during this run",
+                )
+
+    def save_history(self, run_id: str, history: list[dict]):
+        self._run_store.save_history(run_id, history)
 
     def get_run(self, run_id: str) -> RunDTO | None:
         """What the agent needs to do it."""
@@ -216,7 +259,7 @@ def _run_order(task: TaskDTO) -> tuple:
     return (task.schedule is None, task.next_run_at or "", task.created_at or "")
 
 
-def _to_run(run_id: str, task: Row) -> RunDTO:
+def _to_run(run_id: str, task: Row, history: list[dict] | None = None) -> RunDTO:
     return RunDTO(
         id=run_id,
         task_id=task["id"],
@@ -226,4 +269,5 @@ def _to_run(run_id: str, task: Row) -> RunDTO:
         model=task["model"],
         system_prompt=task["system_prompt"],
         timeout_minutes=task["timeout_minutes"],
+        history=history,
     )

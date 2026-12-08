@@ -145,7 +145,7 @@ def test_times_during_its_own_run_are_skipped(tasks, runs, make_due, interrupted
     assert start_next_run(runs) is None
 
     if interrupted:
-        task_service(runs).end_interrupted_runs("crashed")
+        task_service(runs).recover_runs(max_interruptions=0)
     else:
         task_service(runs).finish_run(run.id, RunStatus.SUCCESS, "done")
     assert start_next_run(runs) is None
@@ -160,7 +160,7 @@ def test_cancelling_a_run_keeps_the_schedule(tasks, runs, make_due):
     assert tasks.cancel_task(task_id)
     make_due(task_id)
     assert start_next_run(runs) is None
-    task_service(runs).end_interrupted_runs("interrupted")
+    task_service(runs).recover_runs(max_interruptions=0)
     assert tasks.get_task(task_id)["status"] == TaskStatus.CANCELLED
 
     make_due(task_id)

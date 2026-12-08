@@ -107,6 +107,10 @@ export function ChatMessage({ message, onRetry }: Props) {
         <p className="text-muted-foreground animate-pulse text-sm" role="status">
           {message.status === 'pending' ? 'Waiting…' : message.status === 'cancelling' ? 'Stopping…' : 'Working…'}
         </p>
+      ) : message.status === 'interrupted' ? (
+        <div className="bg-warning/10 text-warning justify-self-start rounded-2xl px-4 py-3 text-sm" role="status">
+          The agent was interrupted before it finished.
+        </div>
       ) : failed ? (
         <div className="bg-destructive/10 text-destructive justify-self-start rounded-2xl px-4 py-3 text-sm break-words whitespace-pre-wrap">
           {message.content ? <Linkify text={message.content} /> : 'No reply'}

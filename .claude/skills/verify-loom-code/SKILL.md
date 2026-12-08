@@ -68,6 +68,7 @@ v snapshot                     # Shows roles and names
 v fail DELETE /skills/a 3      # The page's next request to it fails after 3 seconds
 v delay GET /skills 3          # Its next one is sent after 3 seconds
 v respond GET /repos '[...]'   # Its next one gets this JSON with status 200
+v restart worker 15            # SIGTERM, migrate, then start it after 15 seconds, as an app update does
 ```
 
 `v fail`, `v delay` and `v respond` are only for requests from the page, not `v api`. Each is used once, in order. Use `v respond` only for data the run can't have, such as GitHub repositories. If the page is also polling that path, add the start of the query, such as `/tasks?limit=100`.

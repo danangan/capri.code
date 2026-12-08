@@ -35,9 +35,12 @@ const USAGE = `usage: verify [--run <name>] <command>
   api <method> <path> [json]      Call the API with this run's token
   db <sql> [backup]               Query this run's database, or its backup (read-only)
   url <api|llm>                   Print a server's URL
+  restart <api|worker> [seconds]  Stop it with SIGTERM, migrate, and start it again, as the
+                                  app does when the backend's version changes. Waits this
+                                  long before starting it (default: 0).
   logs <api|worker|llm|browser|supervisor>`
 
-const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-text', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api']
+const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-text', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api', 'restart']
 const LOGS = ['api', 'worker', 'llm', 'browser', 'supervisor']
 const UP_MS = 240_000
 const DOWN_MS = 30_000

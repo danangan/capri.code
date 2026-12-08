@@ -1,7 +1,8 @@
 import { request } from './client'
 import { type Filters, type Page, bulkDelete, pageQuery } from './shared'
 
-export type RunStatus = 'running' | 'success' | 'failed' | 'cancelling' | 'cancelled'
+/** An interrupted run continues when the worker starts again. */
+export type RunStatus = 'running' | 'success' | 'failed' | 'cancelling' | 'cancelled' | 'interrupted'
 
 /** The latest run's status, unless the task is waiting for a run or was cancelled
  * before its first one. */
@@ -60,7 +61,7 @@ export interface TaskRequest {
 
 export interface RunLog {
   seq: number
-  type: 'system' | 'human' | 'ai' | 'tool' | 'summary' | 'error' | 'cancelled'
+  type: 'system' | 'human' | 'ai' | 'tool' | 'summary' | 'error' | 'cancelled' | 'interrupted'
   content: string
   created_at: string
   // Only for 'ai'

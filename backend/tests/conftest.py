@@ -267,7 +267,7 @@ def client(
         debug=False,
     )
     with TestClient(
-        create_app(config, API_TOKEN),
+        create_app(config, API_TOKEN)[0],
         base_url="http://127.0.0.1:8000",
         headers={"Authorization": f"Bearer {API_TOKEN}"},
     ) as test_client:

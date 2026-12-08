@@ -6,7 +6,7 @@ After an app update, a user keeps the chats, tasks, runs, logs and schedules fro
 
 - `upgrade-history` keeps finished runs, results and logs.
 - `upgrade-status` keeps the status of tasks that never ran or are waiting for a schedule.
-- `upgrade-interrupted` marks a running run as failed.
+- `upgrade-interrupted` continues a run that was running, from the start, in the same run.
 - `upgrade-queue` runs a task that was already in the queue.
 - `upgrade-chat` keeps chats, which can still be continued.
 - `upgrade-prompt` keeps tasks' system prompts.
@@ -29,7 +29,7 @@ Steps:
 - **See old logs.** Check which run has the log. Run `v db "SELECT run_id, json_extract(log, '$.content') AS content FROM logs WHERE run_id IN ('old-run-1', 'old-run-2') ORDER BY run_id"` and `v api GET /runs/old-run-2/logs`. Each run still has its own log.
 - **See a task that never ran.** Open it. Run `v click link "Tasks"`, `v open "Old unstarted job"`, `v wait "Cancelled"`, `v wait "No runs match"` and `v capture upgrade/never-ran`. It's still cancelled, with no runs.
 - **See a schedule.** Open the scheduled task. Run `v click link "Tasks"`, `v open "Old monthly job"`, `v wait "Next run"`, `v wait "No runs match"`, `v capture upgrade/schedule` and `v db "SELECT next_run_at FROM tasks WHERE id = 'old-scheduled'"`. The next run is still in January 2099, in UTC.
-- **See interrupted work.** Open the task that was running. Run `v click link "Tasks"`, `v open "Old interrupted job"`, `v wait "The worker stopped before this run finished"` and `v capture upgrade/interrupted`. Its run has failed, and it can be retried.
+- **See interrupted work.** Open the task that was running. Run `v click link "Tasks"`, `v open "Old interrupted job"`, `v wait "Stub reply: ok" 90`, `v capture upgrade/interrupted` and `v db "SELECT status, interruptions FROM runs WHERE id = 'old-run-3'"`. Its run continued and succeeded, with 1 interruption. It had no saved messages, so its logs show the system prompt and task again after `interrupted`.
 - **Check the system prompt.** Run `v db "SELECT id, system_prompt FROM tasks WHERE system_prompt IS NOT NULL"`. `old-cancelled` still has `Old system prompt`.
 - **See queued work.** Open the task that was in the queue. Run `v click link "Tasks"`, `v open "Old queued job"`, `v wait "Stub reply: calculator returned 42" 90` and `v capture upgrade/queued`. It ran successfully.
 - **See an old chat.** Open the chat from the history. Run `v click link "Chats"`, `v open "Old chat"`, `v wait "Old answer"`, `v capture upgrade/chat`, `v fill "Message" "Follow up"`, `v press Enter`, `v wait "Stub reply: ok" 60`, `v capture upgrade/chat-followup` and `v db "SELECT COUNT(*) AS messages FROM chat_messages WHERE chat_id = 'old-chat'"`. Both messages are shown, and the chat still replies. `messages` is 4.

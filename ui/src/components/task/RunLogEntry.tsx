@@ -10,6 +10,7 @@ const LABELS: Record<RunLog['type'], string> = {
   summary: 'Summary of earlier messages',
   error: 'Error',
   cancelled: 'Cancelled',
+  interrupted: 'Interrupted',
 }
 
 function Text({ children, className }: { children: string; className?: string }) {

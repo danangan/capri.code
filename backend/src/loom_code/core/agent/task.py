@@ -1,9 +1,9 @@
 from collections.abc import Callable, Iterator, Sequence
 
 from langchain.chat_models import init_chat_model
-from langchain.messages import HumanMessage
+from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.globals import set_debug
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, messages_from_dict, messages_to_dict
 
 from ..api_integration.dto import ApiIntegration
 from ..settings.dto import LLMConfig
@@ -14,6 +14,7 @@ from .log import MessageLogger
 from .middleware import TaskSummarizationMiddleware
 from .prompts import (
     RESULTS_PROMPT,
+    RESUME_PROMPT,
     TASK_PROMPT,
     TASK_REPO_PROMPT,
     TASK_REPOS_PROMPT,
@@ -43,9 +44,11 @@ class TaskAgent:
         api_base_url: str = "https://api.github.com",
         api_integrations: Sequence[ApiIntegration] = (),
         skills: Sequence[Skill] = (),
+        history: list[dict] | None = None,
     ):
         """`system_prompt` replaces the default task instructions, but not the base
-        rules or task rules around them."""
+        rules or task rules around them. `history` is the messages of an interrupted
+        run, which it continues."""
         set_debug(debug_mode)
         self._task_id = task_id
         self._repo = repos[0] if repos else ""
@@ -54,6 +57,11 @@ class TaskAgent:
             label = "Repository" if len(repos) == 1 else "Repositories"
             text = f"{label}: {', '.join(repos)}\n\n{text}"
         self._messages: list[BaseMessage] = [HumanMessage(text)]
+        # Logged before it was interrupted
+        self._logged: list[BaseMessage] = []
+        if history is not None:
+            self._logged = messages_from_dict(history)
+            self._messages = _resume(self._logged)
         self._base_urls = {"git_base_url": git_base_url, "api_base_url": api_base_url}
         self._git_helper = git_helper
         self._sandbox_provider = sandbox_provider
@@ -100,18 +108,50 @@ class TaskAgent:
             parts.append(TASK_REPO_PROMPT.format(repo=repos[0], **self._base_urls))
         return parts
 
-    def start(self, is_stopping: Callable[[], bool] = lambda: False) -> Iterator[dict]:
+    def start(
+        self,
+        is_stopping: Callable[[], bool] = lambda: False,
+        save_history: Callable[[list[dict]], None] = lambda _: None,
+    ) -> Iterator[dict]:
         """Yields a log of the whole system prompt, then one of each message as it's
         added. The last is the agent's final message. Stops at the next step if
-        is_stopping becomes true."""
-        yield {"type": "system", "content": self._system_prompt}
+        is_stopping becomes true. Passes the messages to save_history after each step,
+        to continue from if it's interrupted. A continued run only logs new messages."""
         message_logger = MessageLogger()
+        if self._logged:
+            list(message_logger.new_logs(self._logged))
+        else:
+            yield {"type": "system", "content": self._system_prompt}
         with agent_context(
             self._task_id, self._repo, self._git_helper, self._sandbox_provider
         ) as context:
+            save_history(messages_to_dict(self._messages))
             for state in self._agent.stream(
                 {"messages": self._messages}, context=context, stream_mode="values"
             ):
                 yield from message_logger.new_logs(state["messages"])
+                save_history(messages_to_dict(state["messages"]))
                 if is_stopping():
                     break
+
+
+def _resume(messages: list[BaseMessage]) -> list[BaseMessage]:
+    """Answers the tool calls that were interrupted, since the model needs a result for
+    each, and tells it the run continues."""
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    resumed: list[BaseMessage] = []
+    for message in messages:
+        resumed.append(message)
+        if isinstance(message, AIMessage):
+            resumed += [
+                ToolMessage(
+                    "Interrupted: the worker stopped while this was running, so it may"
+                    " or may not have taken effect.",
+                    tool_call_id=call["id"],
+                    name=call["name"],
+                    status="error",
+                )
+                for call in message.tool_calls
+                if call["id"] not in answered
+            ]
+    return [*resumed, HumanMessage(RESUME_PROMPT)]
