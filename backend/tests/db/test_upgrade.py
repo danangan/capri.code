@@ -116,6 +116,8 @@ def test_plaintext_databases_are_encrypted_by_the_upgrade(outdated, backup):
     before = dump(outdated)
     decrypt(outdated)
     assert is_plaintext(outdated)
+    old_backup = outdated.with_name(f"{outdated.name}.before-0000_older")
+    old_backup.write_bytes(outdated.read_bytes())
     assert needs_upgrade(outdated)
     with pytest.raises(OutdatedDatabaseError, match="isn't encrypted"):
         TaskStore(outdated)

@@ -78,7 +78,7 @@ One SQLite database at `~/.loom-code/data/loom-code.db`, accessed with the [SQLA
 - 30-second busy timeout for the other process.
 - Timestamps stored as fixed-width UTC text so they sort correctly.
 - The database file is `chmod 600` because `user_config` holds encrypted secrets.
-- The whole file is encrypted with [SQLCipher](https://github.com/sqlcipher/sqlcipher) (the `sqlcipher3` driver). Its raw key is derived with HKDF from `loom-code.key`, so connections skip SQLCipher's key derivation. Without that key file, or with another one, opening it raises `DatabaseKeyError`. `db migrate` encrypts a plaintext database from an older version with `sqlcipher_export`, and the API refuses one until then. Upgrade backups are encrypted with the same key.
+- The whole file is encrypted with [SQLCipher](https://github.com/sqlcipher/sqlcipher) (the `sqlcipher3` driver). Its raw key is derived with HKDF from `loom-code.key`, so connections skip SQLCipher's key derivation. Without that key file, or with another one, opening it raises `DatabaseKeyError`. `db migrate` encrypts a plaintext database from an older version with `sqlcipher_export`, and the API refuses one until then. Upgrade backups are encrypted with the same key, and plaintext ones from older upgrades are deleted.
 
 ```mermaid
 erDiagram

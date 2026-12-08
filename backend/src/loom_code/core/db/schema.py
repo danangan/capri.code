@@ -1,6 +1,7 @@
 """Creates the tables of a new database, and upgrades an older one, with the Alembic
 migrations. Upgrading also encrypts a database from before SQLCipher."""
 
+import glob
 import os
 import tempfile
 import threading
@@ -108,6 +109,7 @@ def upgrade(path: Path):
     running, since it and its run need the old tables."""
     if is_plaintext(path):
         _encrypt(path)
+        _delete_plaintext_backups(path)
     with create_sqlite_engine(path).connect() as conn:
         # Locks the DB first, so the backup has everything
         conn.execution_options(immediate=True)
@@ -143,6 +145,13 @@ def _back_up(path: Path):
     except BaseException:
         temp_path.unlink(missing_ok=True)
         raise
+
+
+def _delete_plaintext_backups(path: Path):
+    """From upgrades before SQLCipher."""
+    for backup in path.parent.glob(f"{glob.escape(path.name)}.before-*"):
+        if is_plaintext(backup):
+            backup.unlink()
 
 
 def _encrypt(path: Path):
