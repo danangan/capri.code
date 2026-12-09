@@ -31,7 +31,7 @@ export function runPaths(run) {
 /** Detects source changes after launch. */
 export function fingerprint() {
   const hash = createHash('sha256')
-  for (const root of ['backend-go/cmd', 'backend-go/internal', 'ui/src']) {
+  for (const root of ['backend-go/cmd', 'backend-go/pkg', 'ui/src']) {
     const files = readdirSync(path.join(REPO, root), { recursive: true, withFileTypes: true })
       .filter((f) => f.isFile() && f.name !== '.DS_Store')
       .map((f) => path.join(f.parentPath ?? f.path, f.name))

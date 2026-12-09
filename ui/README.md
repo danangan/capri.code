@@ -66,7 +66,7 @@ Set up the LLM server, GitHub token and sandbox on the app's Settings page. Chan
 
 ### Context windows
 
-Each chat and task uses its model's context window ([context_window.go](../backend-go/internal/capri/core/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 32,768 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
+Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 32,768 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
 
 ### Secrets and variables
 
@@ -74,13 +74,13 @@ These are for other features to use, such as integrations. Secrets are encrypted
 
 ### API integrations
 
-An API integration lets the agent call an API: its name, description, base URL and a bearer token, which is stored encrypted. The agent calls it with `curl` in the sandbox, and only under its base URL ([api_integration.go](../backend-go/internal/capri/core/agent/tools/api_integration.go)). Every integration can be used in every chat and task, from the next task or chat reply.
+An API integration lets the agent call an API: its name, description, base URL and a bearer token, which is stored encrypted. The agent calls it with `curl` in the sandbox, and only under its base URL ([api_integration.go](../backend-go/pkg/agent/tools/api_integration.go)). Every integration can be used in every chat and task, from the next task or chat reply.
 
 ### Sandbox
 
 Each task's or chat's files are in `~/.capri/sandbox/<id>` (`~/.capri-dev/sandbox/<id>` in development). Deleting a chat deletes its folder and VM. By default, commands run as root in its own Lima VM, where that's the only shared folder, mounted at `/Users/capri/.capri/sandbox/<id>` so the agent doesn't see your macOS username. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
 
-VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend-go/internal/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
+VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend-go/pkg/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
 
 With the sandbox off, commands don't get the backend's environment variables, and git doesn't use your git config. Your Bash login files (such as `~/.bash_profile`) still run, so anything they set is available. Task folders aren't deleted, and background processes can keep running after a task.
 
@@ -94,7 +94,7 @@ The LLM API key and GitHub private key are encrypted ([Fernet](https://cryptogra
 
 ## Tasks
 
-A task has runs, and each run has its own logs, folder and VM. A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see `statusExpr` in [task_store.go](../backend-go/internal/capri/core/tasks/task_store.go)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
+A task has runs, and each run has its own logs, folder and VM. A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see `statusExpr` in [task_store.go](../backend-go/pkg/tasks/task_store.go)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
 
 One run happens at a time. When it's idle, the worker looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
 
@@ -148,7 +148,7 @@ Requests go through Tauri's [HTTP plugin](https://v2.tauri.app/plugin/http-clien
 
 ### Before the rename
 
-The app was called loom.code. On its first start, capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.go](../backend-go/internal/capri/legacy.go)).
+The app was called loom.code. On its first start, capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.go](../backend-go/cmd/capri/legacy.go)).
 
 ## Icons
 

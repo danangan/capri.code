@@ -8,11 +8,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/internal/capri/core"
-	"github.com/danangrahma/capri-backend-go/internal/capri/core/agent"
-	"github.com/danangrahma/capri-backend-go/internal/capri/core/agent/tools"
-	"github.com/danangrahma/capri-backend-go/internal/capri/core/sandbox"
-	"github.com/danangrahma/capri-backend-go/internal/capri/core/settings"
+	"github.com/danangrahma/capri-backend-go/pkg/agent"
+	"github.com/danangrahma/capri-backend-go/pkg/agent/tools"
+	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
+	"github.com/danangrahma/capri-backend-go/pkg/settings"
 )
 
 var (
@@ -68,15 +68,15 @@ func TestTaskAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forEachGolden(t, func(ctx context.Context, repo, instruction string) ([]core.ChatMessage, error) {
-		llm := settings.LLMConfig{APIURL: agentSettings.BaseURL, APIKey: agentSettings.APIKey}
-		model := core.NewOpenAIChat(llm.APIURL, llm.APIKey, agentSettings.Model)
+	forEachGolden(t, func(ctx context.Context, repo, instruction string) ([]llm.ChatMessage, error) {
+		llmConfig := settings.LLMConfig{APIURL: agentSettings.BaseURL, APIKey: agentSettings.APIKey}
+		model := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, agentSettings.Model)
 		taskAgent := agent.NewTaskAgent(
-			NewID(), agentSettings.Model, []string{repo}, instruction, llm, agentSettings.ContextWindow,
+			NewID(), agentSettings.Model, []string{repo}, instruction, llmConfig, agentSettings.ContextWindow,
 			GiteaHelper{gitea}, limaProvider(t), nil, false, gitea.LimaURL(), gitea.APIURL(),
 			nil, nil, nil, tools.CreateTools(model, agentSettings.ContextWindow, nil, nil),
 		)
-		_, err := taskAgent.Start(ctx, func() bool { return false }, func([]core.ChatMessage) {}, func(map[string]any) {})
+		_, err := taskAgent.Start(ctx, func() bool { return false }, func([]llm.ChatMessage) {}, func(map[string]any) {})
 		return taskAgent.Messages, err
 	})
 }
@@ -86,8 +86,8 @@ func TestChatAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forEachGolden(t, func(ctx context.Context, repo, instruction string) ([]core.ChatMessage, error) {
-		model := core.NewOpenAIChat(agentSettings.BaseURL, agentSettings.APIKey, agentSettings.Model)
+	forEachGolden(t, func(ctx context.Context, repo, instruction string) ([]llm.ChatMessage, error) {
+		model := llm.NewOpenAIChat(agentSettings.BaseURL, agentSettings.APIKey, agentSettings.Model)
 		baseBranch := BaseBranch
 		chatAgent := agent.NewChatAgent(
 			NewID(), []string{repo}, &baseBranch, agentSettings.Model,
@@ -100,7 +100,7 @@ func TestChatAgent(t *testing.T) {
 			gitea.LimaURL(), gitea.APIURL(),
 		)
 		defer chatAgent.Close()
-		return chatAgent.Reply(ctx, []core.ChatMessage{{Role: "user", Content: instruction}},
-			func(string) {}, func(string) {}, func([]core.ChatMessage) {})
+		return chatAgent.Reply(ctx, []llm.ChatMessage{{Role: "user", Content: instruction}},
+			func(string) {}, func(string) {}, func([]llm.ChatMessage) {})
 	})
 }

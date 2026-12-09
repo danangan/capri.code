@@ -50,7 +50,7 @@ v doctor
 
 Run it after launch, before capturing final evidence, and whenever something looks wrong. It only reads, and exits with 1 if a check fails. It checks the processes, API port, checkout or built Go binary, token and source.
 
-If `source is unchanged since launch` fails, someone edited `backend-go/cmd`, `backend-go/internal` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code.
+If `source is unchanged since launch` fails, someone edited `backend-go/cmd`, `backend-go/pkg` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code.
 
 ## Drive
 

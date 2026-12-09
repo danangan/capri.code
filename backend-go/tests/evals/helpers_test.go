@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/internal/capri/core"
+	"github.com/danangrahma/capri-backend-go/pkg/llm"
 )
 
 func TestGoldensHaveFixtures(t *testing.T) {
@@ -26,11 +26,11 @@ func TestGoldensHaveFixtures(t *testing.T) {
 }
 
 func TestRenderStepsFits(t *testing.T) {
-	var messages []core.ChatMessage
+	var messages []llm.ChatMessage
 	for range 40 {
 		messages = append(messages,
-			core.ChatMessage{Role: "assistant", Content: "Reading", ToolCalls: []core.ToolCall{{ID: "1", Name: "run_command"}}},
-			core.ChatMessage{Role: "tool", Name: "run_command", Content: strings.Repeat("x", 5000)},
+			llm.ChatMessage{Role: "assistant", Content: "Reading", ToolCalls: []llm.ToolCall{{ID: "1", Name: "run_command"}}},
+			llm.ChatMessage{Role: "tool", Name: "run_command", Content: strings.Repeat("x", 5000)},
 		)
 	}
 	rendered := RenderSteps(messages, 6000)
@@ -46,7 +46,7 @@ func TestRenderStepsFits(t *testing.T) {
 }
 
 func TestLastReply(t *testing.T) {
-	messages := []core.ChatMessage{
+	messages := []llm.ChatMessage{
 		{Role: "assistant", Content: "Done, see the PR."},
 		{Role: "tool", Content: "ok"},
 		{Role: "assistant", Content: " "},

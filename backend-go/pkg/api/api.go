@@ -1,0 +1,217 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"regexp"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/danangrahma/capri-backend-go/pkg/api/router"
+	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
+	"github.com/danangrahma/capri-backend-go/pkg/chats"
+	"github.com/danangrahma/capri-backend-go/pkg/config"
+	"github.com/danangrahma/capri-backend-go/pkg/db"
+	"github.com/danangrahma/capri-backend-go/pkg/git"
+	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangrahma/capri-backend-go/pkg/tasks"
+)
+
+const shutdownTimeoutSeconds = 5
+
+type App struct {
+	Handler     http.Handler
+	ChatService *chats.ChatService
+}
+
+// CreateApp is the API's handler, with every router.
+func CreateApp(configuration config.Config, apiToken string) (*App, error) {
+	database := configuration.DatabasePath
+	userConfigStore, err := settings.OpenUserConfigStore(database)
+	if err != nil {
+		return nil, err
+	}
+	llmClient := llm.NewLLMClient(
+		userConfigStore.GetLLM,
+		func() string {
+			if model := userConfigStore.Get().Agent.DefaultModel; model != nil {
+				return *model
+			}
+			return ""
+		},
+	)
+	cipher, err := settings.OpenCipher(database)
+	if err != nil {
+		return nil, err
+	}
+	integrationStore, err := api_integration.NewApiIntegrationStore(database, cipher)
+	if err != nil {
+		return nil, err
+	}
+	integrationService := api_integration.NewApiIntegrationService(integrationStore)
+	skillStore, err := skills.NewSkillStore(database)
+	if err != nil {
+		return nil, err
+	}
+	github := git.NewGitHubHelper(userConfigStore.GetGitHub, configuration.GitHubAuthorName, configuration.GitHubAuthorEmail)
+	contextWindows := llm.NewContextWindowResolver(
+		userConfigStore.GetLLM,
+		func() map[string]int { return userConfigStore.Get().Agent.ContextWindows },
+	)
+	chatStore, err := chats.NewChatStore(database)
+	if err != nil {
+		return nil, err
+	}
+	chatService := chats.NewChatService(
+		chatStore, userConfigStore, github, integrationService, skillStore,
+		contextWindows.Get, configuration.Debug,
+	)
+
+	skillExtractor := skills.NewSkillExtractor(
+		userConfigStore.GetLLM, llmClient.GetDefaultModel, contextWindows.Get,
+	)
+	skillService := skills.NewSkillService(skillStore, skillExtractor)
+
+	taskStore, err := tasks.NewTaskStore(database)
+	if err != nil {
+		return nil, err
+	}
+	runStore, err := tasks.NewRunStore(database)
+	if err != nil {
+		return nil, err
+	}
+	taskService := tasks.NewTaskService(taskStore, runStore)
+
+	protected := router.New()
+	protected.Add(router.CreateChatRouter(chatService))
+	protected.Add(router.CreateConfigRouter(settings.NewSettingsService(userConfigStore)))
+	protected.Add(router.CreateApiIntegrationRouter(integrationService))
+	protected.Add(router.CreateSkillRouter(skillService))
+	protected.Add(router.CreateTaskRouter(taskService))
+	protected.Add(router.CreateModelRouter(llmClient, contextWindows))
+	protected.Add(router.CreateRepositoryRouter(github))
+
+	health := router.CreateHealthRouter()
+	withToken := BearerTokenCheck(apiToken, protected)
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/healthz" {
+			health.ServeHTTP(w, request)
+			return
+		}
+		withToken.ServeHTTP(w, request)
+	})
+	return &App{Handler: WithMiddleware(configuration, handler), ChatService: chatService}, nil
+}
+
+// WithMiddleware adds the CORS and allowed-host checks.
+func WithMiddleware(configuration config.Config, next http.Handler) http.Handler {
+	originPattern, _ := regexp.Compile(configuration.CORSOriginRegex)
+	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		host := request.Host
+		if hostname, _, err := net.SplitHostPort(host); err == nil {
+			host = hostname
+		}
+		allowed := false
+		for _, candidate := range configuration.AllowedHosts {
+			if strings.EqualFold(candidate, host) {
+				allowed = true
+			}
+		}
+		if !allowed {
+			router.WriteError(w, http.StatusBadRequest, "Invalid host header")
+			return
+		}
+
+		origin := request.Header.Get("Origin")
+		if origin != "" && originPattern != nil && originPattern.MatchString(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "*")
+			w.Header().Set("Access-Control-Allow-Headers", "*")
+		}
+		if request.Method == http.MethodOptions && origin != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, request)
+	})
+}
+
+// Run starts the API. It stops on SIGTERM or SIGINT, waiting this long for open
+// requests, such as streams.
+func Run() int {
+	apiToken, err := TakeToken()
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	configuration := config.Load()
+	if debugEnv(configuration.Debug) {
+		log.SetFlags(log.LstdFlags | log.Lshortfile)
+	}
+	needsUpgrade, err := db.NeedsUpgrade(configuration.DatabasePath)
+	if err != nil {
+		log.Printf("Could not check the database: %v", err)
+		return 1
+	}
+	if needsUpgrade {
+		log.Print("The database is from an older version. Run `main db migrate` first.")
+		return 1
+	}
+	app, err := CreateApp(configuration, apiToken)
+	if err != nil {
+		log.Printf("Could not start the API: %v", err)
+		return 1
+	}
+	server := &http.Server{
+		Addr:              net.JoinHostPort(configuration.Host, itoa(configuration.Port)),
+		Handler:           app.Handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	serverErrors := make(chan error, 1)
+	go func() {
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(signals)
+	select {
+	case err := <-serverErrors:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("The API stopped: %v", err)
+			return 1
+		}
+	case <-signals:
+		// Replies in progress are saved as interrupted first, since they may not end in
+		// time
+		app.ChatService.Interrupt()
+		shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeoutSeconds*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownContext)
+	}
+	app.ChatService.Close()
+	return 0
+}
+
+func debugEnv(debug bool) bool { return debug }
+
+func itoa(value int) string {
+	if value == 0 {
+		return "0"
+	}
+	digits := ""
+	for value > 0 {
+		digits = string(rune('0'+value%10)) + digits
+		value /= 10
+	}
+	return digits
+}

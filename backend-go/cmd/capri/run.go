@@ -1,0 +1,57 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/danangrahma/capri-backend-go/pkg/api"
+	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
+	"github.com/danangrahma/capri-backend-go/pkg/worker"
+)
+
+func run() int {
+	args := os.Args[1:]
+	command := strings.Join(args, " ")
+	switch command {
+	case "api start":
+		return api.Run()
+	case "worker start":
+		return worker.Run()
+	case "db migrate":
+		return Migrate()
+	}
+	if len(args) > 0 && args[0] == "cleanup-sandboxes" {
+		return cleanupSandboxes(args[1:])
+	}
+	fmt.Fprintln(os.Stderr, "usage: capri api start | worker start | db migrate | cleanup-sandboxes [--hours N] [--delete]")
+	return 2
+}
+
+func cleanupSandboxes(args []string) int {
+	hours := 24.0
+	doDelete := false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--delete":
+			doDelete = true
+		case "--hours":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "cleanup-sandboxes: --hours needs a value")
+				return 2
+			}
+			value, err := strconv.ParseFloat(args[i+1], 64)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "cleanup-sandboxes: --hours needs a number")
+				return 2
+			}
+			hours = value
+			i++
+		default:
+			fmt.Fprintf(os.Stderr, "cleanup-sandboxes: unknown argument %s\n", args[i])
+			return 2
+		}
+	}
+	return sandbox.CleanupSandboxes(hours, doDelete)
+}

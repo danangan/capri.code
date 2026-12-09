@@ -31,26 +31,26 @@ flowchart TB
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
-| API | [core/api](../backend-go/internal/capri/core/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [core/api/router](../backend-go/internal/capri/core/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/internal/capri/core/chats/service.go)). |
-| Worker | [core/worker](../backend-go/internal/capri/core/worker) | Does due or pending task runs, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
-| Agent | [core/agent](../backend-go/internal/capri/core/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/internal/capri/core/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/internal/capri/core/openai.go)). |
-| Database | [core/db](../backend-go/internal/capri/core/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
-| Sandbox | [core/sandbox](../backend-go/internal/capri/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
-| Git/GitHub | [core/git](../backend-go/internal/capri/core/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
-| Settings | [core/settings](../backend-go/internal/capri/core/settings) | Single-row user config: LLM, GitHub, sandbox, agent. Secrets encrypted at rest. |
-| API integrations | [core/api_integration](../backend-go/internal/capri/core/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/internal/capri/core/agent/tools/api_integration.go). |
-| Skills | [core/skills](../backend-go/internal/capri/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
-| Security | [core/security](../backend-go/internal/capri/core/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
-| Entry point | [main.go](../backend-go/internal/capri/main.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/internal/capri/core/worker/worker.go)) and `ChatService` build each agent. |
+| API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
+| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
+| Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
+| Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
+| Sandbox | [pkg/sandbox](../backend-go/pkg/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
+| Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
+| Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent. Secrets encrypted at rest. |
+| API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
+| Skills | [pkg/skills](../backend-go/pkg/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
+| Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
+| Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
 
 ### Data namespace
 
-Everything capri stores lives under one root, `DataDir` in [config.go](../backend-go/internal/capri/core/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's launchd agent ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log` and `migrate.log` to `<root>/logs`, and the dev worker's launchd label ends in `-dev` so it can't replace the installed app's agent.
+Everything capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's launchd agent ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log` and `migrate.log` to `<root>/logs`, and the dev worker's launchd label ends in `-dev` so it can't replace the installed app's agent.
 
 ### Process and concurrency model
 
 - The API and worker are separate processes sharing one SQLite file.
-- One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/internal/capri/core/worker/process_lock.go)).
+- One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/pkg/worker/process_lock.go)).
 - One task run at a time. Chat replies run at the same time as it and as each other, each with its own VM.
 - The worker scans every 60 seconds when idle. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another.
 - On SIGTERM, the worker marks its run `interrupted`, cancels the agent's context and exits. Ctrl-C lets the worker's current run finish.
@@ -59,7 +59,7 @@ Everything capri stores lives under one root, `DataDir` in [config.go](../backen
 
 ### API surface
 
-All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust shell creates a new token each launch and passes it to the API in `CAPRI_API_TOKEN`; the UI gets it with the `api_token` command. An allowed-host check (`CAPRI_ALLOWED_HOSTS`) blocks DNS rebinding; CORS is limited to localhost origins ([api.go](../backend-go/internal/capri/core/api/api.go)).
+All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust shell creates a new token each launch and passes it to the API in `CAPRI_API_TOKEN`; the UI gets it with the `api_token` command. An allowed-host check (`CAPRI_ALLOWED_HOSTS`) blocks DNS rebinding; CORS is limited to localhost origins ([api.go](../backend-go/pkg/api/api.go)).
 
 | Prefix | Routes |
 | --- | --- |
@@ -73,9 +73,9 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 ## Database models
 
-One SQLite database at `~/.capri/data/capri-go.db` (`~/.capri-dev` in development, see [Data namespace](#data-namespace)). Each domain package (such as `core/chats`) has its rows in `db_models.go` and its store in `store.go`, which embeds [`BaseStore`](../backend-go/internal/capri/core/db/store.go). Its `service.go` uses the store with the types in `dto.go`. A router in `core/api/router/` validates requests and only calls the service.
+One SQLite database at `~/.capri/data/capri-go.db` (`~/.capri-dev` in development, see [Data namespace](#data-namespace)). Each domain package (such as `pkg/chats`) has its rows in `db_models.go` and its store in `store.go`, which embeds [`BaseStore`](../backend-go/pkg/db/store.go). Its `service.go` uses the store with the types in `dto.go`. A router in `pkg/api/router/` validates requests and only calls the service.
 
-- One connection, shared by the process ([engine.go](../backend-go/internal/capri/core/db/engine.go)).
+- One connection, shared by the process ([engine.go](../backend-go/pkg/db/engine.go)).
 - `Session` begins with `BEGIN`. `Transaction` begins with `BEGIN IMMEDIATE`, for anything that reads before it writes: a deferred transaction that has read fails at once, instead of waiting, if the other process is writing.
 - Check-then-write operations that must be atomic, like claiming a reply and deleting a task, are single `UPDATE`/`DELETE` statements that report the rows they changed.
 - 30-second busy timeout for the other process.
@@ -94,7 +94,7 @@ Standalone tables: `user_config`, `api_integrations`, `skills`, `system_data`.
 
 ### tasks
 
-[core/tasks/db_models.go](../backend-go/internal/capri/core/tasks/db_models.go)
+[pkg/tasks/db_models.go](../backend-go/pkg/tasks/db_models.go)
 
 | Column | Notes |
 | --- | --- |
@@ -121,7 +121,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 ### chats and chat_messages
 
-[core/chats/db_models.go](../backend-go/internal/capri/core/chats/db_models.go)
+[pkg/chats/db_models.go](../backend-go/pkg/chats/db_models.go)
 
 - `chats` holds the repo set, base branch, model, and a JSON `history` (the summarized message list).
 - `chat_messages` holds every message with `role`, `content`, `status`, a JSON `steps` list of tool calls, and `in_history`.
@@ -150,10 +150,10 @@ Key-value store for app-generated data. Currently the encryption salt.
 
 ### Versioning and upgrades
 
-- The schema is a list of SQL migrations in [schema.go](../backend-go/internal/capri/core/db/schema.go). `PRAGMA user_version` is the database's version, and `Head` names the latest.
+- The schema is a list of SQL migrations in [schema.go](../backend-go/pkg/db/schema.go). `PRAGMA user_version` is the database's version, and `Head` names the latest.
 - A store opening a new database creates every table. Opening one at any other version fails with `ErrOutdatedDatabase`.
 - `db migrate` upgrades an older database in one transaction, after backing up the file to `capri-go.db.before-<Head>`.
-- To change a table, append a migration to `migrations`, update `Head`, and update the domain's `db_models.go`. The tests in [core/db](../backend-go/internal/capri/core/db) check upgrades.
+- To change a table, append a migration to `migrations`, update `Head`, and update the domain's `db_models.go`. The tests in [pkg/db](../backend-go/pkg/db) check upgrades.
 - The Rust shell stops a worker of another version, which marks its run `interrupted`, then runs `db migrate`, then starts the API and worker, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
 
 ## Sandbox design and implementation
@@ -162,7 +162,7 @@ The sandbox is the boundary between agent commands and the host. It is chosen pe
 
 ### Provider protocol
 
-[core/agent/context.go](../backend-go/internal/capri/core/agent/context.go)
+[pkg/agent/context.go](../backend-go/pkg/agent/context.go)
 
 ```go
 type SandboxProvider interface {
@@ -177,22 +177,22 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Selection
 
-`CreateSandboxProvider` in [provider.go](../backend-go/internal/capri/core/sandbox/provider.go) picks:
+`CreateSandboxProvider` in [provider.go](../backend-go/pkg/sandbox/provider.go) picks:
 
 1. `sandbox.enabled == false` → `WorkspaceSandboxProvider` (no isolation).
 2. Otherwise → `LimaSandboxProvider`.
 
 ### Lifecycle
 
-- Tools call `EnsureSandbox(context)` before every command ([tools/sandbox.go](../backend-go/internal/capri/core/agent/tools/sandbox.go)).
+- Tools call `EnsureSandbox(context)` before every command ([tools/sandbox.go](../backend-go/pkg/agent/tools/sandbox.go)).
 - Creation is guarded by a lock. `SandboxCreated` is set before `Create()` so a failed start is still cleaned up; `SandboxReady` is set after.
-- A task run closes its `AgentContext` ([context.go](../backend-go/internal/capri/core/agent/context.go)) when it ends. `Close` sets `Closed`, so no new sandbox can start, then calls `provider.Stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
+- A task run closes its `AgentContext` ([context.go](../backend-go/pkg/agent/context.go)) when it ends. `Close` sets `Closed`, so no new sandbox can start, then calls `provider.Stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.
-- Deleting a chat deletes its sandbox: `ChatService.DeleteChat` calls `DeleteSandbox` ([provider.go](../backend-go/internal/capri/core/sandbox/provider.go)), which discards the VM in any state, then removes the workspace folder. A cleanup failure is logged, not raised; `cleanup-sandboxes` is the backstop.
+- Deleting a chat deletes its sandbox: `ChatService.DeleteChat` calls `DeleteSandbox` ([provider.go](../backend-go/pkg/sandbox/provider.go)), which discards the VM in any state, then removes the workspace folder. A cleanup failure is logged, not raised; `cleanup-sandboxes` is the backstop.
 
 ### Lima provider
 
-[core/sandbox/lima.go](../backend-go/internal/capri/core/sandbox/lima.go)
+[pkg/sandbox/lima.go](../backend-go/pkg/sandbox/lima.go)
 
 - Workspace: `<data dir>/sandbox/<id>` on the host, mounted at `/Users/capri/.capri/sandbox/<id>` in the guest, so the agent never sees the host username.
 - VM name: `<namespace>-sandbox-<first 12 chars of id>`, the namespace being the data dir's name without its dot (`capri`, or `capri-dev` in development). The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
@@ -203,7 +203,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Base VM
 
-[core/sandbox/base_vm.go](../backend-go/internal/capri/core/sandbox/base_vm.go), [base.yaml](../backend-go/internal/capri/core/sandbox/base.yaml)
+[pkg/sandbox/base_vm.go](../backend-go/pkg/sandbox/base_vm.go), [base.yaml](../backend-go/pkg/sandbox/base.yaml)
 
 - The base VM name is `<namespace>-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
 - Built once under an `flock` on `<data dir>/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
@@ -214,7 +214,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Workspace provider (sandbox off)
 
-[core/sandbox/workspace.go](../backend-go/internal/capri/core/sandbox/workspace.go)
+[pkg/sandbox/workspace.go](../backend-go/pkg/sandbox/workspace.go)
 
 Gives each id a folder under `<data dir>/sandbox` and runs `bash -lc` directly as the current user. The environment is trimmed to `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, locale, and `TERM`, plus:
 
@@ -227,13 +227,13 @@ There is no isolation: the agent can read and change anything the user can. The 
 
 - Lima mounts only the workspace; the home folder is not visible.
 - Git credentials are injected per command as an `http.https://github.com/.extraheader`, not written to disk.
-- `RefusedPush` in [git/command.go](../backend-go/internal/capri/core/git/command.go) parses a shell command into git invocations and refuses force-pushes, remote branch/tag deletion, pushes without a branch, and pushes to the base or default branch. Risky git config (`alias.*`, `remote.*`, `push.*`) is refused too.
+- `RefusedPush` in [git/command.go](../backend-go/pkg/git/command.go) parses a shell command into git invocations and refuses force-pushes, remote branch/tag deletion, pushes without a branch, and pushes to the base or default branch. Risky git config (`alias.*`, `remote.*`, `push.*`) is refused too.
 - `call_github_api` only allows `https://api.github.com`, so a prompt injection can't send the token elsewhere.
-- Tool results pass through `security.Redact` ([base.go](../backend-go/internal/capri/core/agent/base.go)), which replaces detected secrets before they reach the model, and the agent is told not to use the placeholder.
+- Tool results pass through `security.Redact` ([base.go](../backend-go/pkg/agent/base.go)), which replaces detected secrets before they reach the model, and the agent is told not to use the placeholder.
 
 ### Cleanup
 
-[core/sandbox/cleanup.go](../backend-go/internal/capri/core/sandbox/cleanup.go), run as `cleanup-sandboxes`
+[pkg/sandbox/cleanup.go](../backend-go/pkg/sandbox/cleanup.go), run as `cleanup-sandboxes`
 
 - Groups VMs and workspace folders by the id prefix they share.
 - A sandbox is stale when its VM is missing or stopped and its last modified time is older than 24 hours (configurable with `--hours`).

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/internal/capri/core"
+	"github.com/danangrahma/capri-backend-go/pkg/llm"
 	"github.com/jackdanger/deepeval-go/models"
 	"github.com/jackdanger/deepeval-go/testcase"
 )
@@ -45,7 +45,7 @@ func LoadGoldens() ([]Golden, error) {
 }
 
 // RunAgent takes the repo and the instruction, and returns the agent's messages.
-type RunAgent func(ctx context.Context, repo, instruction string) ([]core.ChatMessage, error)
+type RunAgent func(ctx context.Context, repo, instruction string) ([]llm.ChatMessage, error)
 
 func NewID() string {
 	b := make([]byte, 16)

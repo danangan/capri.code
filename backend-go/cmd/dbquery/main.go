@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/danangrahma/capri-backend-go/internal/capri/core/db"
+	"github.com/danangrahma/capri-backend-go/pkg/db"
 )
 
 func main() {

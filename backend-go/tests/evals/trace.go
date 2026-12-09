@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/internal/capri/core"
+	"github.com/danangrahma/capri-backend-go/pkg/llm"
 )
 
 const (
@@ -32,7 +32,7 @@ func Truncate(text string, maxChars int) string {
 
 // Steps lists the agent's messages after the first user message, each part cut to
 // maxChars. The system prompt and task are left out: the judges get the task as input.
-func Steps(messages []core.ChatMessage, maxChars int) []Step {
+func Steps(messages []llm.ChatMessage, maxChars int) []Step {
 	steps := []Step{}
 	for _, message := range messages {
 		switch message.Role {
@@ -68,7 +68,7 @@ func render(steps []Step) string {
 
 // RenderSteps fits the steps in maxChars: it shortens every step first, then leaves out
 // steps from the middle of the run.
-func RenderSteps(messages []core.ChatMessage, maxChars int) string {
+func RenderSteps(messages []llm.ChatMessage, maxChars int) string {
 	stepChars := MaxStepChars
 	steps := Steps(messages, stepChars)
 	for len(render(steps)) > maxChars && stepChars > minStepChars {
@@ -85,7 +85,7 @@ func RenderSteps(messages []core.ChatMessage, maxChars int) string {
 }
 
 // LastReply is the agent's final message: the last assistant message with text.
-func LastReply(messages []core.ChatMessage) string {
+func LastReply(messages []llm.ChatMessage) string {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == "assistant" && strings.TrimSpace(messages[i].Content) != "" {
 			return messages[i].Content

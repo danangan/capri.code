@@ -20,13 +20,13 @@ CAPRI_API_TOKEN=$(openssl rand -hex 16) ./capri-go api start
 | `db migrate` | Creates or upgrades the database |
 | `cleanup-sandboxes [--hours N] [--delete]` | Deletes stale VMs and workspaces; see [Sandbox cleanup](#sandbox-cleanup) |
 
-Settings come from the environment, then the `.env` in the working directory (or `CAPRI_ENV_FILE`); see [.env.example](.env.example) and [config.go](internal/capri/core/config/config.go). `CAPRI_DATA_DIR` is the data folder (`~/.capri` by default), and `CAPRI_GO_DATABASE_PATH` overrides the database's path inside it. Also: `HOST`, `PORT`, `CAPRI_API_TOKEN`, `DEBUG`, `GH_AUTHOR_NAME`, `GH_AUTHOR_EMAIL` and `CAPRI_ALLOWED_HOSTS`.
+Settings come from the environment, then the `.env` in the working directory (or `CAPRI_ENV_FILE`); see [.env.example](.env.example) and [config.go](pkg/config/config.go). `CAPRI_DATA_DIR` is the data folder (`~/.capri` by default), and `CAPRI_GO_DATABASE_PATH` overrides the database's path inside it. Also: `HOST`, `PORT`, `CAPRI_API_TOKEN`, `DEBUG`, `GH_AUTHOR_NAME`, `GH_AUTHOR_EMAIL` and `CAPRI_ALLOWED_HOSTS`.
 
 ## Layout
 
-Each domain package under [internal/capri/core](internal/capri/core) has its types in `dto.go`, its tables in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [core/api/router](internal/capri/core/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
+[cmd/capri](cmd/capri) is the binary the app runs, and [pkg/llm](pkg/llm) is the LLM client the other packages share. Each domain package under [pkg](pkg) has its types in `dto.go`, its tables in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [pkg/api/router](pkg/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
 
-Prompts are under [core/agent/prompts](internal/capri/core/agent/prompts), embedded at build time.
+Prompts are under [pkg/agent/prompts](pkg/agent/prompts), embedded at build time.
 
 ## GitHub authentication
 
