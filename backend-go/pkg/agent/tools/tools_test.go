@@ -8,6 +8,7 @@ import (
 
 	"github.com/danangrahma/capri-backend-go/pkg/agent"
 	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
+	"github.com/danangrahma/capri-backend-go/pkg/skills"
 )
 
 func TestCalculator(t *testing.T) {
@@ -141,5 +142,45 @@ func TestNonPushGitCommandsWorkWithoutARepo(t *testing.T) {
 	}
 	if got := refusal(context, "git push origin main", "o/r"); !strings.Contains(got, "base or default") {
 		t.Fatalf("a push to main = %q", got)
+	}
+}
+
+func TestSkillToolsAreBound(t *testing.T) {
+	skillList := []skills.Skill{
+		{SkillDraft: skills.SkillDraft{Name: "review-code", SkillUpdate: skills.SkillUpdate{
+			SkillContent: skills.SkillContent{Description: "Review a change", Content: "# Review"},
+		}}},
+	}
+	created := CreateTools(nil, 1024, nil, skillList)
+	byName := map[string]agent.ToolBinding{}
+	for _, tool := range created {
+		byName[tool.Definition.Function.Name] = tool
+	}
+	find, ok := byName["find_skills"]
+	if !ok {
+		t.Fatal("find_skills isn't there")
+	}
+	load, ok := byName["load_skill"]
+	if !ok {
+		t.Fatal("load_skill isn't there")
+	}
+	if _, ok := byName["use_skill"]; ok {
+		t.Fatal("use_skill is still there")
+	}
+	found, err := find.Run(context.Background(), nil, map[string]any{"query": "review"})
+	if err != nil || !strings.Contains(found, "review-code") {
+		t.Fatalf("find_skills = %q, %v", found, err)
+	}
+	got, err := load.Run(context.Background(), nil, map[string]any{"name": "review-code"})
+	if err != nil || !strings.Contains(got, "# Review") {
+		t.Fatalf("load_skill = %q, %v", got, err)
+	}
+	// Without a part, it starts at the first
+	got, err = load.Run(context.Background(), nil, map[string]any{"name": "review-code", "part": float64(1)})
+	if err != nil || !strings.Contains(got, "# Review") {
+		t.Fatalf("load_skill with a part = %q, %v", got, err)
+	}
+	if len(CreateTools(nil, 1024, nil, nil)) != len(created)-2 {
+		t.Fatal("the skill tools are there without skills")
 	}
 }
