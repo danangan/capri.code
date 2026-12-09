@@ -98,11 +98,11 @@ jobs:
           path: apps
           run-id: ${{ needs.verify.outputs.ci-run }}
           github-token: ${{ github.token }}
-      # apps/capri-app-<arch>/capri-app.tar.gz -> apps/<arch>/Capri.app
+      # apps/capri-app-<arch>/capri-app-<arch>.tar.gz -> apps/<arch>/Capri.app
       - name: Unpack the apps
         run: |
-          for archive in apps/capri-app-*/capri-app.tar.gz; do
-            arch=$(basename "$(dirname "$archive")"); arch=${arch#capri-app-}
+          for archive in apps/capri-app-*/capri-app-*.tar.gz; do
+            arch=$(basename "$archive" .tar.gz); arch=${arch#capri-app-}
             mkdir -p "apps/$arch"
             tar -xzf "$archive" -C "apps/$arch"
           done

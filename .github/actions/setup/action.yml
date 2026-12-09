@@ -11,9 +11,6 @@ inputs:
   rust:
     description: Rust, with ui/src-tauri's build cache
     default: "false"
-  rust-cache-key:
-    description: Separates Rust build caches, such as one for each target
-    default: ""
   go:
     description: Go, with the Go backend's build cache
     default: "false"
@@ -54,7 +51,6 @@ runs:
       uses: Swatinem/rust-cache@v2
       with:
         workspaces: ui/src-tauri -> target
-        key: ${{ inputs.rust-cache-key }}
 
     - if: inputs.go == 'true'
       uses: actions/setup-go@v5

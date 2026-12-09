@@ -72,48 +72,52 @@ jobs:
         run: pnpm run landing:build
 
   bundle:
-    name: Bundle the desktop app (${{ matrix.arch }})
+    name: Bundle the desktop app
     needs: [backend, ui]
-    # An Apple Silicon runner builds both: Apple's toolchain cross-compiles the Intel app
+    # One Apple Silicon runner builds both apps: Apple's toolchain cross-compiles the Intel
+    # one, so they share the setup, the queue and the Rust cache
     runs-on: macos-latest
-    strategy:
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            arch: arm64
-          - target: x86_64-apple-darwin
-            arch: x64
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
           node: true
           rust: true
-          rust-cache-key: ${{ matrix.target }}
           go: true
 
-      # beforeBuildCommand builds the frontend and the backend sidecar. Only the .app:
-      # the release makes the installers from it.
-      - name: Build the app
+      # beforeBuildCommand builds the frontend and the backend sidecar for the target.
+      # Only the .app: the release makes the installers from it.
+      - name: Build the apps
         working-directory: ui
-        run: pnpm tauri build --target ${{ matrix.target }} --bundles app
-
-      - name: Check the app's architecture
         run: |
-          macos=ui/src-tauri/target/${{ matrix.target }}/release/bundle/macos/Capri.app/Contents/MacOS
-          for file in "$macos"/*; do
-            archs=$(lipo -archs "$file")
-            echo "$file: $archs"
-            [ "$archs" = "${{ matrix.target == 'x86_64-apple-darwin' && 'x86_64' || 'arm64' }}" ]
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            pnpm tauri build --target "$target" --bundles app
           done
 
-      # Artifacts lose file modes, which the app's executables need
-      - name: Archive the app
-        run: tar -czf capri-app.tar.gz -C ui/src-tauri/target/${{ matrix.target }}/release/bundle/macos Capri.app
+      # Artifacts lose file modes, which the apps' executables need
+      - name: Check and archive the apps
+        run: |
+          for build in aarch64-apple-darwin:arm64:arm64 x86_64-apple-darwin:x64:x86_64; do
+            IFS=: read -r target arch lipo_arch <<< "$build"
+            bundle=ui/src-tauri/target/$target/release/bundle/macos
+            for file in "$bundle"/Capri.app/Contents/MacOS/*; do
+              archs=$(lipo -archs "$file")
+              echo "$file: $archs"
+              [ "$archs" = "$lipo_arch" ]
+            done
+            tar -czf "capri-app-$arch.tar.gz" -C "$bundle" Capri.app
+          done
 
-      - name: Upload the app
+      - name: Upload the Apple Silicon app
         uses: actions/upload-artifact@v4
         with:
-          name: capri-app-${{ matrix.arch }}
-          path: capri-app.tar.gz
+          name: capri-app-arm64
+          path: capri-app-arm64.tar.gz
+          if-no-files-found: error
+
+      - name: Upload the Intel app
+        uses: actions/upload-artifact@v4
+        with:
+          name: capri-app-x64
+          path: capri-app-x64.tar.gz
           if-no-files-found: error
