@@ -202,7 +202,7 @@ def test_every_chat_prompt_starts_with_the_base_rules(
 def test_tasks_push_changes_to_an_agent_branch_by_default(make_agent, seen):
     list(make_agent().start())
     system = seen["system"]
-    assert "commit it on a new branch named agent/<short-name> and push it" in system
+    assert "commit it on a new branch named capri/<short-name> and push it" in system
     assert (
         "Open a pull request only if the task or your instructions ask for one"
         in system

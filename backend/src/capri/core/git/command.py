@@ -127,7 +127,7 @@ def refused_push(command: str, protected: Callable[[], Collection[str]]) -> str 
         if problem:
             return (
                 f"Refused: {problem} isn't allowed. Push your work to a new branch, "
-                "such as `git push origin HEAD:agent/<short-name>`."
+                "such as `git push origin HEAD:capri/<short-name>`."
             )
     return None
 

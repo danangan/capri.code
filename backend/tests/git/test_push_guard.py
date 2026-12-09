@@ -15,23 +15,23 @@ def protected():
 @pytest.mark.parametrize(
     "command",
     [
-        "git push --force origin agent/fix",
-        "git push -f origin agent/fix",
-        "git push -uf origin agent/fix",
-        "git push --force-with-lease origin agent/fix",
-        "git push --force-with-lease=agent/fix:abc origin agent/fix",
-        "git push origin +agent/fix",
-        "git push origin +HEAD:agent/fix",
-        "git push origin --delete agent/old",
-        "git push -d origin agent/old",
-        "git push origin :agent/old",
+        "git push --force origin capri/fix",
+        "git push -f origin capri/fix",
+        "git push -uf origin capri/fix",
+        "git push --force-with-lease origin capri/fix",
+        "git push --force-with-lease=capri/fix:abc origin capri/fix",
+        "git push origin +capri/fix",
+        "git push origin +HEAD:capri/fix",
+        "git push origin --delete capri/old",
+        "git push -d origin capri/old",
+        "git push origin :capri/old",
         "git push origin :refs/tags/v1",
         "git push --mirror origin",
         "git push --all origin",
-        "git push --prune origin agent/fix",
+        "git push --prune origin capri/fix",
         "git push origin main",
         "git push origin HEAD:main",
-        "git push origin agent/fix:refs/heads/dev",
+        "git push origin capri/fix:refs/heads/dev",
         "git push -u origin dev",
         "git push -o ci.skip origin main",
         "git push",
@@ -40,12 +40,12 @@ def protected():
         "git -C repo push origin main",
         "git -c user.name=a push origin main",
         "git add . && git commit -m wip && git push origin main",
-        "git status; git push -f origin agent/fix",
-        "echo ok || git push origin :agent/old",
+        "git status; git push -f origin capri/fix",
+        "echo ok || git push origin :capri/old",
         "(git push origin main)",
         "git -c alias.p=push p origin main",
         "git config alias.p 'push --force'",
-        "git -c remote.origin.mirror=true push origin agent/fix",
+        "git -c remote.origin.mirror=true push origin capri/fix",
         "git push origin -- main",
     ],
 )
@@ -56,17 +56,17 @@ def test_refuses(command):
 @pytest.mark.parametrize(
     "command",
     [
-        "git push origin agent/fix",
-        "git push -u origin agent/fix",
-        "git push origin HEAD:agent/fix",
-        "git push origin HEAD:refs/heads/agent/fix",
-        "git push -o ci.skip origin agent/fix",
-        "git push --set-upstream origin agent/fix",
-        "git -C repo push origin agent/fix",
-        "git checkout -b agent/fix && git commit -am fix && git push -u origin agent/fix",
+        "git push origin capri/fix",
+        "git push -u origin capri/fix",
+        "git push origin HEAD:capri/fix",
+        "git push origin HEAD:refs/heads/capri/fix",
+        "git push -o ci.skip origin capri/fix",
+        "git push --set-upstream origin capri/fix",
+        "git -C repo push origin capri/fix",
+        "git checkout -b capri/fix && git commit -am fix && git push -u origin capri/fix",
         "git clone https://github.com/o/r.git . && git checkout main",
         "git fetch origin main && git log -1",
-        "git branch -d agent/old",
+        "git branch -d capri/old",
         "git tag -d v1",
         "git config --get remote.origin.url",
         "echo 'git push --force origin main'",
@@ -80,7 +80,7 @@ def test_allows(command):
 def test_messages_say_what_was_refused():
     assert refused_push("git push origin main", protected) == (
         "Refused: a push to main, the base or default branch isn't allowed. Push your "
-        "work to a new branch, such as `git push origin HEAD:agent/<short-name>`."
+        "work to a new branch, such as `git push origin HEAD:capri/<short-name>`."
     )
     assert "force-pushing" in refused_push("git push -f origin x", protected)
 
@@ -114,8 +114,8 @@ def test_base_and_default_branches_are_protected():
     helper = Helper()
     assert _refusal(context(helper), "git push origin trunk", "o/r")
     assert _refusal(context(helper), "git push origin dev", "o/r")
-    assert _refusal(context(helper, None), "git push origin agent/x", "o/r") is None
-    command = "git push origin agent/a && git push origin agent/b"
+    assert _refusal(context(helper, None), "git push origin capri/x", "o/r") is None
+    command = "git push origin capri/a && git push origin capri/b"
     helper.calls = 0
     assert _refusal(context(helper), command, "o/r") is None
     assert helper.calls == 1
@@ -123,13 +123,13 @@ def test_base_and_default_branches_are_protected():
 
 def test_a_failed_default_branch_lookup_refuses_the_push():
     helper = Helper(error=requests.ConnectionError("down"))
-    assert _refusal(context(helper), "git push origin agent/x", "o/r") == (
+    assert _refusal(context(helper), "git push origin capri/x", "o/r") == (
         "Refused: couldn't look up the repository's default branch: down"
     )
 
 
 def test_pushing_needs_a_repo():
     helper = Helper()
-    assert "set repo" in _refusal(context(helper), "git push origin agent/x", "")
+    assert "set repo" in _refusal(context(helper), "git push origin capri/x", "")
     assert _refusal(context(helper), "git clone https://github.com/o/r.git", "") is None
     assert helper.calls == 0

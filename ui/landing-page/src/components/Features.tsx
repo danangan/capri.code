@@ -49,8 +49,8 @@ export function Features() {
             <CalendarClock className="text-sandbox mt-0.5 size-4 shrink-0" />
             <span>
               Run a task once, or put it on a cron schedule and forget about it. capri never
-              touches your default branch: changes land on an{' '}
-              <code className="text-foreground font-mono text-[0.85em]">agent/…</code> branch with
+              touches your default branch: changes land on a{' '}
+              <code className="text-foreground font-mono text-[0.85em]">capri/…</code> branch with
               a pull request waiting for you.
             </span>
           </p>

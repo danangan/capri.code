@@ -78,7 +78,7 @@ USER_INSTRUCTIONS_END = "\n</user_instructions>"
 # To push for every change only when asked, or to open a pull request unless the task says
 # not to, change this alone.
 DELIVERY_RULE = """Delivery: if you change code in a repository, commit it on a new branch \
-named agent/<short-name> and push it, so the work isn't lost when the sandbox is deleted. \
+named capri/<short-name> and push it, so the work isn't lost when the sandbox is deleted. \
 Never push to the default branch or the branch you started from. Open a pull request only if \
 the task or your instructions ask for one; then open one draft pull request against the \
 branch you started from, and add commits to it \
@@ -162,7 +162,7 @@ a few of its files and they aren't in the folder yet, clone it with run_github_c
 (`git clone {git_base_url}/{repo}.git .`) and check out the base branch. The git host's REST \
 API is at {api_base_url}/repos/{repo}, for call_github_api. Only commit, push, open a pull \
 request, or change anything else on the git host when the user asks you to. If they do, use \
-a new branch named agent/<short-name>."""
+a new branch named capri/<short-name>."""
 
 CHAT_NO_REPO_PROMPT = """
 
@@ -170,7 +170,7 @@ No repository is chosen for this chat. If the user asks about one, clone it with
 run_github_command (`git clone {git_base_url}/<repo>.git <repo>`, using the repository's name \
 as the folder). The git host's REST API is at {api_base_url}/repos/<repo>. Only commit, push, \
 open a pull request, or change anything else on the git host when the user asks you to. If \
-they do, use a new branch named agent/<short-name>, and pass the repository's owner/name as \
+they do, use a new branch named capri/<short-name>, and pass the repository's owner/name as \
 repo to run_github_command when you push."""
 
 CHAT_REPOS_PROMPT = """
@@ -182,7 +182,7 @@ repository's name as the folder) and check out the base branch. Run git commands
 right repository's folder, and pass the repository you push to as repo to \
 run_github_command. The git host's REST API is at {api_base_url}/repos/<repo>. Only commit, push, \
 open a pull request, or change anything else on the git host when the user asks you to. If \
-they do, use a new branch named agent/<short-name>."""
+they do, use a new branch named capri/<short-name>."""
 
 # fake-llm.mjs in the verify-capri skill finds title requests by this prompt's start
 TITLE_PROMPT = """You write titles for chats. Reply with only a title of 3 to 6 words that \

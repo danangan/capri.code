@@ -7,7 +7,7 @@ capri is your background coding buddy. Give it the boring stuff and get back to 
 - **Pull request reviews** — it reads the change, pokes at it, and tells you what it found.
 - **Small maintenance chores** — cleanups, test updates, all the stuff that keeps piling up.
 
-Run a task once, or put it on a cron schedule and forget about it. capri never touches your default branch: changes land on an `agent/<short-name>` branch with a pull request waiting for you.
+Run a task once, or put it on a cron schedule and forget about it. capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you.
 
 Feeling ambitious? Build your own little software factory: capri reads your backlog, picks a task, works on it, and ships it.
 

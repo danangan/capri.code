@@ -73,7 +73,7 @@ def test_token_authenticates_git_and_the_api(github, monkeypatch):
 
     monkeypatch.setattr(requests, "request", fake_request)
 
-    command = github.auth_command(["git", "push", "origin", "agent/x"])
+    command = github.auth_command(["git", "push", "origin", "capri/x"])
     basic = base64.b64encode(b"x-access-token:ghp_token").decode()
     assert command[2] == (
         f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"

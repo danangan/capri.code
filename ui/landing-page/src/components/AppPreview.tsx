@@ -71,7 +71,7 @@ export function AppPreview({ className }: { className?: string }) {
         className="-right-5 -bottom-7 hidden sm:flex"
         icon={<GitPullRequest className="text-success size-4" />}
         title="Opened pull request #128"
-        detail="agent/fix-double-charge"
+        detail="capri/fix-double-charge"
       />
     </div>
   )

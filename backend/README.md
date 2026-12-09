@@ -1,6 +1,6 @@
 # capri backend
 
-The FastAPI server and worker behind capri, built with LangChain. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to an `agent/` branch, with a pull request when asked.
+The FastAPI server and worker behind capri, built with LangChain. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to a `capri/` branch, with a pull request when asked.
 
 ## GitHub authentication
 
