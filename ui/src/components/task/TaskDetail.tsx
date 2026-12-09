@@ -57,6 +57,115 @@ function Summary({ task }: { task: Task }) {
   )
 }
 
+interface DetailsProps {
+  task: Task
+  error: string | null
+  onChanged: () => Promise<void>
+  onDeleted: () => void
+}
+
+/** Everything about the task, without its runs. */
+function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
+  const finished = task.status === 'failed' || task.status === 'cancelled' || task.status === 'success'
+  const running = task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
+
+  return (
+    <section className="grid min-w-0 gap-5" aria-label="Details">
+      <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="grid min-w-0 flex-1 basis-72 gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 text-xl font-semibold text-balance break-words">{taskTitle(task)}</h1>
+            <StatusBadge status={task.status} />
+            {task.disabled && <DisabledBadge />}
+          </div>
+          <Summary task={task} />
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {finished && !task.disabled && (
+            <RetryTaskButton
+              key={`retry-${task.id}`}
+              id={task.id}
+              variant="default"
+              label={task.status === 'success' ? 'Run again' : 'Retry'}
+              pendingLabel={task.status === 'success' ? 'Starting…' : 'Retrying…'}
+              onRetried={onChanged}
+            />
+          )}
+          {running && (
+            <CancelTaskButton
+              key={`cancel-${task.id}`}
+              id={task.id}
+              scheduled={task.schedule !== null}
+              onCancelled={onChanged}
+            />
+          )}
+          {task.schedule && (
+            <DisableTaskButton
+              key={`disable-${task.id}`}
+              id={task.id}
+              disabled={task.disabled}
+              onChanged={onChanged}
+            />
+          )}
+          <Button asChild variant="outline" size="sm">
+            <a href={editTaskHref(task.id)}>
+              <Pencil /> Edit
+            </a>
+          </Button>
+          <TaskOptions key={task.id} task={task} onDeleted={onDeleted} />
+        </div>
+      </header>
+
+      <div className="grid gap-1.5">
+        <h2 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Instruction</h2>
+        <p className="border-border border-l-2 pl-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {task.instruction}
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Fact icon={<FolderGit2 />} label={task.repos.length > 1 ? 'Repositories' : 'Repository'}>
+          {task.repos.length > 0 ? (
+            <ul className="grid gap-0.5">
+              {task.repos.map((repo) => (
+                <li key={repo} className="break-all">
+                  {repo}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-muted-foreground">None</span>
+          )}
+        </Fact>
+        <Fact icon={<Sparkles />} label="Model">
+          <ModelName task={task} />
+        </Fact>
+        <Fact icon={<Timer />} label="Timeout">
+          {task.timeout_minutes} {task.timeout_minutes === 1 ? 'minute' : 'minutes'}
+        </Fact>
+        {task.schedule && (
+          <Fact icon={<CalendarClock />} label="Schedule">
+            {describeCron(task.schedule)}
+            <span className="text-muted-foreground"> ({task.timezone})</span>
+          </Fact>
+        )}
+      </div>
+
+      {task.system_prompt && (
+        <details className="group">
+          <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-sm">
+            Custom system prompt
+          </summary>
+          <p className="bg-muted mt-2 rounded-xl p-4 text-sm break-words whitespace-pre-wrap">
+            {task.system_prompt}
+          </p>
+        </details>
+      )}
+      {error && <ErrorAlert>Refresh failed: {error}</ErrorAlert>}
+    </section>
+  )
+}
+
 interface Props {
   id: string
   onChanged: () => void
@@ -67,132 +176,38 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
   const fetcher = useCallback(() => getTask(id), [id])
   const { data, error, refresh } = usePolling(fetcher, POLL_MS)
   const task = data?.id === id ? data : null
-  const status = task?.status
 
   // Otherwise, the sidebar shows the old one until its next refresh
+  const status = task?.status
   useEffect(() => {
     if (status) onChanged()
   }, [status, onChanged])
 
-  if (!task) {
-    return (
-      <PageLayout>
-        {error ? <ErrorAlert>{error}</ErrorAlert> : <Skeleton className="h-96" />}
-      </PageLayout>
-    )
-  }
-
-  async function handleChanged() {
+  const handleChanged = useCallback(async () => {
     onChanged()
     await refresh()
-  }
-
-  const finished = task.status === 'failed' || task.status === 'cancelled' || task.status === 'success'
-  const running = task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
+  }, [onChanged, refresh])
 
   return (
     <PageLayout>
-      <section className="grid min-w-0 gap-5" aria-label="Details">
-        <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          <div className="grid min-w-0 flex-1 basis-72 gap-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="min-w-0 text-xl font-semibold text-balance break-words">{taskTitle(task)}</h1>
-              <StatusBadge status={task.status} />
-              {task.disabled && <DisabledBadge />}
-            </div>
-            <Summary task={task} />
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {finished && !task.disabled && (
-              <RetryTaskButton
-                key={`retry-${task.id}`}
-                id={task.id}
-                variant="default"
-                label={task.status === 'success' ? 'Run again' : 'Retry'}
-                pendingLabel={task.status === 'success' ? 'Starting…' : 'Retrying…'}
-                onRetried={handleChanged}
-              />
-            )}
-            {running && (
-              <CancelTaskButton
-                key={`cancel-${task.id}`}
-                id={task.id}
-                scheduled={task.schedule !== null}
-                onCancelled={handleChanged}
-              />
-            )}
-            {task.schedule && (
-              <DisableTaskButton
-                key={`disable-${task.id}`}
-                id={task.id}
-                disabled={task.disabled}
-                onChanged={handleChanged}
-              />
-            )}
-            <Button asChild variant="outline" size="sm">
-              <a href={editTaskHref(task.id)}>
-                <Pencil /> Edit
-              </a>
-            </Button>
-            <TaskOptions key={task.id} task={task} onDeleted={onDeleted} />
-          </div>
-        </header>
+      {task ? (
+        <Details task={task} error={error} onChanged={handleChanged} onDeleted={onDeleted} />
+      ) : error ? (
+        <ErrorAlert>{error}</ErrorAlert>
+      ) : (
+        <Skeleton className="h-96" />
+      )}
 
-        <div className="grid gap-1.5">
-          <h2 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Instruction</h2>
-          <p className="border-border border-l-2 pl-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
-            {task.instruction}
-          </p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Fact icon={<FolderGit2 />} label={task.repos.length > 1 ? 'Repositories' : 'Repository'}>
-            {task.repos.length > 0 ? (
-              <ul className="grid gap-0.5">
-                {task.repos.map((repo) => (
-                  <li key={repo} className="break-all">
-                    {repo}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="text-muted-foreground">None</span>
-            )}
-          </Fact>
-          <Fact icon={<Sparkles />} label="Model">
-            <ModelName task={task} />
-          </Fact>
-          <Fact icon={<Timer />} label="Timeout">
-            {task.timeout_minutes} {task.timeout_minutes === 1 ? 'minute' : 'minutes'}
-          </Fact>
-          {task.schedule && (
-            <Fact icon={<CalendarClock />} label="Schedule">
-              {describeCron(task.schedule)}
-              <span className="text-muted-foreground"> ({task.timezone})</span>
-            </Fact>
-          )}
-        </div>
-
-        {task.system_prompt && (
-          <details className="group">
-            <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-sm">
-              Custom system prompt
-            </summary>
-            <p className="bg-muted mt-2 rounded-xl p-4 text-sm break-words whitespace-pre-wrap">
-              {task.system_prompt}
-            </p>
-          </details>
-        )}
-        {error && <ErrorAlert>Refresh failed: {error}</ErrorAlert>}
-      </section>
-
-      <section className="grid min-w-0 gap-3 border-t pt-6" aria-labelledby="runs-heading">
-        <RunList
-          key={task.id}
-          taskId={task.id}
-          polling={isUnfinished(task.status) || task.schedule !== null}
-        />
-      </section>
+      {/* Its own request, so the runs load alongside the details rather than after them */}
+      {(!error || task) && (
+        <section className="grid min-w-0 gap-3 border-t pt-6" aria-labelledby="runs-heading">
+          <RunList
+            key={id}
+            taskId={id}
+            polling={!task || isUnfinished(task.status) || task.schedule !== null}
+          />
+        </section>
+      )}
     </PageLayout>
   )
 }

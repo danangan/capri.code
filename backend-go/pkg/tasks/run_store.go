@@ -163,14 +163,34 @@ func (s *RunStore) GetLogs(runID string, after int) ([]map[string]any, error) {
 	}
 	logs := []map[string]any{}
 	for _, row := range rows {
-		var log map[string]any
-		if err := json.Unmarshal([]byte(row.Log), &log); err != nil {
-			continue
+		if log, ok := toLog(row); ok {
+			logs = append(logs, log)
 		}
-		log["seq"] = row.ID
-		logs = append(logs, log)
 	}
 	return logs, nil
+}
+
+// GetLatestLog returns the run's newest log, or nil if it has none. The activity tab
+// polls it instead of the whole log, which a long run makes large.
+func (s *RunStore) GetLatestLog(runID string) (map[string]any, error) {
+	var row Log
+	found, err := db.Found(&row, s.DB.Order("id DESC").Take(&row, "run_id = ?", runID).Error)
+	if err != nil || found == nil {
+		return nil, err
+	}
+	log, _ := toLog(row)
+	return log, nil
+}
+
+// toLog is a row as the API returns it, with its seq. It's false if the row isn't valid
+// JSON.
+func toLog(row Log) (map[string]any, bool) {
+	var log map[string]any
+	if err := json.Unmarshal([]byte(row.Log), &log); err != nil {
+		return nil, false
+	}
+	log["seq"] = row.ID
+	return log, true
 }
 
 var prURLPattern = regexp.MustCompile(`https://github\.com/[\w.-]+/[\w.-]+/pull/\d+`)
