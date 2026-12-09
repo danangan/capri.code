@@ -12,7 +12,7 @@ A user can start a chat or task, and open the history, skills and settings.
 
 ## How to get to it (user POV)
 
-- Use the menu at the top of the sidebar. It has `New chat`, `New task`, `Chats`, `Tasks`, `Skills` and `Settings` (with `General` and `API integrations`), in that order.
+- Use the menu at the top of the sidebar. It has `New chat`, `New task`, `Chats`, `Tasks`, `Skills` and `Settings` (with `General`, `API integrations` and `Secrets`), in that order.
 
 ## Driving it with verify.mjs
 

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,5 +69,52 @@ func TestUpgradeFromVersionFour(t *testing.T) {
 	}
 	if state != StateCurrent {
 		t.Fatalf("state = %v", state)
+	}
+}
+
+// A database at the revision before Head keeps its rows, and gets what Head adds.
+func TestUpgradeFromThePreviousRevision(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data", "test.db")
+	engine, err := Connect(path, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(migrations)-1; i++ {
+		for _, statement := range migrations[i].statements {
+			if _, err := engine.DB.Exec(statement); err != nil {
+				t.Fatalf("%s: %v", migrations[i].revision, err)
+			}
+		}
+	}
+	if _, err := engine.DB.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(migrations)-1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.DB.Exec(`INSERT INTO tasks (id, instruction, timeout_minutes, queued, created_at, updated_at)
+		VALUES ('task', 'Do it', 15, 0, 'now', 'now')`); err != nil {
+		t.Fatal(err)
+	}
+	engine.Close()
+
+	if needsUpgrade, err := NeedsUpgrade(path); err != nil || !needsUpgrade {
+		t.Fatalf("needs upgrade = %v, %v", needsUpgrade, err)
+	}
+	if err := Upgrade(path); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	upgraded, err := Connect(path, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upgraded.Close()
+	var tasks int
+	if err := upgraded.DB.QueryRow("SELECT count(*) FROM tasks").Scan(&tasks); err != nil || tasks != 1 {
+		t.Fatalf("tasks = %d, %v", tasks, err)
+	}
+	if _, err := upgraded.DB.Exec(`INSERT INTO agent_secrets (id, name, description, value, created_at, updated_at)
+		VALUES ('secret', 'KEY', 'One', 'encrypted', 'now', 'now')`); err != nil {
+		t.Fatalf("agent_secrets: %v", err)
+	}
+	if state, err := GetState(upgraded); err != nil || state != StateCurrent {
+		t.Fatalf("state = %v, %v", state, err)
 	}
 }

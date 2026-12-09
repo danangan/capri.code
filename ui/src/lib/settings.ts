@@ -4,6 +4,7 @@ import type { SettingsPage } from '@/hooks/useHashRoute'
 export const SETTINGS_LABELS: Record<SettingsPage, string> = {
   general: 'General',
   'api-integrations': 'API integrations',
+  secrets: 'Secrets',
 }
 
 export const SETTINGS_PAGES = Object.keys(SETTINGS_LABELS) as SettingsPage[]

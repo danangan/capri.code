@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type Section = 'chat' | 'task'
 
-export type SettingsPage = 'general' | 'api-integrations'
+export type SettingsPage = 'general' | 'api-integrations' | 'secrets'
 
 export type Route =
   | { section: Section; view: 'new' | 'history' }
@@ -12,8 +12,10 @@ export type Route =
   | {
       section: 'settings'
       page: SettingsPage
-      /** On the API integrations page, shows the form to add one. */
+      /** On the API integrations or Secrets page, shows the form to add one. */
       adding: boolean
+      /** On the Secrets page, the secret to edit. */
+      editing?: string
     }
 
 const PATHS: Record<Section, string> = { chat: '#/chats', task: '#/tasks' }
@@ -23,6 +25,9 @@ const settingsHref = '#/settings'
 export const settingsPageHref = (page: SettingsPage) =>
   page === 'general' ? settingsHref : `${settingsHref}/${page}`
 export const newApiIntegrationHref = `${settingsPageHref('api-integrations')}/new`
+export const newAgentSecretHref = `${settingsPageHref('secrets')}/new`
+export const editAgentSecretHref = (id: string) =>
+  `${settingsPageHref('secrets')}/${encodeURIComponent(id)}/edit`
 export const historyHref = (section: Section) => PATHS[section]
 export const newHref = (section: Section) => `${PATHS[section]}/new`
 export const detailHref = (section: Section, id: string) =>
@@ -31,10 +36,16 @@ export const editTaskHref = (id: string) => `${detailHref('task', id)}/edit`
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
-  const settings = hash.match(/^#\/settings(?:\/(api-integrations)(\/new)?)?$/)
+  // The page, then /new for the form, or /{id}/edit for a saved secret's
+  const settings = hash.match(
+    /^#\/settings(?:\/(api-integrations|secrets)(?:\/(new)|\/(.+)\/edit)?)?$/,
+  )
   if (settings) {
     const page = (settings[1] ?? 'general') as SettingsPage
-    return { section: 'settings', page, adding: settings[2] !== undefined }
+    if (settings[3] !== undefined) {
+      return { section: 'settings', page, adding: false, editing: decodeURIComponent(settings[3]) }
+    }
+    return { section: 'settings', page, adding: settings[2] === 'new' }
   }
   const match = hash.match(/^#\/(chats|tasks)(?:\/(.+))?$/)
   if (!match) return { section: 'task', view: 'new' }

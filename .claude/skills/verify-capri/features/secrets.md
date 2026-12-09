@@ -1,0 +1,39 @@
+# Secrets
+
+A user saves values under environment variable names, with what each is for, so the agent's commands can find them without the user pasting them into a task. The value is saved encrypted and never shown again. Nothing hands the values to the agent yet.
+
+## Sub-features
+
+- `secret-empty` shows an empty page with a `New secret` button when there are none.
+- `secret-create` saves one from the form: a name like an environment variable, a description and a value.
+- `secret-value` never returns the value, and stores it encrypted.
+- `secret-edit` changes the name and the description without a value, and replaces the value with one.
+- `secret-duplicate` refuses a name another one has.
+- `secret-delete` deletes one, after confirmation.
+
+## How to get to it (user POV)
+
+- Choose `Secrets` in the `Settings` submenu.
+
+## Driving it with verify.mjs
+
+Preconditions:
+
+- A new run, as described in the [baseline](./README.md#baseline-preconditions).
+- Only use the fake value below.
+
+Steps:
+
+- **See the empty page.** Run `v click link "Secrets"`, `v wait "No secrets yet"` and `v capture secrets/empty`.
+- **Add one.** Run `v click link "New secret"`, `v wait "New secret"`, `v fill "Name" "OPENAI_API_KEY"`, `v fill "Description" "The OpenAI key the evals run with"`, `v fill "Value" "sk-verify-secret-value"`, `v capture secrets/form`, `v click button "Save"`, `v wait "The OpenAI key the evals run with"` and `v capture secrets/list`. It's listed under `OPENAI_API_KEY`, without its value.
+- **Check the value.** Run `v api GET /secrets` and `v db "SELECT name, value LIKE '%sk-verify%' AS plaintext FROM agent_secrets"`. The API has no `value`, and `plaintext` is 0.
+- **Change the name without a value.** Run `v click link "Edit OPENAI_API_KEY"`, `v wait "Edit OPENAI_API_KEY"`, `v fill "Name" "OPENAI_KEY"`, `v click button "Save"`, `v wait "OPENAI_KEY"` and `v db "SELECT name, value LIKE '%sk-verify%' AS plaintext FROM agent_secrets"`. The new name is listed, and the value wasn't written in plaintext again.
+- **Try the same name.** Run `v click link "New secret"`, `v fill "Name" "OPENAI_KEY"`, `v fill "Description" "Again"`, `v fill "Value" "x"`, `v click button "Save"`, `v wait "Another secret has this name"` and `v capture secrets/duplicate`.
+- **Refuse a name that isn't a variable's.** Run `v click link "All secrets"`, `v click link "New secret"`, `v fill "Name" "not a name"`, `v fill "Description" "Bad"`, `v fill "Value" "x"`, `v click button "Save"`, `v wait "The name must be an environment variable’s name"` and `v capture secrets/bad-name`.
+- **Delete it.** Run `v click link "All secrets"`, `v click button "Delete OPENAI_KEY"`, `v wait "Delete OPENAI_KEY?"`, `v click button "Delete"`, `v wait "No secrets yet"`, `v capture secrets/deleted` and `v db "SELECT COUNT(*) AS n FROM agent_secrets"`. `n` is 0.
+
+## Gotchas
+
+- Nothing gives the values to the agent's commands yet, so a task can't find them. Only the saved data and this page are covered.
+- The confirmation's `Delete` button has the same name as the button that opens it. Wait for the question before choosing it.
+- A saved secret's field shows the saved-value placeholder. Leaving it empty keeps the value; it isn't cleared.

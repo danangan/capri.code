@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/api/router"
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
 	"github.com/danangan/capri/backend-go/pkg/chats"
@@ -57,6 +58,11 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		return nil, err
 	}
 	integrationService := api_integration.NewApiIntegrationService(integrationStore)
+	agentSecretStore, err := agent_secret.NewAgentSecretStore(database, cipher)
+	if err != nil {
+		return nil, err
+	}
+	agentSecretService := agent_secret.NewAgentSecretService(agentSecretStore)
 	skillStore, err := skills.NewSkillStore(database)
 	if err != nil {
 		return nil, err
@@ -95,6 +101,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	protected.Add(router.CreateChatRouter(chatService))
 	protected.Add(router.CreateConfigRouter(settings.NewSettingsService(userConfigStore)))
 	protected.Add(router.CreateApiIntegrationRouter(integrationService))
+	protected.Add(router.CreateAgentSecretRouter(agentSecretService))
 	protected.Add(router.CreateSkillRouter(skillService))
 	protected.Add(router.CreateTaskRouter(taskService))
 	protected.Add(router.CreateModelRouter(llmClient, contextWindows))
