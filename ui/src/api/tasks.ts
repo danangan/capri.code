@@ -105,6 +105,11 @@ export const listRuns = (
 export const getRunLogs = (id: string, after: number) =>
   request<RunLog[]>(`/runs/${encodeURIComponent(id)}/logs?after=${after}`)
 
+/** The newest log, or null if the run has none yet. The activity polls this one instead
+ * of the whole log. */
+export const getLatestRunLog = (id: string) =>
+  request<RunLog | null>(`/runs/${encodeURIComponent(id)}/logs/latest`)
+
 export const retryTask = (id: string) =>
   request<void>(`/tasks/${encodeURIComponent(id)}/retry`, { method: 'POST' })
 
