@@ -17,7 +17,7 @@ Output goes to `build/dist`. Requires Node.js, [pnpm](https://pnpm.io/installati
 
 ## Signing
 
-`--sign-identity` signs the app and DMG with a Developer ID Application certificate, and `--installer-identity` signs the PKG with a Developer ID Installer certificate (default: `--sign-identity`). Without an identity the app is signed ad hoc, so the bundle verifies locally but still needs a Developer ID for distribution.
+`--sign-identity` signs the app and DMG with a Developer ID Application certificate, and `--installer-identity` signs the PKG with a Developer ID Installer certificate (default: `--sign-identity`). Without an identity the app is signed ad hoc, so the bundle verifies locally but still needs a Developer ID for distribution. The backend sidecar is signed with [sidecar.entitlements](src/capri_packaging/sidecar.entitlements): it unpacks Python to a temp folder at launch, and the hardened runtime otherwise refuses to load that Python because another team signed it.
 
 For distribution outside the App Store, notarize after signing:
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -97,12 +98,24 @@ def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> Non
     run(["pnpm", "tauri", "build", "--bundles", "app"], cwd=ui, env=env)
 
 
+SIDECAR_ENTITLEMENTS = Path(__file__).with_name("sidecar.entitlements")
+
+
 def sign_app(app: App, identity: str) -> None:
-    cmd = ["codesign", "--force", "--deep"]
+    """Signs everything, then the sidecars again with their entitlements, then the
+    bundle again without --deep, which would drop those entitlements."""
+    base = ["codesign", "--force"]
     if identity != "-":
-        cmd += ["--options", "runtime", "--timestamp"]
-    cmd += ["--sign", identity, str(app.path)]
-    run(cmd)
+        base += ["--options", "runtime", "--timestamp"]
+    base += ["--sign", identity]
+    run([*base, "--deep", str(app.path)])
+    main = plistlib.loads((app.path / "Contents/Info.plist").read_bytes())[
+        "CFBundleExecutable"
+    ]
+    for sidecar in sorted((app.path / "Contents/MacOS").iterdir()):
+        if sidecar.name != main:
+            run([*base, "--entitlements", str(SIDECAR_ENTITLEMENTS), str(sidecar)])
+    run([*base, str(app.path)])
 
 
 def make_dmg(app: App, output: Path, *, signing_identity: str | None) -> Path:
