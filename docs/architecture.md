@@ -64,7 +64,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | Prefix | Routes |
 | --- | --- |
 | `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs, logs |
-| `/runs` | logs by run |
+| `/runs` | logs by run, and a run's newest log for the activity tab |
 | `/chats` | create, list, get, rename, change model, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |

@@ -225,6 +225,15 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		WriteJSON(w, http.StatusOK, logs)
 	})
 
+	r.Handle(http.MethodGet, "/runs/{run_id}/logs/latest", func(w http.ResponseWriter, request *http.Request, params Params) {
+		log, err := service.GetLatestRunLog(params["run_id"])
+		if err != nil {
+			writeTaskError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, log)
+	})
+
 	for _, action := range []string{"retry", "cancel", "disable", "enable"} {
 		action := action
 		r.Handle(http.MethodPost, "/tasks/{task_id}/"+action, func(w http.ResponseWriter, request *http.Request, params Params) {

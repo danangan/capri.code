@@ -318,6 +318,13 @@ func TestTaskRunsAndLogs(t *testing.T) {
 			t.Fatalf("logs are missing %q: %+v", want, logs)
 		}
 	}
+	// The activity tab polls only the newest log
+	var latest map[string]any
+	c.decode(http.MethodGet, "/runs/"+run.ID+"/logs/latest", http.StatusOK, &latest)
+	if fmt.Sprint(latest["seq"]) != fmt.Sprint(logs[len(logs)-1]["seq"]) {
+		t.Fatalf("latest log = %+v, want the last of %+v", latest, logs)
+	}
+	c.mustStatus(http.MethodGet, "/runs/missing/logs/latest", nil, http.StatusNotFound)
 	c.mustStatus(http.MethodDelete, "/tasks/"+created.ID, nil, http.StatusNoContent)
 	c.decode(http.MethodGet, "/tasks", http.StatusOK, &tasksPage)
 	if len(tasksPage.Items) != 0 {

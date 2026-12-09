@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Run, RunLog } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
-import { useRunLogs } from '@/hooks/useRunLogs'
+import { useLatestRunLog } from '@/hooks/useLatestRunLog'
 import { formatDuration } from '@/lib/duration'
 
 const INTERRUPTED = 'Interrupted. It continues when the worker starts again'
 
 /** Only says what the log shows, so it isn't a guess. */
-function describe(log: RunLog | undefined): string {
+function describe(log: RunLog | null): string {
   switch (log?.type) {
     case 'ai': {
       const calls = log.tool_calls ?? []
@@ -40,11 +40,11 @@ function useNow() {
   return now.toISOString()
 }
 
-/** For a run that hasn't ended. */
+/** For a run that hasn't ended. It polls only the newest log, so a run with a long log
+ * stays cheap to follow. */
 export function RunActivity({ run }: { run: Run }) {
-  const { data: logs, error } = useRunLogs(run.id, true)
+  const { log: latest, loaded, error } = useLatestRunLog(run.id)
   const now = useNow()
-  const latest = logs?.[logs.length - 1]
 
   return (
     <div className="bg-muted grid min-w-0 gap-1 rounded-xl p-4 text-sm">
@@ -54,7 +54,7 @@ export function RunActivity({ run }: { run: Run }) {
           ? 'Cancelling'
           : run.status === 'interrupted'
             ? INTERRUPTED
-            : logs
+            : loaded
               ? describe(latest)
               : 'Loading…'}
       </p>

@@ -307,6 +307,18 @@ func (s *TaskService) GetRunLogs(runID string, after int) ([]map[string]any, err
 	return s.RunStore.GetLogs(runID, after)
 }
 
+// GetLatestRunLog returns the run's newest log, or nil if it has none.
+func (s *TaskService) GetLatestRunLog(runID string) (map[string]any, error) {
+	run, err := s.RunStore.GetRun(runID)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
+		return nil, &TaskNotFoundError{}
+	}
+	return s.RunStore.GetLatestLog(runID)
+}
+
 func (s *TaskService) RetryTask(taskID string) error {
 	changed, err := s.TaskStore.RetryTask(taskID)
 	if err != nil {
