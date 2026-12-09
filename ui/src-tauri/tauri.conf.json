@@ -1,6 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Capri",
+  "mainBinaryName": "Capri",
   "version": "../package.json",
   "identifier": "com.capri.desktop",
   "build": {
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "capri",
+        "title": "Capri",
         "width": 1200,
         "height": 800,
         "minWidth": 480,
