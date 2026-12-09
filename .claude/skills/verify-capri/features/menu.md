@@ -4,7 +4,7 @@ A user can start a chat or task, and open the history, skills and settings.
 
 ## Sub-features
 
-- `menu-links` opens each page and shows which one is open. `Skills` is hidden while `skills` is off in `feature.json`.
+- `menu-links` opens each page and shows which one is open.
 - `menu-history` opens chat and task history from `Chats` and `Tasks`.
 - `menu-settings` opens each settings page from the `Settings` submenu, without tabs.
 - `menu-recent` shows the 5 latest chats and tasks, highlights the open one, and opens and closes each list.
@@ -12,7 +12,7 @@ A user can start a chat or task, and open the history, skills and settings.
 
 ## How to get to it (user POV)
 
-- Use the menu at the top of the sidebar. It has `New chat`, `New task`, `Chats`, `Tasks`, `Skills` (when `skills` is on in `feature.json`) and `Settings` (with `General` and `API integrations`), in that order.
+- Use the menu at the top of the sidebar. It has `New chat`, `New task`, `Chats`, `Tasks`, `Skills` and `Settings` (with `General` and `API integrations`), in that order.
 
 ## Driving it with verify.mjs
 
@@ -25,7 +25,7 @@ Steps:
 - **Check the order.** Run `v snapshot` and `v capture menu/start`. The menu is in the order above. `Chats`, `Tasks` and `Skills` are links; only `Settings` is a submenu, and it's open.
 - **Open the chat history.** Choose `Chats`. Run `v click link "Chats"`, `v wait "No chats yet."` and `v capture menu/chat`. `Chats` is highlighted, with the brand-colored bar.
 - **Open the task history.** Choose `Tasks`. Run `v click link "Tasks"`, `v wait "No tasks yet."` and `v capture menu/task`. Only `Tasks` is highlighted.
-- **Open the other pages.** Choose each one. Run `v click-nav link "New chat"`, `v wait "Choose a repository to let the agent work on it"`, `v click-nav link "New task"`, `v wait "Task options"`, `v click link "General"`, `v wait "LLM server"` and `v capture menu/settings`. Each page opens, and `General` is highlighted. While `skills` is off in `feature.json`, `Skills` isn't in the menu; report its step as unreachable. With the flag on, it opens `Skills` and says `No skills yet.`.
+- **Open the other pages.** Choose each one. Run `v click-nav link "New chat"`, `v wait "Choose a repository to let the agent work on it"`, `v click-nav link "New task"`, `v wait "Task options"`, `v click link "General"`, `v wait "LLM server"` and `v capture menu/settings`. Each page opens, and `General` is highlighted. `Skills` opens the skills page and says `No skills yet.`.
 - **Open every settings page.** Run `v click link "API integrations"`, `v wait "No API integrations yet"`, `v snapshot` and `v capture menu/api-integrations`. Each page's heading is its name, and its link is highlighted.
 - **Open the API integration form.** Run `v click link "New API integration"`, `v wait "Authentication method"` and `v capture menu/api-integration-form`. `API integrations` stays highlighted.
 - **Close the settings submenu.** Run `v click button "Settings"`, `v snapshot`, `v capture menu/settings-closed`, `v click button "Settings"`, `v click link "General"` and `v wait "LLM server"`. When it's closed, its links are hidden, the page doesn't change, and `Settings` is highlighted. It can be opened again.

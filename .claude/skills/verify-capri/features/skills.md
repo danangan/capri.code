@@ -12,11 +12,10 @@ A user can add skills from files or a public GitHub repository. The LLM finds th
 - `skill-use` gives the agent each enabled skill's name and description, and its instructions when it calls `use_skill`, in chats and tasks.
 - `skill-disable` and `skill-delete` stop the agent from using one, from the next reply or run. A disabled one can be enabled again, and replacing it keeps it disabled.
 - `skill-github` finds skills in a public repository, folder or file.
-- **Every UI step needs the `skills` flag on. It's off in `feature.json`, so the UI clicks are unreachable here.** The `v api` and `v db` commands in the steps still work.
 
 ## How to get to it (user POV)
 
-- Choose `Skills` in the sidebar, below `Tasks`. It's hidden while `skills` is off in `feature.json`.
+- Choose `Skills` in the sidebar, below `Tasks`.
 
 ## Driving it with verify.mjs
 
