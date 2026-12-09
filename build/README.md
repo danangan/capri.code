@@ -25,3 +25,13 @@ For distribution outside the App Store, notarize after signing:
 xcrun notarytool submit dist/capri-0.1.0-arm64.dmg --keychain-profile <profile> --wait
 xcrun stapler staple dist/capri-0.1.0-arm64.dmg
 ```
+
+## Releases
+
+[release.yml](../.github/workflows/release.yml) publishes a GitHub release when a `v*` tag is pushed. Set the version in [package.json](../ui/package.json) first, since the tag must match it:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+It runs CI, then this package command on a macOS runner, and attaches the DMG, PKG and `SHA256SUMS.txt`. A tag with a hyphen, such as `v0.1.0-beta.1`, makes a prerelease. To sign and notarize, add the repository secrets listed at the top of the workflow; without them, the app is signed ad hoc.
