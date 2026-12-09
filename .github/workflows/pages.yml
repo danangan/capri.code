@@ -3,7 +3,7 @@ name: Landing page
 on:
   push:
     branches: [main]
-    paths: [gh-page/**, .github/workflows/pages.yml]
+    paths: [ui/landing-page/**, ui/src/**, ui/public/**, ui/package-lock.json, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -23,9 +23,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - run: npm run landing:build
+        working-directory: ui
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: gh-page
+          path: ui/landing-page/dist
       - id: deployment
         uses: actions/deploy-pages@v4
