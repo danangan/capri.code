@@ -34,4 +34,4 @@ References:
 - <https://www.anthropic.com/product/claude-code>
 - <https://openai.com/codex/>
 
-The copy avoids fabricated logos, testimonials, and metrics. Claims match the code: local API, Lima sandbox, encrypted secrets, per-task models, and GitHub App or API token access.
+The copy avoids fabricated logos, testimonials, and metrics. Claims match the code: local API, Lima sandbox, encrypted secrets, per-task models, and GitHub personal access token access.

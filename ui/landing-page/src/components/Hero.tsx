@@ -8,7 +8,7 @@ import { GitHubIcon } from './GitHubIcon'
 const FACTS = [
   { icon: Laptop, label: 'macOS · Apple silicon' },
   { icon: Cpu, label: 'Any OpenAI-compatible model' },
-  { icon: KeyRound, label: 'GitHub App or API token' },
+  { icon: KeyRound, label: 'GitHub personal access token' },
 ]
 
 export function Hero() {
@@ -28,7 +28,7 @@ export function Hero() {
               className="border-primary/30 bg-primary/5 text-foreground hover:bg-primary/10 gap-2 rounded-full px-3 py-1 transition-colors"
             >
               <span className="bg-primary animate-pulse-dot size-1.5 rounded-full" />
-              New · GitHub App or API token
+              View on GitHub
               <ArrowUpRight className="size-3" />
             </Badge>
           </a>
