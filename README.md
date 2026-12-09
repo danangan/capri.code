@@ -1,41 +1,38 @@
 # capri
 
-capri runs AI-powered automations that do your software engineering tasks in the background:
+capri is your background coding buddy. Give it the boring stuff and get back to the fun stuff:
 
-- **Routine bug fixing** — reproduce a failure, make the fix, and run the project's checks.
-- **Routine software version patching** — bump dependencies, update APIs, and fix the fallout.
-- **Pull request reviews** — read a change, look for problems, and report back.
-- **Small maintenance tasks** — cleanups, test updates, and other work that keeps piling up.
+- **Routine bug fixing** — it reproduces the failure, fixes it, and runs your checks.
+- **Version patching** — it bumps dependencies, updates APIs, and cleans up whatever breaks.
+- **Pull request reviews** — it reads the change, pokes at it, and tells you what it found.
+- **Small maintenance chores** — cleanups, test updates, all the stuff that keeps piling up.
 
-Run a task once or on a cron schedule. Code changes go to an `agent/<short-name>` branch with a pull request for you to review, never to the default branch.
+Run a task once, or put it on a cron schedule and forget about it. capri never touches your default branch: changes land on an `agent/<short-name>` branch with a pull request waiting for you.
 
-You can even use capri to build your own software factory: read your product backlog, pick a task, work on it, and release it.
+Feeling ambitious? Build your own little software factory: capri reads your backlog, picks a task, works on it, and ships it.
 
 ## API-first integration
 
-MCP is dead! capri only supports direct API integrations with a token, because loading MCP tool definitions into the model's context costs tokens on every call ([Anthropic: Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp)). Add an API's name, description, base URL and bearer token, and the agent calls it with a curl-based tool.
+MCP is dead! Okay, maybe not dead, but it's hungry: every MCP tool definition sits in the model's context and eats tokens on every call ([Anthropic wrote about it](https://www.anthropic.com/engineering/code-execution-with-mcp)). So capri skips MCP. Give it an API's name, description, base URL and token, and the agent just curls it.
 
-The agent never sees the token: the tool adds it, and only sends it to URLs under the base URL. Tokens are encrypted on your machine.
+Don't worry, the agent never sees your token. The tool adds it for you, and only sends it to URLs under that base URL. Tokens stay encrypted on your Mac.
 
 ## Isolation
 
-Every session, task or chat, gets its own sandbox VM to do its work in. The VM sees only that session's folder, not your home folder, and is deleted when the session ends. See [docs/sandbox.md](docs/sandbox.md).
+Every task and chat gets its own little sandbox VM to play in. It only sees its own folder (not your home folder), and it's gone when the session ends. More in [docs/sandbox.md](docs/sandbox.md).
 
-## Platform and requirements
+## What you need
 
-- **macOS on Apple silicon (arm64).** Apple silicon is the supported and tested platform; Intel Macs are untested.
-- Any OpenAI-compatible LLM server.
-- A GitHub personal access token for your repositories.
-
-## Dependencies
-
+- **A Mac with Apple silicon.** That's what we test on. Intel Macs might work, but no promises.
+- An OpenAI-compatible LLM server.
+- A GitHub personal access token.
 - [Lima](https://lima-vm.io), for the sandbox VMs.
 
-## Further documentation
+## More docs
 
-- [docs/sandbox.md](docs/sandbox.md) — what the sandbox isolates, and turning it off
+- [docs/sandbox.md](docs/sandbox.md) — what the sandbox keeps out, and how to turn it off
 - [docs/development.md](docs/development.md) — running from source and building the app
-- [docs/architecture.md](docs/architecture.md) — app components, database models, sandbox design
-- [ui/README.md](ui/README.md) — desktop app, settings, sidecars
-- [backend/README.md](backend/README.md) — API, worker, evals, sandbox cleanup
-- [build/README.md](build/README.md) — packaging, signing, notarization, releases
+- [docs/architecture.md](docs/architecture.md) — how the pieces fit together
+- [ui/README.md](ui/README.md) — the desktop app
+- [backend/README.md](backend/README.md) — the API, worker and evals
+- [build/README.md](build/README.md) — packaging, signing and releases

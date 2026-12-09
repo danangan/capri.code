@@ -1,19 +1,21 @@
-# Sandbox
+# The sandbox
 
-Each task run and each chat gets its own [Lima](https://lima-vm.io) VM, cloned from a Debian 13 base image with Python, Go, Node.js, Rust, and common build tools.
+Every task run and every chat gets its own [Lima](https://lima-vm.io) VM. It's a fresh clone of a Debian 13 image that comes with Python, Go, Node.js, Rust and the usual build tools.
 
-- The VM mounts only the session's folder under `~/.capri/sandbox`. Your home folder is not mounted.
-- The agent runs commands as root inside the VM.
-- The VM is stopped and deleted when the run ends. A chat keeps its folder between replies, but not its VM, so packages installed outside the folder are lost.
-- The base image is built once, on first use, and rebuilt when its template changes.
-- GitHub credentials are added to each git command, not written to disk, and force-pushes or pushes to the default branch are refused.
+Here's the deal:
+
+- The VM only sees that session's folder under `~/.capri/sandbox`. Your home folder stays out of reach.
+- Inside the VM the agent is root, so it can install whatever it needs.
+- When the run ends, the VM is stopped and thrown away. Chats keep their folder between replies, but get a new VM each time, so anything installed outside the folder disappears.
+- The base image gets built the first time you need it, and again only when its template changes. The first run takes a while; later ones are quick.
+- Your GitHub token is passed to each git command, never saved to disk. Force-pushes and pushes to the default branch get refused.
 
 ## Turning it off
 
-The sandbox can be turned off in Settings, but then commands run directly on your Mac as your user, with access to everything you can read and change. Only do that for repositories and models you trust.
+You can switch the sandbox off in Settings. Just know that commands then run right on your Mac, as you, with access to everything you have. Only do this with repos and models you trust.
 
-## Cleanup
+## Cleaning up
 
-`uv run cleanup-sandboxes` in `backend/` lists VMs and folders left behind by crashes; add `--delete` to remove them. See [backend/README.md](../backend/README.md).
+If something crashes, a VM or folder might get left behind. Run `uv run cleanup-sandboxes` in `backend/` to see what's lying around, and add `--delete` to sweep it up. Details in [backend/README.md](../backend/README.md).
 
-Implementation details: [architecture.md](architecture.md#sandbox-design-and-implementation).
+Curious how it all works under the hood? See [architecture.md](architecture.md#sandbox-design-and-implementation).
