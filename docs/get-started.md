@@ -4,10 +4,10 @@ Let's get capri up and running. It takes about ten minutes, most of it waiting f
 
 ## 1. Install it
 
-You'll need a Mac with Apple silicon.
+You'll need a Mac, with Apple silicon or Intel.
 
 1. Install [Lima](https://lima-vm.io), which runs the sandbox VMs: `brew install lima`.
-2. Grab the latest `.dmg` or `.pkg` from the [GitHub releases](https://github.com/danangan/loom.code/releases) and install it like any other app.
+2. Grab the latest `.dmg` for your Mac from the [GitHub releases](https://github.com/danangan/loom.code/releases): `arm64` for Apple silicon, `x64` for Intel. Then install it like any other app.
 3. Open capri.
 
 Prefer building it yourself? See [development.md](development.md).

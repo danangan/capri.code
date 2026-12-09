@@ -23,7 +23,7 @@ Every task and chat gets its own little sandbox VM to play in. It only sees its 
 
 ## What you need
 
-- **A Mac with Apple silicon.** That's what we test on. Intel Macs might work, but no promises.
+- **A Mac**, with Apple silicon or Intel. We test on Apple silicon; the Intel build is newer.
 - An OpenAI-compatible LLM server.
 - A GitHub personal access token.
 - [Lima](https://lima-vm.io), for the sandbox VMs.

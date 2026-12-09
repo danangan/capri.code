@@ -10,6 +10,15 @@ mkdir -p "$OUTPUT"
 # The app restarts the worker only when this changes
 node -p "require('$UI/package.json').version" > "$OUTPUT/VERSION"
 
-# cgo, for SQLCipher
+# Tauri's target, which can differ from this Mac's when cross-compiling
+case "$TARGET" in
+  aarch64-apple-darwin) GOARCH=arm64 ;;
+  x86_64-apple-darwin) GOARCH=amd64 ;;
+  *) echo "build-sidecar.sh: unsupported target $TARGET" >&2; exit 1 ;;
+esac
+CLANG_ARCH=${GOARCH/amd64/x86_64}
+
+# cgo, for SQLCipher. Apple's clang builds for either Mac architecture.
 cd "$UI/../backend-go"
-CGO_ENABLED=1 go build -trimpath -o "$OUTPUT/capri-backend-$TARGET" ./cmd/capri
+CGO_ENABLED=1 GOOS=darwin GOARCH=$GOARCH CC="clang -arch $CLANG_ARCH" \
+  go build -trimpath -o "$OUTPUT/capri-backend-$TARGET" ./cmd/capri

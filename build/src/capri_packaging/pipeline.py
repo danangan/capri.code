@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-import platform
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -34,7 +34,7 @@ class App:
 def find_repo(start: Path) -> Path:
     for path in (start, *start.parents):
         if (path / "ui/src-tauri/tauri.conf.json").is_file() and (
-            path / "backend/pyproject.toml"
+            path / "backend-go/go.mod"
         ).is_file():
             return path
     raise BuildError(f"{start} is not inside the capri repository")
@@ -55,8 +55,34 @@ def load_app(repo: Path, app_path: Path | None = None) -> App:
         product=product,
         version=version,
         identifier=conf["identifier"],
-        arch="arm64" if platform.machine() == "arm64" else "x64",
+        arch=app_arch(app_path),
     )
+
+
+# lipo's names -> the installer's
+ARCH_NAMES = {"arm64": "arm64", "x86_64": "x64"}
+
+
+def app_arch(app_path: Path) -> str:
+    """The architecture the app's executable is built for, which can differ from this
+    machine's when it was cross-compiled."""
+    info = plistlib.loads((app_path / "Contents/Info.plist").read_bytes())
+    executable = app_path / "Contents/MacOS" / info["CFBundleExecutable"]
+    result = subprocess.run(
+        ["lipo", "-archs", str(executable)], check=False, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        raise BuildError(
+            f"can't read the architecture of {executable}: {result.stderr.strip()}"
+        )
+    archs = result.stdout.split()
+    if len(archs) > 1:
+        return "universal"
+    if archs[0] not in ARCH_NAMES:
+        raise BuildError(
+            f"{executable} is for {archs[0]}, which isn't a Mac architecture"
+        )
+    return ARCH_NAMES[archs[0]]
 
 
 def locate_app(repo: Path, product: str) -> Path:

@@ -1,9 +1,9 @@
 name: Release
 
 # Push a tag that matches ui/package.json's version, such as v0.1.0, on a commit that CI
-# ran on in main, to publish a GitHub release with the DMG and its SHA-256
-# checksum. A tag with a hyphen, such as v0.1.0-beta.1, makes a prerelease. The release
-# waits for that CI run, then signs and packages the app it built, so it ships what CI
+# ran on in main, to publish a GitHub release with a DMG for Apple Silicon (arm64) and
+# one for Intel (x64), and their SHA-256 checksums. A tag with a hyphen, such as v0.1.0-beta.1, makes a prerelease. The release
+# waits for that CI run, then signs and packages the apps it built, so it ships what CI
 # tested.
 #
 # Signing and notarizing are optional. Without these secrets, the app is signed ad hoc,
@@ -91,13 +91,22 @@ jobs:
         with:
           uv: true
 
-      - name: Download the app CI built
+      - name: Download the apps CI built
         uses: actions/download-artifact@v4
         with:
-          name: capri-app
+          pattern: capri-app-*
+          path: apps
           run-id: ${{ needs.verify.outputs.ci-run }}
           github-token: ${{ github.token }}
-      - run: tar -xzf capri-app.tar.gz
+      # apps/capri-app-<arch>/capri-app.tar.gz -> apps/<arch>/Capri.app
+      - name: Unpack the apps
+        run: |
+          for archive in apps/capri-app-*/capri-app.tar.gz; do
+            arch=$(basename "$(dirname "$archive")"); arch=${arch#capri-app-}
+            mkdir -p "apps/$arch"
+            tar -xzf "$archive" -C "apps/$arch"
+          done
+          ls apps/*/Capri.app > /dev/null
 
       - name: Import the signing certificate
         if: env.APPLE_SIGNING_IDENTITY != ''
@@ -125,14 +134,17 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm "$certificate"
 
-      - name: Sign and package the DMG
+      # Each DMG is named after its app's architecture, such as Capri-1.2.0-x64.dmg
+      - name: Sign and package the DMGs
         working-directory: build
         run: |
-          args=(--skip-build --app "$GITHUB_WORKSPACE/Capri.app" --formats dmg)
-          if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
-            args+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
-          fi
-          uv run package "${args[@]}"
+          for app in "$GITHUB_WORKSPACE"/apps/*/Capri.app; do
+            args=(--skip-build --app "$app" --formats dmg)
+            if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+              args+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
+            fi
+            uv run package "${args[@]}"
+          done
 
       - name: Notarize
         if: env.APPLE_SIGNING_IDENTITY != ''
@@ -160,7 +172,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.verify.outputs.prerelease }}
         run: |
-          flags=(--verify-tag --generate-notes --title "capri ${GITHUB_REF_NAME#v}")
+          flags=(--verify-tag --generate-notes --title "Capri ${GITHUB_REF_NAME#v}")
           if [ "$PRERELEASE" = true ]; then
             flags+=(--prerelease)
           fi

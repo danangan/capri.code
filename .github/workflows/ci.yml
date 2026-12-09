@@ -72,30 +72,48 @@ jobs:
         run: pnpm run landing:build
 
   bundle:
-    name: Bundle the desktop app
+    name: Bundle the desktop app (${{ matrix.arch }})
     needs: [backend, ui]
+    # An Apple Silicon runner builds both: Apple's toolchain cross-compiles the Intel app
     runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+          - target: x86_64-apple-darwin
+            arch: x64
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
           node: true
           rust: true
+          rust-cache-key: ${{ matrix.target }}
           go: true
 
       # beforeBuildCommand builds the frontend and the backend sidecar. Only the .app:
       # the release makes the installers from it.
       - name: Build the app
         working-directory: ui
-        run: pnpm tauri build --bundles app
+        run: pnpm tauri build --target ${{ matrix.target }} --bundles app
+
+      - name: Check the app's architecture
+        run: |
+          macos=ui/src-tauri/target/${{ matrix.target }}/release/bundle/macos/Capri.app/Contents/MacOS
+          for file in "$macos"/*; do
+            archs=$(lipo -archs "$file")
+            echo "$file: $archs"
+            [ "$archs" = "${{ matrix.target == 'x86_64-apple-darwin' && 'x86_64' || 'arm64' }}" ]
+          done
 
       # Artifacts lose file modes, which the app's executables need
       - name: Archive the app
-        run: tar -czf capri-app.tar.gz -C ui/src-tauri/target/release/bundle/macos Capri.app
+        run: tar -czf capri-app.tar.gz -C ui/src-tauri/target/${{ matrix.target }}/release/bundle/macos Capri.app
 
       - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
-          name: capri-app
+          name: capri-app-${{ matrix.arch }}
           path: capri-app.tar.gz
           if-no-files-found: error

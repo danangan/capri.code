@@ -11,6 +11,9 @@ inputs:
   rust:
     description: Rust, with ui/src-tauri's build cache
     default: "false"
+  rust-cache-key:
+    description: Separates Rust build caches, such as one for each target
+    default: ""
   go:
     description: Go, with the Go backend's build cache
     default: "false"
@@ -45,10 +48,13 @@ runs:
       uses: dtolnay/rust-toolchain@master
       with:
         toolchain: 1.100.1
+        # Both Mac architectures, as in ui/src-tauri/rust-toolchain.toml
+        targets: aarch64-apple-darwin,x86_64-apple-darwin
     - if: inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
         workspaces: ui/src-tauri -> target
+        key: ${{ inputs.rust-cache-key }}
 
     - if: inputs.go == 'true'
       uses: actions/setup-go@v5
