@@ -3,11 +3,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from shared import start_next_run, task_service
 
-from loom_code.core.api.router import create_task_router
-from loom_code.core.tasks.dto import TaskDTO, TaskStatus
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.service import TaskService
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.api.router import create_task_router
+from capri.core.tasks.dto import TaskDTO, TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.service import TaskService
+from capri.core.tasks.task_store import TaskStore
 
 
 def test_running_tasks_are_kept(tmp_path):

@@ -4,12 +4,12 @@ the name resolves to whichever conftest.py loaded first."""
 from pathlib import Path
 from unittest.mock import patch
 
-from loom_code.core.config import Config
-from loom_code.core.tasks.dto import RunDTO
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.service import TaskService
-from loom_code.core.tasks.task_store import TaskStore
-from loom_code.core.worker import worker
+from capri.core.config import Config
+from capri.core.tasks.dto import RunDTO
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.service import TaskService
+from capri.core.tasks.task_store import TaskStore
+from capri.core.worker import worker
 
 DEFAULT_MODEL = "default-model"
 API_TOKEN = "test-token"

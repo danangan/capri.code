@@ -8,13 +8,13 @@ import pytest
 from shared import do_run, start_next_run, task_service, worker_config
 from sqlalchemy.exc import OperationalError
 
-from loom_code.core.settings.dto import LLMConfig
-from loom_code.core.settings.store import open_user_config_store
-from loom_code.core.tasks.dto import TaskDTO, TaskStatus
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.task_store import TaskStore
-from loom_code.core.worker import worker
-from loom_code.core.worker.process_lock import process_lock
+from capri.core.settings.dto import LLMConfig
+from capri.core.settings.store import open_user_config_store
+from capri.core.tasks.dto import TaskDTO, TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
+from capri.core.worker import worker
+from capri.core.worker.process_lock import process_lock
 
 REQUEST = TaskDTO(instruction="Fix the bug", repos=["owner/repo"], model="model-a")
 
@@ -198,7 +198,7 @@ def test_lock_blocks_other_processes_until_the_process_dies(tmp_path):
     path = tmp_path / "worker.lock"
     script = (
         "import sys, pathlib\n"
-        "from loom_code.core.worker.process_lock import process_lock\n"
+        "from capri.core.worker.process_lock import process_lock\n"
         "with process_lock(pathlib.Path(sys.argv[1])):\n"
         "    print('locked', flush=True)\n"
         "    sys.stdin.read()\n"

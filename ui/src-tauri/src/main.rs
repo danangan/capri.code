@@ -7,6 +7,7 @@ use tauri::{Manager, RunEvent};
 
 use sidecar::{api::Api, worker::Worker, Sidecar};
 
+mod legacy;
 mod logs;
 mod migrate;
 mod sidecar;
@@ -44,6 +45,10 @@ fn main() {
             let app = app.handle().clone();
             thread::spawn(move || {
                 let state = app.state::<AppState>();
+                if let Err(e) = legacy::run(&app) {
+                    eprintln!("could not move the data from before the rename: {e}");
+                    return;
+                }
                 for sidecar in &state.sidecars {
                     if let Err(e) = sidecar.stop_for_upgrade(&app) {
                         eprintln!("could not stop a sidecar before the upgrade: {e}");

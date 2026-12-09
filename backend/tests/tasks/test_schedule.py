@@ -3,11 +3,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from shared import start_next_run, task_service
 
-from loom_code.core.db.engine import connect
-from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.schedule import next_run
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.db.engine import connect
+from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.schedule import next_run
+from capri.core.tasks.task_store import TaskStore
 
 TASK = {"instruction": "Update packages", "repos": ["owner/repo"], "model": "model-a"}
 HOURLY = TaskDTO(**(TASK | {"schedule": "0 * * * *"}))

@@ -1,9 +1,9 @@
 import pytest
 import requests
 
-from loom_code.core.agent.context import AgentContext
-from loom_code.core.agent.tools.git import _refusal
-from loom_code.core.git.command import refused_push
+from capri.core.agent.context import AgentContext
+from capri.core.agent.tools.git import _refusal
+from capri.core.git.command import refused_push
 
 PROTECTED = {"main", "dev"}
 

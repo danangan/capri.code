@@ -12,8 +12,8 @@ class GiteaHelper:
         gitea: GiteaTestContainer,
         username: str,
         git_base_url: str,
-        author_name: str = "loom-code",
-        author_email: str = "loom-code@localhost",
+        author_name: str = "capri",
+        author_email: str = "capri@localhost",
     ):
         self._gitea = gitea
         self._username = username

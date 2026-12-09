@@ -3,7 +3,7 @@ import os
 import pytest
 from shared import API_TOKEN
 
-from loom_code.core.api.token import TOKEN_ENV, take_token
+from capri.core.api.token import TOKEN_ENV, take_token
 
 
 def endpoints(client):

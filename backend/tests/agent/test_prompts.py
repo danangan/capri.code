@@ -3,8 +3,8 @@ from langchain.messages import AIMessage, HumanMessage
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from shared import do_run, start_next_run, task_service
 
-from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
-from loom_code.core.agent.prompts import (
+from capri.core.agent.chat import ChatAgent, ChatAgentConfig
+from capri.core.agent.prompts import (
     BASE_PROMPT,
     CHAT_PROMPT,
     RESULTS_PROMPT,
@@ -12,15 +12,15 @@ from loom_code.core.agent.prompts import (
     TASK_RULES_PROMPT,
     TITLE_PROMPT,
 )
-from loom_code.core.agent.task import TaskAgent
-from loom_code.core.api.router.tasks import Task as TaskRequest
-from loom_code.core.api_integration.dto import ApiIntegration
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
-from loom_code.core.settings.dto import LLMConfig
-from loom_code.core.skills.dto import Skill
-from loom_code.core.tasks.dto import RunStatus, TaskDTO
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.agent.task import TaskAgent
+from capri.core.api.router.tasks import Task as TaskRequest
+from capri.core.api_integration.dto import ApiIntegration
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.settings.dto import LLMConfig
+from capri.core.skills.dto import Skill
+from capri.core.tasks.dto import RunStatus, TaskDTO
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
 
 CUSTOM = "You write haikus. Use {braces} and {repo} as they are."
 WRAPPED_CUSTOM = (
@@ -74,12 +74,12 @@ def make_agent(monkeypatch, tmp_path, seen):
             return super()._generate(messages, *args, **kwargs)
 
     monkeypatch.setattr(
-        "loom_code.core.agent.task.init_chat_model",
+        "capri.core.agent.task.init_chat_model",
         lambda **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
     monkeypatch.setattr(
-        "loom_code.core.agent.chat.init_chat_model",
+        "capri.core.agent.chat.init_chat_model",
         lambda **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
@@ -249,7 +249,7 @@ def test_custom_prompt_with_a_repo(make_agent, seen):
 
 
 def test_title_prompt_opening_is_unchanged():
-    # fake-llm.mjs in the verify-loom-code skill matches it
+    # fake-llm.mjs in the verify-capri skill matches it
     assert TITLE_PROMPT.startswith("You write titles for chats.")
 
 

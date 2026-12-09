@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "capri",
   "version": "../package.json",
-  "identifier": "com.loom-code.desktop",
+  "identifier": "com.capri.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:3000",
@@ -33,7 +33,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["binaries/loom-code-backend"],
+    "externalBin": ["binaries/capri-backend"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

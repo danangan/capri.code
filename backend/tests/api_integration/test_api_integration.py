@@ -5,15 +5,15 @@ from types import SimpleNamespace
 import pytest
 from langchain_core.tools import StructuredTool
 
-from loom_code.core.agent.context import AgentContext
-from loom_code.core.agent.tools.api_integration import (
+from capri.core.agent.context import AgentContext
+from capri.core.agent.tools.api_integration import (
     IntegrationError,
     build_command,
     build_url,
     create_api_tools,
 )
-from loom_code.core.api_integration.dto import ApiIntegration, NewApiIntegration
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.api_integration.dto import ApiIntegration, NewApiIntegration
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
 
 SECRET = "glpat-secret-token"
 BODY = {

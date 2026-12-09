@@ -6,15 +6,15 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import messages_to_dict
 from shared import do_run, start_next_run, task_service, worker_config
 
-from loom_code.core.agent.prompts import RESUME_PROMPT
-from loom_code.core.agent.task import TaskAgent
-from loom_code.core.db.engine import connect
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
-from loom_code.core.settings.dto import LLMConfig
-from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.task_store import TaskStore
-from loom_code.core.worker import worker
+from capri.core.agent.prompts import RESUME_PROMPT
+from capri.core.agent.task import TaskAgent
+from capri.core.db.engine import connect
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.settings.dto import LLMConfig
+from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
+from capri.core.worker import worker
 
 REQUEST = TaskDTO(instruction="Fix the bug", repos=["owner/repo"], model="model-a")
 HOURLY = TaskDTO(
@@ -171,7 +171,7 @@ def test_a_continued_agent_answers_interrupted_tool_calls(tmp_path, monkeypatch)
             return super()._generate(messages, *args, **kwargs)
 
     monkeypatch.setattr(
-        "loom_code.core.agent.task.init_chat_model",
+        "capri.core.agent.task.init_chat_model",
         lambda **kwargs: Model(messages=iter([AIMessage("Done")])),
     )
     call = {"name": "run_command", "args": {"command": "ls"}, "id": "call"}

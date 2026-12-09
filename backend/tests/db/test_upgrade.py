@@ -11,24 +11,24 @@ from alembic.autogenerate import produce_migrations
 from alembic.runtime.migration import MigrationContext
 from shared import start_next_run
 
-from loom_code.core.db import schema
-from loom_code.core.db.autogenerate import (
+from capri.core.db import schema
+from capri.core.db.autogenerate import (
     compare_type,
     ignore_nullable_primary_keys,
 )
-from loom_code.core.db.engine import connect, create_sqlite_engine, is_plaintext
-from loom_code.core.db.metadata import metadata
-from loom_code.core.db.schema import (
+from capri.core.db.engine import connect, create_sqlite_engine, is_plaintext
+from capri.core.db.metadata import metadata
+from capri.core.db.schema import (
     OutdatedDatabaseError,
     backup_path,
     migrate,
     needs_upgrade,
     upgrade,
 )
-from loom_code.core.security.encryption import database_key
-from loom_code.core.tasks.dto import TaskDTO, TaskStatus
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.security.encryption import database_key
+from capri.core.tasks.dto import TaskDTO, TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
 
 FIRST_REVISION = "0001_baseline"
 
@@ -268,11 +268,11 @@ def test_migrate_command_upgrades_and_the_api_refuses_until_then(outdated, backu
     env = {
         **os.environ,
         "DATABASE_PATH": str(outdated),
-        "LOOM_CODE_ENV_FILE": os.devnull,
-        "LOOM_CODE_API_TOKEN": "x" * 32,
+        "CAPRI_ENV_FILE": os.devnull,
+        "CAPRI_API_TOKEN": "x" * 32,
     }
     api = subprocess.run(
-        [sys.executable, "-c", "from loom_code.core.api import run; run()"],
+        [sys.executable, "-c", "from capri.core.api import run; run()"],
         check=False,
         env=env,
         capture_output=True,
@@ -282,7 +282,7 @@ def test_migrate_command_upgrades_and_the_api_refuses_until_then(outdated, backu
     assert api.returncode != 0
     assert "Run `main db migrate` first" in api.stderr
 
-    migrate_command = [sys.executable, "-m", "loom_code.main", "db", "migrate"]
+    migrate_command = [sys.executable, "-m", "capri.main", "db", "migrate"]
     subprocess.run(
         migrate_command, env=env, stdin=subprocess.DEVNULL, check=True, timeout=60
     )

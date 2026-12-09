@@ -13,8 +13,8 @@ use super::{utils, Sidecar};
 const NAME: &str = "api";
 const MAX_ATTEMPTS: u32 = 5;
 const INITIAL_DELAY: Duration = Duration::from_secs(1);
-/// Must match backend/src/loom_code/core/app/token.py
-const TOKEN_ENV: &str = "LOOM_CODE_API_TOKEN";
+/// Must match backend/src/capri/core/app/token.py
+const TOKEN_ENV: &str = "CAPRI_API_TOKEN";
 
 const HOST: &str = "127.0.0.1";
 

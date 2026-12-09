@@ -1,6 +1,6 @@
 import pytest
 
-from loom_code.core.git.github import ForeignURLError, GitHubHelper, check_api_url
+from capri.core.git.github import ForeignURLError, GitHubHelper, check_api_url
 
 
 def unused_config():

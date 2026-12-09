@@ -124,7 +124,7 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
     let mut command = if tauri::is_dev() {
         let mut command = Command::new("uv");
         command
-            .args(["run", "python", "-m", "loom_code.main"])
+            .args(["run", "python", "-m", "capri.main"])
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"));
         command
     } else {
@@ -137,8 +137,8 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
         command
             .current_dir(&config_dir)
             .env("PATH", format!("{path}:/opt/homebrew/bin:/usr/local/bin"));
-        if env::var_os("LOOM_CODE_ENV_FILE").is_none() {
-            command.env("LOOM_CODE_ENV_FILE", config_dir.join(".env"));
+        if env::var_os("CAPRI_ENV_FILE").is_none() {
+            command.env("CAPRI_ENV_FILE", config_dir.join(".env"));
         }
         command
     };
@@ -148,7 +148,7 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
 
 /// The backend that's bundled with the built app.
 fn binary_path() -> io::Result<PathBuf> {
-    let name = format!("loom-code-backend{}", env::consts::EXE_SUFFIX);
+    let name = format!("capri-backend{}", env::consts::EXE_SUFFIX);
     Ok(tauri::utils::platform::current_exe()?.with_file_name(name))
 }
 

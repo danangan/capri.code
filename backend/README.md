@@ -1,6 +1,6 @@
-# loom.code backend
+# capri backend
 
-The FastAPI server and worker behind loom.code, built with LangChain. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to an `agent/` branch, with a pull request when asked.
+The FastAPI server and worker behind capri, built with LangChain. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to an `agent/` branch, with a pull request when asked.
 
 ## GitHub authentication
 
@@ -23,17 +23,17 @@ UI at http://localhost:3001 (override with `GITEA_HTTP_PORT`), SSH on `GITEA_SSH
 
 ## Evals
 
-End-to-end [DeepEval](https://deepeval.com/docs/getting-started) suite in [src/loom_code/tests/evals](src/loom_code/tests/evals). Each golden in `.dataset.json` is a task on a fresh copy of a fixture repo ([evals/repo_fixtures](src/loom_code/tests/evals/repo_fixtures)) pushed to a Gitea testcontainer; the agent runs in a real Lima sandbox and is scored on task completion, step efficiency, correctness of the PR diff, and whether the repo's tests pass on the PR branch. Requires Podman/Docker, Lima, and `.env`.
+End-to-end [DeepEval](https://deepeval.com/docs/getting-started) suite in [src/capri/tests/evals](src/capri/tests/evals). Each golden in `.dataset.json` is a task on a fresh copy of a fixture repo ([evals/repo_fixtures](src/capri/tests/evals/repo_fixtures)) pushed to a Gitea testcontainer; the agent runs in a real Lima sandbox and is scored on task completion, step efficiency, correctness of the PR diff, and whether the repo's tests pass on the PR branch. Requires Podman/Docker, Lima, and `.env`.
 
 ```sh
 # at most 2 in parallel on 18 GB RAM (one 4 GB VM each)
-uv run deepeval test run src/loom_code/tests/evals/test_loom_code.py -n 2 --identifier <purpose>
+uv run deepeval test run src/capri/tests/evals/test_capri.py -n 2 --identifier <purpose>
 
 # regenerate goldens from the fixture repos
-uv run python src/loom_code/tests/evals/generate_dataset.py
+uv run python src/capri/tests/evals/generate_dataset.py
 ```
 
-Tests and evals never use the app's database (`~/.loom-code/data/`). Each test process uses its own temporary folder, which is deleted afterwards. For evals, its database has the agent's LLM server from `LLM_BASE_URL` and `LLM_API_KEY` in `.env`.
+Tests and evals never use the app's database (`~/.capri/data/`). Each test process uses its own temporary folder, which is deleted afterwards. For evals, its database has the agent's LLM server from `LLM_BASE_URL` and `LLM_API_KEY` in `.env`.
 
 Configure the judge with the `EVAL_JUDGE_*` settings in `.env` (see [.env.example](.env.example)). `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. Traces and PR diffs are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Plain `pytest` skips evals.
 
@@ -41,7 +41,7 @@ Configure the judge with the `EVAL_JUDGE_*` settings in `.env` (see [.env.exampl
 
 Runs and deleted chats leave their folders behind, and sometimes a stopped Lima VM. This command removes the ones unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
 
-It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. If the app uses a different `.env`, set `LOOM_CODE_ENV_FILE` to that file first.
+It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. If the app uses a different `.env`, set `CAPRI_ENV_FILE` to that file first.
 
 ```sh
 uv run cleanup-sandboxes           # preview

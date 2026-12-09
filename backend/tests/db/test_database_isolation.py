@@ -4,11 +4,11 @@ import sys
 import pytest
 from shared import APP_DATA_DIR
 
-from loom_code.core.chats.store import ChatStore
-from loom_code.core.config import Config
-from loom_code.core.db.system_data import SystemDataStore
-from loom_code.core.settings.store import open_user_config_store
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.chats.store import ChatStore
+from capri.core.config import Config
+from capri.core.db.system_data import SystemDataStore
+from capri.core.settings.store import open_user_config_store
+from capri.core.tasks.task_store import TaskStore
 
 SETTINGS = {
     "LLM_MODEL": "model",
@@ -30,7 +30,7 @@ def test_config_uses_the_test_database(settings, test_database_path):
 
 
 def test_subprocesses_use_the_test_database(settings, test_database_path):
-    code = "from loom_code.core.config import Config; print(Config().database_path)"
+    code = "from capri.core.config import Config; print(Config().database_path)"
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )

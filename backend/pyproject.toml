@@ -1,5 +1,5 @@
 [project]
-name = "loom-code"
+name = "capri"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -25,9 +25,9 @@ dependencies = [
 ]
 
 [project.scripts]
-api = "loom_code.app:api"
-worker = "loom_code.worker:worker"
-cleanup-sandboxes = "loom_code.core.sandbox.cleanup:main"
+api = "capri.app:api"
+worker = "capri.worker:worker"
+cleanup-sandboxes = "capri.core.sandbox.cleanup:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

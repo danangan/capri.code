@@ -1,6 +1,6 @@
 # macOS packaging
 
-Builds [loom.code](../ui/README.md) and packages the `.app` into a DMG and a PKG for Apple silicon Macs.
+Builds [capri](../ui/README.md) and packages the `.app` into a DMG and a PKG for Apple silicon Macs.
 
 ```sh
 cd build
@@ -22,6 +22,6 @@ Output goes to `build/dist`. Requires Node.js, Rust, uv, and Xcode command line 
 For distribution outside the App Store, notarize after signing:
 
 ```sh
-xcrun notarytool submit dist/loom.code-0.1.0-arm64.dmg --keychain-profile <profile> --wait
-xcrun stapler staple dist/loom.code-0.1.0-arm64.dmg
+xcrun notarytool submit dist/capri-0.1.0-arm64.dmg --keychain-profile <profile> --wait
+xcrun stapler staple dist/capri-0.1.0-arm64.dmg
 ```

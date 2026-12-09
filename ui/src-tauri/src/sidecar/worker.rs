@@ -23,7 +23,7 @@ use super::{utils, Sidecar};
 use crate::logs;
 
 const NAME: &str = "worker";
-const BINARY: &str = "loom-code-backend";
+const BINARY: &str = "capri-backend";
 /// The app's version from package.json, set by build.rs. Empty if the backend hasn't been
 /// packaged, such as in development.
 const VERSION: &str = env!("BACKEND_VERSION");
@@ -53,7 +53,7 @@ impl Sidecar for Worker {
         let (program, args, working_dir) = if tauri::is_dev() {
             let backend =
                 Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend")).canonicalize()?;
-            let args = ["run", "python", "-m", "loom_code.main", "worker", "start"];
+            let args = ["run", "python", "-m", "capri.main", "worker", "start"];
             (find_in_path("uv")?, args.to_vec(), backend)
         } else {
             let config_dir = app.path().app_config_dir()?;
@@ -151,7 +151,7 @@ fn is_current(app: &AppHandle) -> Result<bool, Box<dyn Error>> {
 /// Removes it, and waits for it to stop. Its SIGTERM handler stops it at once,
 /// interrupting any run or reply. The next worker deletes their VMs and marks them as
 /// failed.
-fn kill(label: &str) -> Result<(), Box<dyn Error>> {
+pub(crate) fn kill(label: &str) -> Result<(), Box<dyn Error>> {
     let pid = job_pid(label);
     // Removing the job first stops launchd from starting it again
     LaunchdServiceManager::user().uninstall(ServiceUninstallCtx {
@@ -211,14 +211,14 @@ fn environment(app: &AppHandle) -> Result<Dictionary, Box<dyn Error>> {
     };
     env.insert("PATH".into(), path.into());
     env.insert("PYTHONUNBUFFERED".into(), "1".into());
-    for name in ["LOOM_CODE_ENV_FILE", "DATABASE_PATH"] {
+    for name in ["CAPRI_ENV_FILE", "DATABASE_PATH"] {
         if let Ok(value) = env::var(name) {
             env.insert(name.into(), value.into());
         }
     }
-    if !tauri::is_dev() && !env.contains_key("LOOM_CODE_ENV_FILE") {
+    if !tauri::is_dev() && !env.contains_key("CAPRI_ENV_FILE") {
         let file = app.path().app_config_dir()?.join(".env");
-        env.insert("LOOM_CODE_ENV_FILE".into(), path_value(&file));
+        env.insert("CAPRI_ENV_FILE".into(), path_value(&file));
     }
     Ok(env)
 }
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     #[ignore]
     fn kill_stops_the_job_and_its_children() {
-        let label = format!("com.loom-code.test-kill-{}", std::process::id());
+        let label = format!("com.capri.test-kill-{}", std::process::id());
         let script = "sleep 300 & wait";
         let mut plist = Dictionary::new();
         plist.insert("Label".into(), label.clone().into());

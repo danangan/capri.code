@@ -6,9 +6,9 @@ from harness import BASE_BRANCH, OWNER
 from settings import ChatAgentSettings, TaskAgentSettings
 from utils.test_container import GiteaTestContainer
 
-from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
-from loom_code.core.agent.task import TaskAgent
-from loom_code.core.sandbox.lima import LimaSandboxProvider
+from capri.core.agent.chat import ChatAgent, ChatAgentConfig
+from capri.core.agent.task import TaskAgent
+from capri.core.sandbox.lima import LimaSandboxProvider
 
 # Fixture repos are agent inputs, not tests of this project.
 collect_ignore = ["repo_fixtures"]

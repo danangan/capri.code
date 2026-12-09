@@ -8,7 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
-from loom_code.core.agent.middleware import create_context_middleware
+from capri.core.agent.middleware import create_context_middleware
 
 CONTEXT_WINDOW = 32_768
 TASK = "Repository: owner/repo\nBase branch: main\n\nTask:\nFix the bug"

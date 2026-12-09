@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from loom_code.core.sandbox import base_vm
-from loom_code.core.sandbox.lima import LimaSandboxProvider
+from capri.core.sandbox import base_vm
+from capri.core.sandbox.lima import LimaSandboxProvider
 
 # Each VM is a file that contains its status
 FAKE_LIMACTL = f"""#!{sys.executable}
@@ -87,14 +87,14 @@ def test_base_is_only_built_for_the_first_sandbox(lima):
     base = base_vm.get_base_vm()
     assert lima.vms() == {
         base: "Stopped",
-        "loom-code-sandbox-first": "Running",
-        "loom-code-sandbox-second": "Running",
+        "capri-sandbox-first": "Running",
+        "capri-sandbox-second": "Running",
     }
     assert len(lima.calls("create")) == 1
     # Only its own folder is shared
-    workspace = Path.home() / ".loom-code/sandbox/second"
+    workspace = Path.home() / ".capri/sandbox/second"
     assert lima.calls("clone")[1] == (
-        f"clone --tty=false --mount-only={workspace}:w {base} loom-code-sandbox-second"
+        f"clone --tty=false --mount-only={workspace}:w {base} capri-sandbox-second"
     )
 
     provider.stop("first")
@@ -112,11 +112,11 @@ def test_processes_that_need_it_at_once_build_it_once(lima):
 
 @pytest.mark.parametrize("command", ["start", "shell", "stop", "rename"])
 def test_failed_build_is_not_used_and_can_be_retried(lima, command):
-    lima.add("loom-code-base-old")
+    lima.add("capri-base-old")
     lima.fail(command)
     with pytest.raises(RuntimeError, match="fake error"):
         base_vm.get_base_vm()
-    assert lima.vms() == {"loom-code-base-old": "Stopped"}
+    assert lima.vms() == {"capri-base-old": "Stopped"}
 
     (lima.root / "fail").unlink()
     name = base_vm.get_base_vm()
@@ -124,7 +124,7 @@ def test_failed_build_is_not_used_and_can_be_retried(lima, command):
 
 
 def test_changed_template_replaces_only_the_old_base(lima, tmp_path, monkeypatch):
-    lima.add("loom-code-sandbox-running", "Running")
+    lima.add("capri-sandbox-running", "Running")
     lima.add("someone-elses-vm")
     old = base_vm.get_base_vm()
 
@@ -135,7 +135,7 @@ def test_changed_template_replaces_only_the_old_base(lima, tmp_path, monkeypatch
     assert new != old
     assert lima.vms() == {
         new: "Stopped",
-        "loom-code-sandbox-running": "Running",
+        "capri-sandbox-running": "Running",
         "someone-elses-vm": "Stopped",
     }
 
@@ -149,7 +149,7 @@ def test_leftover_build_is_replaced(lima):
 def test_discard_deletes_a_leftover_build_but_not_an_active_one(lima):
     lima.add(base_vm.BUILDING, "Running")
     script = (
-        "from loom_code.core.sandbox import base_vm\n"
+        "from capri.core.sandbox import base_vm\n"
         "with base_vm._lock(wait=True):\n"
         "    print('locked', flush=True)\n"
         "    input()\n"

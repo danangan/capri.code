@@ -5,15 +5,15 @@ from threading import Thread
 import pytest
 from shared import DEFAULT_MODEL
 
-from loom_code.core.agent.task import TaskAgent
-from loom_code.core.llm import (
+from capri.core.agent.task import TaskAgent
+from capri.core.llm import (
     LLMClient,
     LLMNotConfiguredError,
     LLMUnavailableError,
     pick_default_model,
 )
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
-from loom_code.core.settings.dto import LLMConfig
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.settings.dto import LLMConfig
 
 TASK = {"instruction": "Fix the bug", "repo": "owner/repo"}
 
@@ -172,9 +172,7 @@ def test_agent_uses_the_task_model(monkeypatch):
         used.append(kwargs["model"])
         raise StopEarly
 
-    monkeypatch.setattr(
-        "loom_code.core.agent.task.init_chat_model", fake_init_chat_model
-    )
+    monkeypatch.setattr("capri.core.agent.task.init_chat_model", fake_init_chat_model)
     with pytest.raises(StopEarly):
         TaskAgent(
             "id",

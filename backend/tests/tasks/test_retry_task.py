@@ -1,6 +1,6 @@
 import pytest
 
-from loom_code.core.tasks.dto import TaskStatus
+from capri.core.tasks.dto import TaskStatus
 
 
 def test_retry_failed_task(client, task_store):

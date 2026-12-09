@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 from shared import start_next_run, task_service
 
-from loom_code.core.chats.store import ChatStore
-from loom_code.core.sandbox import cleanup
-from loom_code.core.sandbox.lima import VM_PREFIX, WORKSPACE_DIR
-from loom_code.core.tasks.dto import RunStatus, TaskDTO
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.chats.store import ChatStore
+from capri.core.sandbox import cleanup
+from capri.core.sandbox.lima import VM_PREFIX, WORKSPACE_DIR
+from capri.core.tasks.dto import RunStatus, TaskDTO
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
 
 OLD = 48
 RECENT = 2

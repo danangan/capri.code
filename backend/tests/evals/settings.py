@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from loom_code.core.settings.dto import LLMConfig
+from capri.core.settings.dto import LLMConfig
 
 EVALS_DIR = Path(__file__).parent
 DATASET_PATH = EVALS_DIR / ".dataset.json"

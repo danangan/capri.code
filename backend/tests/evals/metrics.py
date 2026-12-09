@@ -18,7 +18,7 @@ def _create_judge() -> DeepEvalBaseLLM:
 
 judge = _create_judge()
 
-LOOM_CODE_METRICS = [
+CAPRI_METRICS = [
     SlimTraceTaskCompletionMetric(model=judge, threshold=0.7),
     SlimTraceStepEfficiencyMetric(model=judge, threshold=0.5),
     GEval(

@@ -7,20 +7,20 @@ from fastapi.testclient import TestClient
 from langchain.messages import AIMessage
 from shared import API_TOKEN, APP_DATA_DIR, DEFAULT_MODEL
 
-from loom_code.core.agent.chat import Done, Step, Token
-from loom_code.core.api.api import _create_app as create_app
-from loom_code.core.api_integration.service import ApiIntegrationService
-from loom_code.core.api_integration.store import ApiIntegrationStore
-from loom_code.core.chats.store import ChatStore
-from loom_code.core.config import Config
-from loom_code.core.db.store import BaseStore
-from loom_code.core.git.dto import Repository
-from loom_code.core.git.github import GitHubUnavailableError
-from loom_code.core.llm import LLMUnavailableError, pick_default_model
-from loom_code.core.settings.store import open_cipher, open_user_config_store
-from loom_code.core.skills.dto import ExtractionResult, SkillImportError
-from loom_code.core.skills.store import SkillStore
-from loom_code.core.tasks.dto import TaskStatus
+from capri.core.agent.chat import Done, Step, Token
+from capri.core.api.api import _create_app as create_app
+from capri.core.api_integration.service import ApiIntegrationService
+from capri.core.api_integration.store import ApiIntegrationStore
+from capri.core.chats.store import ChatStore
+from capri.core.config import Config
+from capri.core.db.store import BaseStore
+from capri.core.git.dto import Repository
+from capri.core.git.github import GitHubUnavailableError
+from capri.core.llm import LLMUnavailableError, pick_default_model
+from capri.core.settings.store import open_cipher, open_user_config_store
+from capri.core.skills.dto import ExtractionResult, SkillImportError
+from capri.core.skills.store import SkillStore
+from capri.core.tasks.dto import TaskStatus
 
 collect_ignore = ["evals"]
 
@@ -37,7 +37,7 @@ def test_database_path() -> Generator[Path]:
         open_store(self, path, *args, **kwargs)
 
     # Not tmp_path_factory, which would keep the evals' API key after the run
-    with TemporaryDirectory(prefix="loom-code-test-") as folder:
+    with TemporaryDirectory(prefix="capri-test-") as folder:
         path = Path(folder) / "test.db"
         with pytest.MonkeyPatch.context() as monkeypatch:
             monkeypatch.setenv("DATABASE_PATH", str(path))
@@ -231,7 +231,7 @@ class FakeChatAgent:
 
 @pytest.fixture
 def chat_agent(monkeypatch):
-    from loom_code.core.chats import service
+    from capri.core.chats import service
 
     agent = FakeChatAgent()
     monkeypatch.setattr(service, "ChatAgent", lambda *args, **kwargs: agent)
@@ -249,7 +249,7 @@ def client(
     chat_agent,
 ):
     """The real stores use tmp_path/test.db, like the store fixtures."""
-    from loom_code.core.api import api as app
+    from capri.core.api import api as app
 
     monkeypatch.setattr(app, "TaskStore", lambda path: task_store)
     # It also has the runs

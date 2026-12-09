@@ -8,18 +8,18 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from pydantic import Field
 
-from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
-from loom_code.core.api.router.chats import _stream
-from loom_code.core.chats import service as service_module
-from loom_code.core.chats.dto import ChatRepos, NewChat, ReplyStatus
-from loom_code.core.chats.service import (
+from capri.core.agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
+from capri.core.api.router.chats import _stream
+from capri.core.chats import service as service_module
+from capri.core.chats.dto import ChatRepos, NewChat, ReplyStatus
+from capri.core.chats.service import (
     INTERRUPTED,
     ChatBusyError,
     ChatNotFoundError,
     ChatService,
 )
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
-from loom_code.core.settings.dto import LLMConfig
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.settings.dto import LLMConfig
 
 
 class FakeAgent:
@@ -451,7 +451,7 @@ def make_agent(monkeypatch):
         model = FakeModel(messages=iter(replies), seen=[], tools=[])
         for module in ("task", "chat"):
             monkeypatch.setattr(
-                f"loom_code.core.agent.{module}.init_chat_model", lambda **kwargs: model
+                f"capri.core.agent.{module}.init_chat_model", lambda **kwargs: model
             )
 
         def create(chat_id, repos, base_branch, model_name):
@@ -522,9 +522,7 @@ def test_real_agent_streams_its_reply(monkeypatch, tmp_path):
     model = FakeModel(
         messages=iter([AIMessage("Hello there")]), disable_streaming=False
     )
-    monkeypatch.setattr(
-        "loom_code.core.agent.chat.init_chat_model", lambda **kwargs: model
-    )
+    monkeypatch.setattr("capri.core.agent.chat.init_chat_model", lambda **kwargs: model)
     agent = ChatAgent(
         "id",
         [],

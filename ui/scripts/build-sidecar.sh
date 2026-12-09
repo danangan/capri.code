@@ -13,15 +13,15 @@ mkdir -p build "$OUTPUT"
 node -p "require('$UI/package.json').version" > build/VERSION
 # LangChain loads providers by name, so PyInstaller can't detect them
 uv run pyinstaller --noconfirm --onefile \
-  --name "loom-code-backend-$TARGET" \
+  --name "capri-backend-$TARGET" \
   --paths src \
   --collect-all deepeval \
-  --add-data "$PWD/src/loom_code/core/sandbox/base.yaml:loom_code/core/sandbox" \
-  --add-data "$PWD/src/loom_code/core/db/migrations:loom_code/core/db/migrations" \
-  --add-data "$PWD/build/VERSION:loom_code" \
+  --add-data "$PWD/src/capri/core/sandbox/base.yaml:capri/core/sandbox" \
+  --add-data "$PWD/src/capri/core/db/migrations:capri/core/db/migrations" \
+  --add-data "$PWD/build/VERSION:capri" \
   --collect-submodules langchain_openai \
   --collect-submodules tiktoken_ext \
   --specpath build --workpath build \
   --distpath "$OUTPUT" \
-  src/loom_code/main.py
+  src/capri/main.py
 cp build/VERSION "$OUTPUT/VERSION"

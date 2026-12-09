@@ -5,7 +5,7 @@ import sys
 
 SCRIPT = (
     "import sys, time, types\n"
-    "from loom_code.core.worker import worker\n"
+    "from capri.core.worker import worker\n"
     "def start(self):\n"
     "    print('busy', flush=True)\n"
     "    time.sleep(60)\n"
@@ -30,7 +30,7 @@ def test_worker_kills_its_process_group_on_sigterm(tmp_path):
         env={
             "PATH": "/usr/bin:/bin",
             "DATABASE_PATH": str(tmp_path / "test.db"),
-            "LOOM_CODE_ENV_FILE": str(env_file),
+            "CAPRI_ENV_FILE": str(env_file),
         },
     )
     try:

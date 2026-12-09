@@ -11,7 +11,7 @@ import pytest
 from runner import GOLDEN_IDS, GOLDENS, evaluate
 from utils.test_container import GiteaTestContainer
 
-from loom_code.core.agent.task import TaskAgent
+from capri.core.agent.task import TaskAgent
 
 
 @pytest.mark.parametrize("golden", GOLDENS, ids=GOLDEN_IDS)

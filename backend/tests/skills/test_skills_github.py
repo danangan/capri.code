@@ -4,9 +4,9 @@ import tarfile
 import pytest
 import requests
 
-from loom_code.core.skills import github
-from loom_code.core.skills.dto import SkillImportError
-from loom_code.core.skills.github import fetch_files, parse_url
+from capri.core.skills import github
+from capri.core.skills.dto import SkillImportError
+from capri.core.skills.github import fetch_files, parse_url
 
 REPO = "https://github.com/owner/repo"
 

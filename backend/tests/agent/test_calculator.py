@@ -1,6 +1,6 @@
 import pytest
 
-from loom_code.core.agent.tools.calculator import calculator
+from capri.core.agent.tools.calculator import calculator
 
 
 @pytest.mark.parametrize(

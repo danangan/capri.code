@@ -8,16 +8,16 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from loom_code.core.agent.task import TaskAgent
-from loom_code.core.sandbox.lima import LimaSandboxProvider
-from loom_code.core.sandbox.provider import create_sandbox_provider
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
-from loom_code.core.settings.dto import LLMConfig, SandboxConfig
+from capri.core.agent.task import TaskAgent
+from capri.core.sandbox.lima import LimaSandboxProvider
+from capri.core.sandbox.provider import create_sandbox_provider
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.settings.dto import LLMConfig, SandboxConfig
 
 
 @pytest.fixture
 def root(tmp_path):
-    return tmp_path / ".loom-code"
+    return tmp_path / ".capri"
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def provider(root):
 def test_default_folder(monkeypatch, tmp_path):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     WorkspaceSandboxProvider().create("task")
-    assert (tmp_path / ".loom-code" / "sandbox" / "task").is_dir()
+    assert (tmp_path / ".capri" / "sandbox" / "task").is_dir()
 
 
 def test_commands_run_in_the_task_folder_which_is_kept(provider, root):
@@ -120,7 +120,7 @@ def test_agent_uses_its_provider_and_adds_its_instructions(monkeypatch, root):
         AIMessage("done"),
     ]
     monkeypatch.setattr(
-        "loom_code.core.agent.task.init_chat_model",
+        "capri.core.agent.task.init_chat_model",
         lambda **kwargs: FakeModel(messages=iter(replies)),
     )
     agent = TaskAgent(
@@ -167,7 +167,7 @@ def test_lima_runs_commands_as_root_in_the_task_folder(monkeypatch, tmp_path):
             "limactl",
             "shell",
             f"--workdir={tmp_path / 'task'}",
-            "loom-code-sandbox-task",
+            "capri-sandbox-task",
             *("sudo", "--set-home", "bash", "-lc", "echo $HOME"),
         ]
     ]
@@ -176,7 +176,7 @@ def test_lima_runs_commands_as_root_in_the_task_folder(monkeypatch, tmp_path):
 @pytest.mark.parametrize("stop_fails", [False, True])
 def test_lima_vm_is_deleted_even_if_it_cannot_be_stopped(monkeypatch, stop_fails):
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
-    running = {"loom-code-sandbox-task"}
+    running = {"capri-sandbox-task"}
 
     def run(args, **kwargs):
         _, command, *options = args

@@ -1,5 +1,5 @@
 ----------------------------- MODULE VmCleanup -----------------------------
-\* Who still has to delete each Lima VM? Paths are in backend/src/loom_code.
+\* Who still has to delete each Lima VM? Paths are in backend/src/capri.
 \* A step here is one DB transaction, limactl command, or change to a process.
 EXTENDS FiniteSets
 

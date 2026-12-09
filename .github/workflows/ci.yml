@@ -111,7 +111,7 @@ jobs:
       - name: Upload bundle
         uses: actions/upload-artifact@v4
         with:
-          name: loom-code-macos
+          name: capri-macos
           path: |
             ui/src-tauri/target/release/bundle/**
           if-no-files-found: error

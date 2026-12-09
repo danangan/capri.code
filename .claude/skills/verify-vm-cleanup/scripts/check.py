@@ -19,7 +19,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parents[1]
 REPO = SKILL.parents[2]
 PYTHON = REPO / "backend/.venv/bin/python"
-PACKAGE = "backend/src/loom_code"
+PACKAGE = "backend/src/capri"
 MODEL = SKILL / "model"
 RESULTS = SKILL / "results"
 
@@ -103,7 +103,7 @@ def check_coverage(source: Path) -> list[str]:
             text=True,
         )
         old = symbols(shown.stdout) if shown.returncode == 0 else {}
-        path = source / "loom_code" / file
+        path = source / "capri" / file
         new = symbols(path.read_text()) if path.exists() else {}
         changed += [
             f"{file}: {name}"

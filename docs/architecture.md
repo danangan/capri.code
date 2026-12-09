@@ -31,22 +31,22 @@ flowchart TB
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
-| API | [core/app](../backend/src/loom_code/core/app) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [core/app/router](../backend/src/loom_code/core/app/router), are token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.py](../backend/src/loom_code/core/chats/service.py)). |
-| Worker | [core/worker](../backend/src/loom_code/core/worker) | Does due or pending task runs on a thread, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
-| Agent | [core/agent](../backend/src/loom_code/core/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared LangChain `create_agent` loop with tools, prompts, middleware, model selection, and the sandbox lifecycle. |
-| Database | [core/db](../backend/src/loom_code/core/db) | SQLAlchemy store base and engine, Alembic migrations, upgrades from before Alembic, app-generated data (encryption salt). |
-| Sandbox | [core/sandbox](../backend/src/loom_code/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
-| Git/GitHub | [core/git](../backend/src/loom_code/core/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
-| Settings | [core/settings](../backend/src/loom_code/core/settings) | Single-row user config: LLM, GitHub, sandbox. Secrets encrypted at rest. |
-| API integrations | [core/api_integration](../backend/src/loom_code/core/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.py](../backend/src/loom_code/core/agent/tools/api_integration.py). |
-| Skills | [core/skills](../backend/src/loom_code/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
-| Security | [core/security](../backend/src/loom_code/core/security) | Fernet encryption, secret redaction, private file permissions. |
-| Entry points | [app.py](../backend/src/loom_code/app.py), [worker.py](../backend/src/loom_code/worker.py), [db.py](../backend/src/loom_code/db.py), [main.py](../backend/src/loom_code/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/loom_code/core/agent/chat.py) and [core/agent/task.py](../backend/src/loom_code/core/agent/task.py) builds each agent. |
+| API | [core/app](../backend/src/capri/core/app) | FastAPI app on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [core/app/router](../backend/src/capri/core/app/router), are token-authenticated CRUD for tasks, runs, chats, settings, variables, integrations, and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.py](../backend/src/capri/core/chats/service.py)). |
+| Worker | [core/worker](../backend/src/capri/core/worker) | Does due or pending task runs on a thread, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
+| Agent | [core/agent](../backend/src/capri/core/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared LangChain `create_agent` loop with tools, prompts, middleware, model selection, and the sandbox lifecycle. |
+| Database | [core/db](../backend/src/capri/core/db) | SQLAlchemy store base and engine, Alembic migrations, upgrades from before Alembic, app-generated data (encryption salt). |
+| Sandbox | [core/sandbox](../backend/src/capri/core/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
+| Git/GitHub | [core/git](../backend/src/capri/core/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
+| Settings | [core/settings](../backend/src/capri/core/settings) | Single-row user config: LLM, GitHub, sandbox. Secrets encrypted at rest. |
+| API integrations | [core/api_integration](../backend/src/capri/core/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.py](../backend/src/capri/core/agent/tools/api_integration.py). |
+| Skills | [core/skills](../backend/src/capri/core/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
+| Security | [core/security](../backend/src/capri/core/security) | Fernet encryption, secret redaction, private file permissions. |
+| Entry points | [app.py](../backend/src/capri/app.py), [worker.py](../backend/src/capri/worker.py), [db.py](../backend/src/capri/db.py), [main.py](../backend/src/capri/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/capri/core/agent/chat.py) and [core/agent/task.py](../backend/src/capri/core/agent/task.py) builds each agent. |
 
 ### Process and concurrency model
 
 - The API and worker are separate processes sharing one SQLite file.
-- One worker, and one API doing replies, at a time, enforced by an `flock` on `loom-code.worker.lock` and `loom-code.replies.lock` ([process_lock.py](../backend/src/loom_code/core/process_lock.py)). An API that's stopping finishes its reply's current step while the next one waits.
+- One worker, and one API doing replies, at a time, enforced by an `flock` on `capri.worker.lock` and `capri.replies.lock` ([process_lock.py](../backend/src/capri/core/process_lock.py)). An API that's stopping finishes its reply's current step while the next one waits.
 - One task run at a time. Chat replies run at the same time as it and as each other, each with its own VM.
 - The worker scans every 60 seconds when idle. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another.
 - On SIGTERM, the worker marks its run `interrupted`, then kills its process group, including its commands. Ctrl-C lets the worker's current run finish.
@@ -55,7 +55,7 @@ flowchart TB
 
 ### API surface
 
-All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust shell creates a new token each launch and passes it to the API in `LOOM_CODE_API_TOKEN`; the UI gets it with the `api_token` command. `TrustedHostMiddleware` blocks DNS rebinding; CORS is limited to localhost origins.
+All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust shell creates a new token each launch and passes it to the API in `CAPRI_API_TOKEN`; the UI gets it with the `api_token` command. `TrustedHostMiddleware` blocks DNS rebinding; CORS is limited to localhost origins.
 
 | Prefix | Routes |
 | --- | --- |
@@ -69,15 +69,15 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 ## Database models
 
-One SQLite database at `~/.loom-code/data/loom-code.db`, accessed with the [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/). Each domain package (such as `core/chats`) has its tables in `db_models.py` and its store in `store.py`, which subclasses [`BaseStore`](../backend/src/loom_code/core/db/store.py). Its `service.py` uses the store with the types in `dto.py`. A router in `core/api/router/` validates requests with its own API models, converts them with `to_dto()`, and only calls the service. Fields are repeated in each layer on purpose. [core/db/metadata.py](../backend/src/loom_code/core/db/metadata.py) lists every table for Alembic:
+One SQLite database at `~/.capri/data/capri.db`, accessed with the [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/). Each domain package (such as `core/chats`) has its tables in `db_models.py` and its store in `store.py`, which subclasses [`BaseStore`](../backend/src/capri/core/db/store.py). Its `service.py` uses the store with the types in `dto.py`. A router in `core/api/router/` validates requests with its own API models, converts them with `to_dto()`, and only calls the service. Fields are repeated in each layer on purpose. [core/db/metadata.py](../backend/src/capri/core/db/metadata.py) lists every table for Alembic:
 
-- A new connection per session (`NullPool`), so API threads don't share one ([engine.py](../backend/src/loom_code/core/db/engine.py)).
+- A new connection per session (`NullPool`), so API threads don't share one ([engine.py](../backend/src/capri/core/db/engine.py)).
 - `_session()` begins with `BEGIN`. `_transaction()` begins with `BEGIN IMMEDIATE`, for anything that reads before it writes: a deferred transaction that has read fails at once, instead of waiting, if the other process is writing.
 - Check-then-write operations that must be atomic, like `claim_reply` and `delete_task`, are single `UPDATE`/`DELETE` statements run through `rows_changed`.
 - 30-second busy timeout for the other process.
 - Timestamps stored as fixed-width UTC text so they sort correctly.
 - The database file is `chmod 600` because `user_config` holds encrypted secrets.
-- The whole file is encrypted with [SQLCipher](https://github.com/sqlcipher/sqlcipher) (the `sqlcipher3` driver). Its raw key is derived with HKDF from `loom-code.key`, so connections skip SQLCipher's key derivation. Without that key file, or with another one, opening it raises `DatabaseKeyError`. `db migrate` encrypts a plaintext database from an older version with `sqlcipher_export`, and the API refuses one until then. Upgrade backups are encrypted with the same key, and plaintext ones from older upgrades are deleted.
+- The whole file is encrypted with [SQLCipher](https://github.com/sqlcipher/sqlcipher) (the `sqlcipher3` driver). Its raw key is derived with HKDF from `capri.key`, so connections skip SQLCipher's key derivation. Without that key file, or with another one, opening it raises `DatabaseKeyError`. `db migrate` encrypts a plaintext database from an older version with `sqlcipher_export`, and the API refuses one until then. Upgrade backups are encrypted with the same key, and plaintext ones from older upgrades are deleted.
 
 ```mermaid
 erDiagram
@@ -90,7 +90,7 @@ Standalone tables: `user_config`, `api_integrations`, `skills`, `system_data`.
 
 ### tasks
 
-[core/tasks/db_models.py](../backend/src/loom_code/core/tasks/db_models.py)
+[core/tasks/db_models.py](../backend/src/capri/core/tasks/db_models.py)
 
 | Column | Notes |
 | --- | --- |
@@ -117,7 +117,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 ### chats and chat_messages
 
-[core/chats/db_models.py](../backend/src/loom_code/core/chats/db_models.py)
+[core/chats/db_models.py](../backend/src/capri/core/chats/db_models.py)
 
 - `chats` holds the repo set, base branch, model, and a JSON `history` (the summarized message list).
 - `chat_messages` holds every message with `role`, `content`, `status`, a JSON `steps` list of tool calls, and `in_history`.
@@ -128,7 +128,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 A single row (`id = 1`) holding JSON for `llm`, `github`, `sandbox`, and `agent` (the default model). Secret fields (`llm.api_key`, `github.api_token`) are Fernet-encrypted. If a secret can't be decrypted, or a section no longer validates (such as a saved GitHub App), that whole section is dropped from the returned config so the user can re-enter it.
 
-The Fernet key is derived from a random salt in `system_data` plus `~/.loom-code/data/loom-code.key`. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
+The Fernet key is derived from a random salt in `system_data` plus `~/.capri/data/capri.key`. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
 
 ### api_integrations
 
@@ -146,10 +146,10 @@ Key-value store for app-generated data. Currently the encryption salt.
 
 ### Versioning and upgrades
 
-- [Alembic](https://alembic.sqlalchemy.org/) migrations live in [db/migrations/versions](../backend/src/loom_code/core/db/migrations/versions). `0001_baseline` is the schema of version 8, the last before Alembic.
+- [Alembic](https://alembic.sqlalchemy.org/) migrations live in [db/migrations/versions](../backend/src/capri/core/db/migrations/versions). `0001_baseline` is the schema of version 8, the last before Alembic.
 - The Alembic revision is the database's version. Databases from before Alembic can't be upgraded, and are refused.
-- A store opening a new database migrates it to the latest revision. Opening one at any other revision raises `OutdatedDatabaseError` ([schema.py](../backend/src/loom_code/core/db/schema.py)).
-- [schema.py](../backend/src/loom_code/core/db/schema.py) creates new databases, and upgrades older ones in one transaction, after backing up the file to `loom-code.db.before-<revision>`.
+- A store opening a new database migrates it to the latest revision. Opening one at any other revision raises `OutdatedDatabaseError` ([schema.py](../backend/src/capri/core/db/schema.py)).
+- [schema.py](../backend/src/capri/core/db/schema.py) creates new databases, and upgrades older ones in one transaction, after backing up the file to `capri.db.before-<revision>`.
 - To change a table, edit its domain's `db_models.py`, then generate a migration from `backend/` against a scratch database ([alembic.ini](../backend/alembic.ini)): `uv run alembic upgrade head && uv run alembic revision --autogenerate --rev-id 0004_<name> -m "<what changes>"`. Review it, since SQLite changes often need batch mode. `test_tables_match_the_migrations` fails until the migration matches the tables.
 - The Rust shell stops a worker of another version, which marks its run `interrupted`, then runs `main db migrate`, then starts the API and worker, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
 
@@ -159,7 +159,7 @@ The sandbox is the boundary between agent commands and the host. It is chosen pe
 
 ### Provider protocol
 
-[core/agent/context.py](../backend/src/loom_code/core/agent/context.py)
+[core/agent/context.py](../backend/src/capri/core/agent/context.py)
 
 ```python
 class SandboxProviderProtocol(Protocol):
@@ -174,24 +174,24 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Selection
 
-[sandbox/provider.py](../backend/src/loom_code/core/sandbox/provider.py) `create_sandbox_provider` picks:
+[sandbox/provider.py](../backend/src/capri/core/sandbox/provider.py) `create_sandbox_provider` picks:
 
 1. `sandbox.enabled == false` → `WorkspaceSandboxProvider` (no isolation).
 2. Otherwise → `LimaSandboxProvider`.
 
 ### Lifecycle
 
-- Tools call `ensure_sandbox(context)` before every command ([tools/sandbox.py](../backend/src/loom_code/core/agent/tools/sandbox.py)).
+- Tools call `ensure_sandbox(context)` before every command ([tools/sandbox.py](../backend/src/capri/core/agent/tools/sandbox.py)).
 - Creation is guarded by a lock. `sandbox_created` is set before `create()` so a failed start is still cleaned up; `sandbox_ready` is set after.
-- `agent_context`, in [context.py](../backend/src/loom_code/core/agent/context.py), is a context manager for a task run. On exit it calls `AgentContext.close`, which sets `closed`, so no new sandbox can start, then calls `provider.stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
+- `agent_context`, in [context.py](../backend/src/capri/core/agent/context.py), is a context manager for a task run. On exit it calls `AgentContext.close`, which sets `closed`, so no new sandbox can start, then calls `provider.stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.
 
 ### Lima provider
 
-[core/sandbox/lima.py](../backend/src/loom_code/core/sandbox/lima.py)
+[core/sandbox/lima.py](../backend/src/capri/core/sandbox/lima.py)
 
-- Workspace: `~/.loom-code/sandbox/<id>`.
-- VM name: `loom-code-sandbox-<first 12 chars of id>`. The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
+- Workspace: `~/.capri/sandbox/<id>`.
+- VM name: `capri-sandbox-<first 12 chars of id>`. The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
 - `create`: `limactl clone --mount-only=<workspace>:w <base-vm> <name>`, then `limactl start`. Only the workspace is mounted, writable.
 - `run_command`: `limactl shell --workdir=<workspace> <name> sudo --set-home bash -lc <command>`, captured with `subprocess.run`. Commands run as root.
 - `stop`: `limactl stop`, then always `limactl delete --force`.
@@ -199,20 +199,20 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 ### Base VM
 
-[core/sandbox/base_vm.py](../backend/src/loom_code/core/sandbox/base_vm.py), [base.yaml](../backend/src/loom_code/core/sandbox/base.yaml)
+[core/sandbox/base_vm.py](../backend/src/capri/core/sandbox/base_vm.py), [base.yaml](../backend/src/capri/core/sandbox/base.yaml)
 
-- The base VM name is `loom-code-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
-- Built once under an `flock` on `~/.loom-code/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
-- Build steps: create `loom-code-base-building`, start with a 30-minute timeout, run a check script (gcc, git, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
-- After a successful build, older `loom-code-base-*` VMs are deleted.
-- The template uses Debian 13 with `mounts: []` so Lima doesn't mount the home folder. Provisioning installs build tools, Python, Go, Node.js, and Rust, and writes `/etc/loom-code-sandbox` as a done marker so it doesn't reinstall on every boot.
-- `discard_unfinished_build()` deletes a leftover `loom-code-base-building` if the process that was building it was killed.
+- The base VM name is `capri-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
+- Built once under an `flock` on `~/.capri/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
+- Build steps: create `capri-base-building`, start with a 30-minute timeout, run a check script (gcc, git, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
+- After a successful build, older `capri-base-*` VMs are deleted.
+- The template uses Debian 13 with `mounts: []` so Lima doesn't mount the home folder. Provisioning installs build tools, Python, Go, Node.js, and Rust, and writes `/etc/capri-sandbox` as a done marker so it doesn't reinstall on every boot.
+- `discard_unfinished_build()` deletes a leftover `capri-base-building` if the process that was building it was killed.
 
 ### Workspace provider (sandbox off)
 
-[core/sandbox/workspace.py](../backend/src/loom_code/core/sandbox/workspace.py)
+[core/sandbox/workspace.py](../backend/src/capri/core/sandbox/workspace.py)
 
-Gives each id a folder under `~/.loom-code/sandbox` and runs `bash -lc` directly as the current user. The environment is trimmed to `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, locale, and `TERM`, plus:
+Gives each id a folder under `~/.capri/sandbox` and runs `bash -lc` directly as the current user. The environment is trimmed to `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, locale, and `TERM`, plus:
 
 - `PATH` with the backend's virtualenv removed, so tasks can't change the backend's packages.
 - `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, and `GIT_CEILING_DIRECTORIES` pointing at the sandbox root.
@@ -223,13 +223,13 @@ There is no isolation: the agent can read and change anything the user can. The 
 
 - Lima mounts only the workspace; the home folder is not visible.
 - Git credentials are injected per command as an `http.https://github.com/.extraheader`, not written to disk.
-- `refused_push` in [git/command.py](../backend/src/loom_code/core/git/command.py) parses a shell command into git invocations and refuses force-pushes, remote branch/tag deletion, pushes without a branch, and pushes to the base or default branch. Risky git config (`alias.*`, `remote.*`, `push.*`) is refused too.
+- `refused_push` in [git/command.py](../backend/src/capri/core/git/command.py) parses a shell command into git invocations and refuses force-pushes, remote branch/tag deletion, pushes without a branch, and pushes to the base or default branch. Risky git config (`alias.*`, `remote.*`, `push.*`) is refused too.
 - `call_github_api` only allows `https://api.github.com`, so a prompt injection can't send the token elsewhere.
 - Tool results pass through `SecretRedactionMiddleware`, which replaces detected secrets before they reach the model, and the agent is told not to use the placeholder.
 
 ### Cleanup
 
-[core/sandbox/cleanup.py](../backend/src/loom_code/core/sandbox/cleanup.py), run as `uv run cleanup-sandboxes`
+[core/sandbox/cleanup.py](../backend/src/capri/core/sandbox/cleanup.py), run as `uv run cleanup-sandboxes`
 
 - Groups VMs and workspace folders by the id prefix they share.
 - A sandbox is stale when its VM is missing or stopped and its last modified time is older than 24 hours (configurable with `--hours`).

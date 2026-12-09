@@ -5,11 +5,11 @@ import pytest
 import sqlcipher3
 from pydantic import SecretStr
 
-from loom_code.core.db.engine import connect
-from loom_code.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
-from loom_code.core.settings.store import NotConfiguredError, open_user_config_store
-from loom_code.core.tasks.dto import TaskDTO
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.db.engine import connect
+from capri.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
+from capri.core.settings.store import NotConfiguredError, open_user_config_store
+from capri.core.tasks.dto import TaskDTO
+from capri.core.tasks.task_store import TaskStore
 
 LLM = {"api_url": "http://llm/v1", "api_key": "llm-secret"}
 

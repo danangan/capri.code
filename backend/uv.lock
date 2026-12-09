@@ -204,6 +204,67 @@ wheels = [
 ]
 
 [[package]]
+name = "capri"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "alembic" },
+    { name = "beautifulsoup4" },
+    { name = "cronsim" },
+    { name = "cryptography" },
+    { name = "deepeval" },
+    { name = "fastapi", extra = ["standard"] },
+    { name = "httpx" },
+    { name = "langchain" },
+    { name = "langchain-openai" },
+    { name = "openai" },
+    { name = "pydantic-settings" },
+    { name = "requests" },
+    { name = "sqlalchemy" },
+    { name = "sqlcipher3" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "anthropic" },
+    { name = "deepeval" },
+    { name = "pyinstaller" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "testcontainers" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.20.1" },
+    { name = "beautifulsoup4", specifier = ">=4.15.0" },
+    { name = "cronsim", specifier = ">=2.6" },
+    { name = "cryptography", specifier = ">=50.0.2" },
+    { name = "deepeval", specifier = ">=4.3.6" },
+    { name = "fastapi", extras = ["standard"], specifier = ">=0.165.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "langchain", specifier = ">=1.5.2" },
+    { name = "langchain-openai", specifier = ">=1.8.5" },
+    { name = "openai", specifier = ">=3.60.0" },
+    { name = "pydantic-settings", specifier = ">=2.16.3" },
+    { name = "requests", specifier = ">=2.34.2" },
+    { name = "sqlalchemy", specifier = ">=2.1.9" },
+    { name = "sqlcipher3", specifier = ">=0.6.5" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "anthropic", specifier = ">=2.13.0" },
+    { name = "deepeval", specifier = ">=4.3.6" },
+    { name = "pyinstaller", specifier = ">=6.22.3" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
+    { name = "testcontainers", specifier = ">=4.15.0" },
+    { name = "ty", specifier = ">=0.0.109" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
@@ -1010,67 +1071,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/34/96/8b1ed7d37bae1f9cd9bd42a4588d26d3855ea80a5932294101feef09cad2/langsmith-0.16.1.tar.gz", hash = "sha256:20f09ff3cc2c26dd0af94a1306c988e48e46bdea2268d8e24f63bfd54f10e6a8", size = 5124903, upload-time = "2026-11-23T20:32:24.686Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/63/79/b2b50b0a6c6ac21c85411d4c5f02e27a5ea965c73ec2836011930d28e65b/langsmith-0.16.1-py3-none-any.whl", hash = "sha256:6d7ca07f254839309b6f797062271f5447c25112eda0cec9a0e7606eef77d5ee", size = 1037706, upload-time = "2026-11-23T20:32:22.367Z" },
-]
-
-[[package]]
-name = "loom-code"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "alembic" },
-    { name = "beautifulsoup4" },
-    { name = "cronsim" },
-    { name = "cryptography" },
-    { name = "deepeval" },
-    { name = "fastapi", extra = ["standard"] },
-    { name = "httpx" },
-    { name = "langchain" },
-    { name = "langchain-openai" },
-    { name = "openai" },
-    { name = "pydantic-settings" },
-    { name = "requests" },
-    { name = "sqlalchemy" },
-    { name = "sqlcipher3" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "anthropic" },
-    { name = "deepeval" },
-    { name = "pyinstaller" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "testcontainers" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = ">=1.20.1" },
-    { name = "beautifulsoup4", specifier = ">=4.15.0" },
-    { name = "cronsim", specifier = ">=2.6" },
-    { name = "cryptography", specifier = ">=50.0.2" },
-    { name = "deepeval", specifier = ">=4.3.6" },
-    { name = "fastapi", extras = ["standard"], specifier = ">=0.165.0" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "langchain", specifier = ">=1.5.2" },
-    { name = "langchain-openai", specifier = ">=1.8.5" },
-    { name = "openai", specifier = ">=3.60.0" },
-    { name = "pydantic-settings", specifier = ">=2.16.3" },
-    { name = "requests", specifier = ">=2.34.2" },
-    { name = "sqlalchemy", specifier = ">=2.1.9" },
-    { name = "sqlcipher3", specifier = ">=0.6.5" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "anthropic", specifier = ">=2.13.0" },
-    { name = "deepeval", specifier = ">=4.3.6" },
-    { name = "pyinstaller", specifier = ">=6.22.3" },
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "ruff", specifier = ">=0.17.6" },
-    { name = "testcontainers", specifier = ">=4.15.0" },
-    { name = "ty", specifier = ">=0.0.109" },
 ]
 
 [[package]]

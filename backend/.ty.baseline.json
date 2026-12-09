@@ -1,7 +1,7 @@
 {
   "version": 0,
   "files": {
-    "src/loom_code/core/agent/agent.py": [
+    "src/capri/core/agent/agent.py": [
       {
         "rule": "invalid-explicit-return",
         "startColumn": 15,
@@ -9,7 +9,7 @@
         "lineCount": 3
       }
     ],
-    "src/loom_code/core/agent/tools.py": [
+    "src/capri/core/agent/tools.py": [
       {
         "rule": "invalid-explicit-return",
         "startColumn": 15,
@@ -23,7 +23,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/core/agent/web_browser.py": [
+    "src/capri/core/agent/web_browser.py": [
       {
         "rule": "missing-union-attribute",
         "startColumn": 52,
@@ -31,7 +31,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/core/chats/replies.py": [
+    "src/capri/core/chats/replies.py": [
       {
         "rule": "not-subscriptable",
         "startColumn": 20,
@@ -39,7 +39,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/agent/test_lazy_sandbox.py": [
+    "src/capri/tests/agent/test_lazy_sandbox.py": [
       {
         "rule": "invalid-assignment",
         "startColumn": 4,
@@ -47,7 +47,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/agent/test_prompts.py": [
+    "src/capri/tests/agent/test_prompts.py": [
       {
         "rule": "unused-ignore-comment",
         "startColumn": 52,
@@ -73,7 +73,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/agent/test_web_browser.py": [
+    "src/capri/tests/agent/test_web_browser.py": [
       {
         "rule": "missing-attribute",
         "startColumn": 12,
@@ -123,7 +123,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/chats/test_chat.py": [
+    "src/capri/tests/chats/test_chat.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 40,
@@ -263,7 +263,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/database/test_upgrade.py": [
+    "src/capri/tests/database/test_upgrade.py": [
       {
         "rule": "not-subscriptable",
         "startColumn": 16,
@@ -271,7 +271,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/git/test_push_guard.py": [
+    "src/capri/tests/git/test_push_guard.py": [
       {
         "rule": "missing-union-attribute",
         "startColumn": 11,
@@ -285,7 +285,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/integrations/conftest.py": [
+    "src/capri/tests/integrations/conftest.py": [
       {
         "rule": "missing-attribute",
         "startColumn": 12,
@@ -341,7 +341,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/integrations/test_integrations.py": [
+    "src/capri/tests/integrations/test_integrations.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 32,
@@ -349,7 +349,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/integrations/test_linear.py": [
+    "src/capri/tests/integrations/test_linear.py": [
       {
         "rule": "unsupported-operator",
         "startColumn": 4,
@@ -363,7 +363,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/integrations/test_sentry.py": [
+    "src/capri/tests/integrations/test_sentry.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 8,
@@ -377,7 +377,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/security/test_redaction.py": [
+    "src/capri/tests/security/test_redaction.py": [
       {
         "rule": "import-not-found",
         "startColumn": 5,
@@ -385,7 +385,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/settings/test_models.py": [
+    "src/capri/tests/settings/test_models.py": [
       {
         "rule": "missing-attribute",
         "startColumn": 12,
@@ -435,7 +435,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/tasks/test_task_logs.py": [
+    "src/capri/tests/tasks/test_task_logs.py": [
       {
         "rule": "import-not-found",
         "startColumn": 5,
@@ -443,7 +443,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/tasks/test_task_store.py": [
+    "src/capri/tests/tasks/test_task_store.py": [
       {
         "rule": "not-subscriptable",
         "startColumn": 11,
@@ -469,7 +469,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/tasks/test_update_task.py": [
+    "src/capri/tests/tasks/test_update_task.py": [
       {
         "rule": "missing-union-attribute",
         "startColumn": 12,
@@ -525,7 +525,7 @@
         "lineCount": 1
       }
     ],
-    "src/loom_code/tests/worker/test_worker.py": [
+    "src/capri/tests/worker/test_worker.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 16,

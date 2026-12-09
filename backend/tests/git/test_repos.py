@@ -4,8 +4,8 @@ import json
 import pytest
 import requests
 
-from loom_code.core.git.github import BASE_URL, GitHubHelper, GitHubUnavailableError
-from loom_code.core.settings.dto import GitHubConfig
+from capri.core.git.github import BASE_URL, GitHubHelper, GitHubUnavailableError
+from capri.core.settings.dto import GitHubConfig
 
 USER_REPOSITORIES = f"{BASE_URL}/user/repos"
 

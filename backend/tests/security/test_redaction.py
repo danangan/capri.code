@@ -8,13 +8,13 @@ from langchain.tools import tool
 from shared import start_next_run, task_service
 from test_context_middleware import CONTEXT_WINDOW, FakeModel
 
-from loom_code.core.agent.chat import _describe
-from loom_code.core.agent.log import MessageLogger
-from loom_code.core.agent.middleware import create_context_middleware
-from loom_code.core.security.redaction import PLACEHOLDER, redact, redact_log
-from loom_code.core.tasks.dto import RunStatus, TaskDTO
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.agent.chat import _describe
+from capri.core.agent.log import MessageLogger
+from capri.core.agent.middleware import create_context_middleware
+from capri.core.security.redaction import PLACEHOLDER, redact, redact_log
+from capri.core.tasks.dto import RunStatus, TaskDTO
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
 
 # Split up, so secret scanners don't report these fake ones
 GITHUB = "ghp" + "_" + "a1B2" * 9

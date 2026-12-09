@@ -7,7 +7,7 @@ from deepeval import assert_test
 from deepeval.dataset import ConversationalGolden, EvaluationDataset, Golden
 from deepeval.tracing import observe, update_current_trace
 from harness import inspect_pull_request, seed_repo
-from metrics import LOOM_CODE_METRICS, PullRequestCheck
+from metrics import CAPRI_METRICS, PullRequestCheck
 from settings import DATASET_PATH, FIXTURES_DIR
 from utils.test_container import GiteaTestContainer
 
@@ -47,4 +47,4 @@ def evaluate(golden: Golden, gitea: GiteaTestContainer, name: str, run_agent: Ru
         return outcome
 
     outcome = run()
-    assert_test(golden=golden, metrics=[*LOOM_CODE_METRICS, PullRequestCheck(outcome)])
+    assert_test(golden=golden, metrics=[*CAPRI_METRICS, PullRequestCheck(outcome)])

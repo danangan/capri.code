@@ -29,7 +29,7 @@ To build and package the app as a macOS DMG and PKG, see [build](../build/README
 cd ../build && uv run package
 ```
 
-The built app needs Lima, unless the sandbox is off. It doesn't include `.env`. On macOS, put it in `~/Library/Application Support/com.loom-code.desktop/`. Set `LOOM_CODE_ENV_FILE` to use a different `.env`. After changing `.env`, restart the app.
+The built app needs Lima, unless the sandbox is off. It doesn't include `.env`. On macOS, put it in `~/Library/Application Support/com.capri.desktop/`. Set `CAPRI_ENV_FILE` to use a different `.env`. After changing `.env`, restart the app.
 
 ## Landing page
 
@@ -74,23 +74,23 @@ Integrations give the agent more tools. There are ones for Confluence, Context7,
 
 ### Sandbox
 
-Each task's or chat's files are in `~/.loom-code/sandbox/<id>`. By default, commands run as root in its own Lima VM, where that's the only shared folder. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
+Each task's or chat's files are in `~/.capri/sandbox/<id>`. By default, commands run as root in its own Lima VM, where that's the only shared folder. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
 
-VMs are clones of a Debian 13 base VM (`loom-code-base-<hash>`) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/loom_code/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
+VMs are clones of a Debian 13 base VM (`capri-base-<hash>`) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
 
 With the sandbox off, commands don't get the backend's environment variables, and git doesn't use your git config. Your Bash login files (such as `~/.bash_profile`) still run, so anything they set is available. Task folders aren't deleted, and background processes can keep running after a task.
 
 ## Data
 
-Tasks, chats, their queues and the settings above are in one SQLite database, `~/.loom-code/data/loom-code.db`. Development and the built app share it, and can't run at the same time. Set `DATABASE_PATH` to change the location, but keep it on a local disk because SQLite's file locks can be unreliable on network drives.
+Tasks, chats, their queues and the settings above are in one SQLite database, `~/.capri/data/capri.db`. Development and the built app share it, and can't run at the same time. Set `DATABASE_PATH` to change the location, but keep it on a local disk because SQLite's file locks can be unreliable on network drives.
 
-When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`main db migrate`) before it starts the API and worker. It first backs up the whole database to `loom-code.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
+When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`main db migrate`) before it starts the API and worker. It first backs up the whole database to `capri.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
 
-The LLM API key and GitHub private key are encrypted ([Fernet](https://cryptography.io/en/latest/fernet/)) with a key derived from a random salt in the database and `loom-code.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page.
+The LLM API key and GitHub private key are encrypted ([Fernet](https://cryptography.io/en/latest/fernet/)) with a key derived from a random salt in the database and `capri.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page.
 
 ## Tasks
 
-A task has runs, and each run has its own logs, folder and VM. A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see [tables.py](../backend/src/loom_code/core/tasks/tables.py)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
+A task has runs, and each run has its own logs, folder and VM. A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see [tables.py](../backend/src/capri/core/tasks/tables.py)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
 
 One run happens at a time. When it's idle, the worker looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
 
@@ -101,16 +101,16 @@ Schedules are stored as cron with the time zone they were created in. They can r
 Each process has a file in [sidecar](src-tauri/src/sidecar/).
 
 - **API:** starts when the app opens, and stops when it quits. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
-- **Worker:** a launchd agent, `com.loom-code.desktop.worker` in `~/Library/LaunchAgents`, so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
+- **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents`, so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
 
-When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.loom-code.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, the agent runs your checkout with `uv`, and is replaced each time the app opens. It keeps running your development code until the built app replaces it.
+When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, the agent runs your checkout with `uv`, and is replaced each time the app opens. It keeps running your development code until the built app replaces it.
 
 Before deleting the app, remove the worker. Earlier versions also installed an `api` agent:
 
 ```sh
 for role in api worker; do
-  launchctl bootout "gui/$(id -u)/com.loom-code.desktop.$role"
-  rm ~/Library/LaunchAgents/com.loom-code.desktop.$role.plist
+  launchctl bootout "gui/$(id -u)/com.capri.desktop.$role"
+  rm ~/Library/LaunchAgents/com.capri.desktop.$role.plist
 done
 ```
 
@@ -122,24 +122,28 @@ If a run or reply is interrupted, such as by a crash, the worker deletes its VM 
 
 Runs can be cancelled. The run stops after the command or LLM call it's waiting for, and its VM is stopped. Branches and pull requests stay on GitHub, and the run's files are kept.
 
-Logs on macOS are in `~/Library/Logs/com.loom-code.desktop/`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
+Logs on macOS are in `~/Library/Logs/com.capri.desktop/`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
 
 ## Network access
 
-Except for the health check (`/healthz`), API requests need `Authorization: Bearer <token>`. The app creates a new token each time it starts and passes it to the API in `LOOM_CODE_API_TOKEN`, which the API removes from its environment. It isn't stored anywhere. This keeps out sandbox VMs, websites and other user accounts, but **not other programs that run as you**, which could read the app's memory.
+Except for the health check (`/healthz`), API requests need `Authorization: Bearer <token>`. The app creates a new token each time it starts and passes it to the API in `CAPRI_API_TOKEN`, which the API removes from its environment. It isn't stored anywhere. This keeps out sandbox VMs, websites and other user accounts, but **not other programs that run as you**, which could read the app's memory.
 
 To run the API without the app, choose a token:
 
 ```sh
 export TOKEN=$(openssl rand -hex 32)
-uv run python -m loom_code.main db migrate
-LOOM_CODE_API_TOKEN=$TOKEN uv run python -m loom_code.main api start
+uv run python -m capri.main db migrate
+CAPRI_API_TOKEN=$TOKEN uv run python -m capri.main api start
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/tasks
 ```
 
 By default, the API only listens on your computer (`HOST`), on port 8000 (`PORT`), and only accepts requests for `127.0.0.1` or `localhost` (`ALLOWED_HOSTS`, a JSON list). The desktop app always uses `127.0.0.1`, and gives the UI the address with the `api_url` command. It doesn't use HTTPS, so don't make it available on a network.
 
 Requests go through Tauri's [HTTP plugin](https://v2.tauri.app/plugin/http-client/), so the UI doesn't work in a regular browser. To change the API's host, update [api.rs](src-tauri/src/sidecar/api.rs) and [capabilities/default.json](src-tauri/capabilities/default.json).
+
+### Before the rename
+
+The app was called loom.code. On its first start, capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.py](../backend/src/capri/legacy.py)).
 
 ## Icons
 

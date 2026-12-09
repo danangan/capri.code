@@ -1,12 +1,12 @@
 import pytest
 from shared import start_next_run, task_service
 
-from loom_code.core.api.router.tasks import Task as TaskRequest
-from loom_code.core.db.orm import to_text
-from loom_code.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
-from loom_code.core.tasks.run_store import RunStore
-from loom_code.core.tasks.schedule import next_run
-from loom_code.core.tasks.task_store import TaskStore
+from capri.core.api.router.tasks import Task as TaskRequest
+from capri.core.db.orm import to_text
+from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.schedule import next_run
+from capri.core.tasks.task_store import TaskStore
 
 ORIGINAL = TaskDTO(
     title="Old title",

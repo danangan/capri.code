@@ -21,7 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 
-VM_PREFIX = "loom-code-sandbox"
+VM_PREFIX = "capri-sandbox"
 TIMEOUT_SECONDS = 60
 PARALLEL = min(8, os.cpu_count() or 1)
 # The worker does runs, and the API replies
@@ -84,8 +84,8 @@ SCENARIOS = {
 
 def install_points(role: str, test_dir: Path):
     """Records each point, and kills this process at the chosen one."""
-    from loom_code.core.db.store import BaseStore
-    from loom_code.core.sandbox import lima
+    from capri.core.db.store import BaseStore
+    from capri.core.sandbox import lima
 
     crash_at = int(os.environ["CRASH_AT"]) if os.environ["CRASH_ROLE"] == role else 0
     labels: list[str] = []
@@ -164,9 +164,9 @@ def hang_once(test_dir: Path, kind: str, text: str, is_stopping) -> None:
 
 def create_task_agent(run, test_dir: Path):
     """Replaces TaskAgent's model. It uses the real agent_context and ensure_sandbox."""
-    from loom_code.core.agent.context import agent_context
-    from loom_code.core.agent.tools.sandbox import ensure_sandbox
-    from loom_code.core.sandbox.lima import LimaSandboxProvider
+    from capri.core.agent.context import agent_context
+    from capri.core.agent.tools.sandbox import ensure_sandbox
+    from capri.core.sandbox.lima import LimaSandboxProvider
 
     class StubTaskAgent:
         def start(self, is_stopping=lambda: False, save_history=lambda _: None):
@@ -184,10 +184,10 @@ def chat_agent_class(test_dir: Path) -> type:
     """Replaces ChatAgent's model. It keeps an AgentContext, as ChatAgent does, and uses
     the real ensure_sandbox."""
     from langchain.messages import AIMessage
-    from loom_code.core.agent.chat import Done, Token
-    from loom_code.core.agent.context import AgentContext
-    from loom_code.core.agent.tools.sandbox import ensure_sandbox
-    from loom_code.core.sandbox.lima import LimaSandboxProvider
+    from capri.core.agent.chat import Done, Token
+    from capri.core.agent.context import AgentContext
+    from capri.core.agent.tools.sandbox import ensure_sandbox
+    from capri.core.sandbox.lima import LimaSandboxProvider
 
     class StubChatAgent:
         def __init__(self, chat_id, *args, **kwargs):
@@ -232,10 +232,10 @@ def child(role: str):
         sys.exit("Refusing to use the real limactl")
 
     skip_tracing()
-    from loom_code import main
-    from loom_code.core.api import api
-    from loom_code.core.chats import service
-    from loom_code.core.worker import process_lock, worker
+    from capri import main
+    from capri.core.api import api
+    from capri.core.chats import service
+    from capri.core.worker import process_lock, worker
 
     check_source(worker.__file__)
     worker.SCAN_SECONDS = 0.2
@@ -303,7 +303,7 @@ class Host:
             "PHASE": phase,
             "CRASH_ROLE": crash_role,
             "CRASH_AT": str(crash_at),
-            "LOOM_CODE_API_TOKEN": API_TOKEN,
+            "CAPRI_API_TOKEN": API_TOKEN,
             "HOST": "127.0.0.1",
             "PORT": str(self.port),
         }
@@ -396,12 +396,12 @@ class Reply:
 
 class Test:
     def __init__(self, folder: str, task: str | None = None, chat: str | None = None):
-        from loom_code.core.sandbox.base_vm import _name
-        from loom_code.core.settings.dto import LLMConfig
-        from loom_code.core.settings.store import open_user_config_store
-        from loom_code.core.tasks.dto import TaskDTO
-        from loom_code.core.tasks.run_store import RunStore
-        from loom_code.core.tasks.task_store import TaskStore
+        from capri.core.sandbox.base_vm import _name
+        from capri.core.settings.dto import LLMConfig
+        from capri.core.settings.store import open_user_config_store
+        from capri.core.tasks.dto import TaskDTO
+        from capri.core.tasks.run_store import RunStore
+        from capri.core.tasks.task_store import TaskStore
 
         self.dir = Path(folder).resolve()
         for name in ("bin", "home", "tmp", "vms"):
@@ -424,7 +424,7 @@ class Test:
             "TEST_DIR": str(self.dir),
             "FAKE_BASE": _name(),
             "DATABASE_PATH": str(database),
-            "LOOM_CODE_ENV_FILE": str(self.dir / "empty.env"),
+            "CAPRI_ENV_FILE": str(self.dir / "empty.env"),
             "DEEPEVAL_DISABLE_DOTENV": "1",
             "DEEPEVAL_TELEMETRY_OPT_OUT": "1",
             "DEBUG": "false",
@@ -645,9 +645,9 @@ def stopped_during_clone(kind: str) -> bool:
 
 
 def main():
-    import loom_code
+    import capri
 
-    check_source(loom_code.__file__)
+    check_source(capri.__file__)
     with ThreadPoolExecutor(PARALLEL) as pool:
         normal = dict(zip(SCENARIOS, pool.map(run_scenario, SCENARIOS)))
         left = [f"{name}: no crash" for name, (_, vms) in normal.items() if vms]

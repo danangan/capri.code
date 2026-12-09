@@ -4,25 +4,25 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from openai import OpenAIError
 from pydantic import ValidationError
 
-from loom_code.core.agent.chat import ChatAgent, ChatAgentConfig
-from loom_code.core.agent.task import TaskAgent
-from loom_code.core.sandbox.workspace import WorkspaceSandboxProvider
-from loom_code.core.security.redaction import PLACEHOLDER
-from loom_code.core.settings.dto import LLMConfig
-from loom_code.core.settings.store import NotConfiguredError
-from loom_code.core.skills import extractor as extractor_module
-from loom_code.core.skills.dto import (
+from capri.core.agent.chat import ChatAgent, ChatAgentConfig
+from capri.core.agent.task import TaskAgent
+from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.security.redaction import PLACEHOLDER
+from capri.core.settings.dto import LLMConfig
+from capri.core.settings.store import NotConfiguredError
+from capri.core.skills import extractor as extractor_module
+from capri.core.skills.dto import (
     SkillDraft,
     SkillImportError,
     SkillUpdate,
     SourceFile,
 )
-from loom_code.core.skills.extractor import (
+from capri.core.skills.extractor import (
     ExtractedSkill,
     ExtractedSkills,
     SkillExtractor,
 )
-from loom_code.core.skills.tool import create_skill_tool
+from capri.core.skills.tool import create_skill_tool
 
 LLM = LLMConfig.model_validate({"api_url": "http://localhost", "api_key": "x"})
 TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz"
@@ -99,11 +99,11 @@ def test_agent_only_gets_enabled_skills(monkeypatch, tmp_path, skill_store, chat
 
     def run(*replies):
         monkeypatch.setattr(
-            "loom_code.core.agent.task.init_chat_model",
+            "capri.core.agent.task.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
         monkeypatch.setattr(
-            "loom_code.core.agent.chat.init_chat_model",
+            "capri.core.agent.chat.init_chat_model",
             lambda **kwargs: Model(messages=iter([*replies, AIMessage("done")])),
         )
         # Created for each reply or run, with the skills enabled then
@@ -264,7 +264,7 @@ def test_skills_api(client, skill_store, skill_extractor, monkeypatch):
 
     fetched = [SourceFile(path="https://github.com/o/r/blob/HEAD/a.md", content="Hi")]
     monkeypatch.setattr(
-        "loom_code.core.skills.service.fetch_files",
+        "capri.core.skills.service.fetch_files",
         lambda url: (fetched, ["b.md: big"]),
     )
     request = {"url": "https://github.com/o/r"}

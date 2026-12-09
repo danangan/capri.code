@@ -5,15 +5,15 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from pydantic import SecretStr
 
-from loom_code.core.db.engine import DatabaseKeyError, connect
-from loom_code.core.db.system_data import SystemDataStore
-from loom_code.core.security.encryption import (
+from capri.core.db.engine import DatabaseKeyError, connect
+from capri.core.db.system_data import SystemDataStore
+from capri.core.security.encryption import (
     DecryptionError,
     SecretCipher,
     load_or_create_key,
 )
-from loom_code.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
-from loom_code.core.settings.store import open_user_config_store
+from capri.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
+from capri.core.settings.store import open_user_config_store
 
 LLM = LLMConfig.model_validate({"api_url": "http://llm/v1", "api_key": "llm-secret"})
 
