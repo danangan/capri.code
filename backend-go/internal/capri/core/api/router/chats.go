@@ -57,7 +57,7 @@ func validateRepos(w http.ResponseWriter, repos []string) bool {
 	return true
 }
 
-// CreateChatRouter mirrors api/router/chats.py. Replies stream as OpenAI
+// CreateChatRouter serves /chats. Replies stream as OpenAI
 // chat.completion.chunk server-sent events, see ChatService.Reply.
 func CreateChatRouter(service *chats.ChatService) *Router {
 	r := New()

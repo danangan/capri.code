@@ -13,41 +13,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend lint, format, type check and tests
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          uv: true
-
-      # Some tests need limactl on the PATH. Homebrew's bottle takes seconds.
-      - name: Install Lima
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-        run: brew install lima
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Lint
-        run: uv run ruff check src tests
-
-      - name: Format check
-        run: uv run ruff format --check src tests
-
-      - name: Type check
-        # Baseline records known diagnostics; new ones fail the build.
-        run: uv run ty check src --baseline .ty.baseline.json
-
-      - name: Tests
-        run: uv run pytest -q
-
-  backend-go:
-    name: Go backend vet and tests
+    name: Backend format, lint, type check and tests
     runs-on: macos-latest
     defaults:
       run:
@@ -58,8 +24,27 @@ jobs:
         with:
           go: true
 
-      - name: Vet
-        run: go vet ./...
+      # Some tests need limactl on the PATH. Homebrew's bottle takes seconds.
+      - name: Install Lima
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install lima
+
+      - name: Format check
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      # With the evals tag, so the evals are checked too, though CI doesn't run them
+      - name: Lint
+        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags evals ./...
+
+      - name: Type check
+        run: go vet -tags evals ./...
 
       - name: Tests
         run: go test ./...
@@ -88,23 +73,18 @@ jobs:
 
   bundle:
     name: Bundle the desktop app
-    needs: [backend, backend-go, ui]
+    needs: [backend, ui]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
           node: true
-          uv: true
           rust: true
           go: true
 
-      - name: Install backend dependencies
-        working-directory: backend
-        run: uv sync --locked
-
-      # beforeBuildCommand builds the frontend, the PyInstaller sidecar and the Go
-      # sidecar. Only the .app: the release makes the installers from it.
+      # beforeBuildCommand builds the frontend and the backend sidecar. Only the .app:
+      # the release makes the installers from it.
       - name: Build the app
         working-directory: ui
         run: pnpm tauri build --bundles app

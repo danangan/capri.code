@@ -16,6 +16,6 @@ You can switch the sandbox off in Settings. Just know that commands then run rig
 
 ## Cleaning up
 
-If something crashes, a VM or folder might get left behind. Run `uv run cleanup-sandboxes` in `backend/` to see what's lying around, and add `--delete` to sweep it up. Details in [backend/README.md](../backend/README.md).
+If something crashes, a VM or folder might get left behind. Run `go run ./cmd/capri cleanup-sandboxes` in `backend-go/` to see what's lying around, and add `--delete` to sweep it up. Details in [backend-go/README.md](../backend-go/README.md#sandbox-cleanup).
 
 Curious how it all works under the hood? See [architecture.md](architecture.md#sandbox-design-and-implementation).

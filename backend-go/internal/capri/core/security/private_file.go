@@ -1,4 +1,4 @@
-// Package security mirrors core/security: private files, secret encryption and log
+// Package security has private files, secret encryption and log
 // redaction.
 package security
 

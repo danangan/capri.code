@@ -1,4 +1,4 @@
-// Package api mirrors core/api: the HTTP server, its routers and token.
+// Package api is the HTTP server, its routers and token.
 package api
 
 import (

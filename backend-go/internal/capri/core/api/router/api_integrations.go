@@ -17,7 +17,7 @@ type apiIntegrationCreate struct {
 	Secret      string `json:"secret"`
 }
 
-// CreateApiIntegrationRouter mirrors api/router/api_integrations.py.
+// CreateApiIntegrationRouter serves /api-integrations.
 func CreateApiIntegrationRouter(service *api_integration.ApiIntegrationService) *Router {
 	r := New()
 	r.Handle(http.MethodGet, "/api-integrations", func(w http.ResponseWriter, request *http.Request, params Params) {

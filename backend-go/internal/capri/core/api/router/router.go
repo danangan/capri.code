@@ -1,4 +1,4 @@
-// Package router mirrors core/api/router: a small method-and-path router with the
+// Package router has a small method-and-path router with the
 // FastAPI-compatible JSON errors the desktop app reads.
 package router
 

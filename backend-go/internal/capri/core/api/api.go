@@ -32,7 +32,7 @@ type App struct {
 	ChatService *chats.ChatService
 }
 
-// CreateApp mirrors api._create_app.
+// CreateApp is the API's handler, with every router.
 func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	database := configuration.DatabasePath
 	userConfigStore, err := settings.OpenUserConfigStore(database)
@@ -112,7 +112,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	return &App{Handler: WithMiddleware(configuration, handler), ChatService: chatService}, nil
 }
 
-// WithMiddleware mirrors the CORS and TrustedHost middleware.
+// WithMiddleware adds the CORS and allowed-host checks.
 func WithMiddleware(configuration config.Config, next http.Handler) http.Handler {
 	originPattern, _ := regexp.Compile(configuration.CORSOriginRegex)
 	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {

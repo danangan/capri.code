@@ -5,7 +5,7 @@ type SettingsError struct{ Message string }
 
 func (e *SettingsError) Error() string { return e.Message }
 
-// SettingsService mirrors settings.service.SettingsService.
+// SettingsService reads and saves the user's settings.
 type SettingsService struct {
 	UserConfigStore *UserConfigStore
 }

@@ -142,7 +142,8 @@ var migrations = []migration{
 	}},
 }
 
-// GetState mirrors schema.get_state. The revision is in PRAGMA user_version.
+// GetState is whether the database needs creating or upgrading. The revision is in
+// PRAGMA user_version.
 func GetState(engine *Engine) (State, error) {
 	var version int
 	if err := engine.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil {

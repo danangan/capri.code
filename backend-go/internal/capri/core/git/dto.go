@@ -1,4 +1,4 @@
-// Package git mirrors core/git.
+// Package git runs git and the GitHub API for the agent.
 package git
 
 type Repository struct {

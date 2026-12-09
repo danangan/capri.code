@@ -320,7 +320,7 @@ func TestTaskRunsAndLogs(t *testing.T) {
 	}
 	c.mustStatus(http.MethodDelete, "/tasks/"+created.ID, nil, http.StatusNoContent)
 	c.decode(http.MethodGet, "/tasks", http.StatusOK, &tasksPage)
-	if tasksPage.Items != nil && len(tasksPage.Items) != 0 {
+	if len(tasksPage.Items) != 0 {
 		t.Fatalf("task wasn't deleted: %+v", tasksPage.Items)
 	}
 }
@@ -377,7 +377,7 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	}
 	if strings.HasPrefix(text(body.Messages[0].Content), "You write titles for chats.") {
 		message["content"] = "A title"
-	} else if body.Tools != nil && len(body.Tools) > 0 && body.Tools[0].Function.Name == "ExtractedSkills" {
+	} else if len(body.Tools) > 0 && body.Tools[0].Function.Name == "ExtractedSkills" {
 		message = map[string]any{"role": "assistant", "content": nil, "tool_calls": []map[string]any{{
 			"id": "call_extract", "type": "function",
 			"function": map[string]any{

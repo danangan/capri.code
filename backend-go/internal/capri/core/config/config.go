@@ -1,4 +1,4 @@
-// Package config mirrors the Python backend's core/config.py. It reads the settings
+// Package config reads the settings
 // from the environment and CAPRI_ENV_FILE.
 package config
 
@@ -26,17 +26,11 @@ type Config struct {
 	EnvFile         string
 }
 
-// Load mirrors Config()'s default factories and aliases.
+// Load reads the config from the environment, then the env file.
 func Load() Config {
 	envFile := os.Getenv("CAPRI_ENV_FILE")
 	if envFile == "" {
 		envFile = ".env"
-		// From source, the checkout's backend/.env is shared with the Python backend
-		if _, err := os.Stat(envFile); err != nil {
-			if _, err := os.Stat("../backend/.env"); err == nil {
-				envFile = "../backend/.env"
-			}
-		}
 	}
 	fileEnv := readEnvFile(envFile)
 	get := func(name string) string {
@@ -53,9 +47,8 @@ func Load() Config {
 	}
 	dataDir = expandHome(dataDir, home)
 
-	// The Go backend keeps its own database. SQLCipher's file format differs between
-	// the Go and Python bindings, and so does the secrets' encryption.
-	// Not DATABASE_PATH: that's the Python backend's database, which this one can't read.
+	// Not capri.db, the old Python backend's database, which this one can't read: its
+	// SQLCipher settings and secrets' encryption differ.
 	databasePath := get("CAPRI_GO_DATABASE_PATH")
 	if databasePath == "" {
 		databasePath = filepath.Join(dataDir, "data", "capri-go.db")

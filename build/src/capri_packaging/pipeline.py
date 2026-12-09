@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import platform
-import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -78,19 +77,16 @@ def locate_app(repo: Path, product: str) -> Path:
 
 
 def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> None:
-    for tool in ("pnpm", "uv", "cargo"):
+    for tool in ("pnpm", "go", "cargo"):
         if shutil.which(tool) is None:
             raise BuildError(f"{tool} is required but not on PATH")
 
     ui = app_repo / "ui"
-    backend = app_repo / "backend"
 
     if install and not (ui / "node_modules/.bin/tauri").exists():
         run(["pnpm", "install", "--frozen-lockfile"], cwd=ui)
-    if install and not (backend / ".venv/bin/pyinstaller").exists():
-        run(["uv", "sync", "--locked"], cwd=backend)
 
-    # Tauri's beforeBuildCommand builds the frontend and the PyInstaller sidecar.
+    # Tauri's beforeBuildCommand builds the frontend and the Go backend sidecar.
     # Only the .app is bundled here; this project creates the installers.
     env = os.environ.copy()
     if signing_identity:
@@ -98,24 +94,11 @@ def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> Non
     run(["pnpm", "tauri", "build", "--bundles", "app"], cwd=ui, env=env)
 
 
-SIDECAR_ENTITLEMENTS = Path(__file__).with_name("sidecar.entitlements")
-
-
 def sign_app(app: App, identity: str) -> None:
-    """Signs everything, then the sidecars again with their entitlements, then the
-    bundle again without --deep, which would drop those entitlements."""
     base = ["codesign", "--force"]
     if identity != "-":
         base += ["--options", "runtime", "--timestamp"]
-    base += ["--sign", identity]
-    run([*base, "--deep", str(app.path)])
-    main = plistlib.loads((app.path / "Contents/Info.plist").read_bytes())[
-        "CFBundleExecutable"
-    ]
-    for sidecar in sorted((app.path / "Contents/MacOS").iterdir()):
-        if sidecar.name != main:
-            run([*base, "--entitlements", str(SIDECAR_ENTITLEMENTS), str(sidecar)])
-    run([*base, str(app.path)])
+    run([*base, "--sign", identity, "--deep", str(app.path)])
 
 
 def make_dmg(app: App, output: Path, *, signing_identity: str | None) -> Path:

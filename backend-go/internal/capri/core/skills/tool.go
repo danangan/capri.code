@@ -7,7 +7,7 @@ import (
 	"github.com/danangrahma/capri-backend-go/internal/capri/core"
 )
 
-// SkillTool mirrors skills.tool.create_skill_tool.
+// SkillTool is the agent's tool for reading enabled skills.
 type SkillTool struct {
 	Skills   []Skill
 	MaxChars int

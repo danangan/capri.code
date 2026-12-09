@@ -1,4 +1,4 @@
-// Package settings mirrors core/settings.
+// Package settings stores the user's LLM, GitHub, sandbox and agent settings.
 package settings
 
 type LLMConfig struct {

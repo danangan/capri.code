@@ -7,7 +7,7 @@ import (
 	"github.com/danangrahma/capri-backend-go/internal/capri/core"
 )
 
-// ToLog mirrors agent.log._to_log.
+// ToLog is a message as the run's log shows it.
 func ToLog(message core.ChatMessage) map[string]any {
 	if message.Name == "summary" {
 		return map[string]any{"type": "summary", "content": message.Content}

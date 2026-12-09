@@ -1,4 +1,4 @@
-// Package db mirrors core/db: the encrypted SQLite engine, its schema and stores.
+// Package db has the encrypted SQLite engine, its schema and stores.
 package db
 
 import (

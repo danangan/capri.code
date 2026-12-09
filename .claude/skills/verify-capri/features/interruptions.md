@@ -30,6 +30,6 @@ Steps:
 - `v restart` blocks until the process is back. Run it in the background to see the state in between.
 - Cancelling an interrupted run sets it to `cancelling`; it becomes `cancelled` when the worker next starts, not immediately.
 - The worker fails a run after its fourth interruption instead of continuing it again.
-- The Python worker kills itself with SIGKILL after marking the run, so its `v restart worker` reports `SIGKILL`. The Go backend cancels the run's context and exits normally.
+- The worker cancels the run's context and exits normally on SIGTERM, so `v restart worker` reports `exit 0`.
 - The API waits up to 5 seconds for open streams, then cancels them. The reply is saved as interrupted before that.
 - A `[slow]` retry takes 2 minutes. Stopping it waits for that too.

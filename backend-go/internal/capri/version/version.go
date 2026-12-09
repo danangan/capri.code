@@ -1,4 +1,4 @@
-// Package version mirrors capri/version.py. Only packaged builds write the VERSION file.
+// Package version is the app's version. Only packaged builds write the VERSION file.
 package version
 
 import (

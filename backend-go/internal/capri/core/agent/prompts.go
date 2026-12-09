@@ -40,7 +40,7 @@ var (
 	TitlePrompt           = prompt("TITLE_PROMPT")
 )
 
-// FillPrompt substitutes the {name} placeholders Python's str.format handles.
+// FillPrompt substitutes the prompts' {name} placeholders.
 func FillPrompt(template string, values map[string]string) string {
 	for name, value := range values {
 		template = strings.ReplaceAll(template, "{"+name+"}", value)
@@ -48,7 +48,7 @@ func FillPrompt(template string, values map[string]string) string {
 	return template
 }
 
-// JoinPrompts mirrors base._join_prompts: BasePrompt comes first and states its own
+// JoinPrompts builds the system prompt: BasePrompt comes first and states its own
 // precedence, so later parts, such as the user's own instructions, can't remove it.
 func JoinPrompts(
 	mode []string,

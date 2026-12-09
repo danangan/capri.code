@@ -13,7 +13,7 @@ import (
 )
 
 // OpenAIChat is the OpenAI-compatible chat model the agents, titles and skill
-// extraction use. The Python backend builds it with init_chat_model.
+// extraction use.
 type OpenAIChat struct {
 	BaseURL string
 	APIKey  string

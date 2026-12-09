@@ -1,26 +1,6 @@
-# capri backend, in Go
+# capri backend
 
-A rewrite of the Python [backend](../backend) in Go, and the one the desktop app runs. It's
-a drop-in replacement for the HTTP API, the worker and the `db migrate` command.
-
-To run the Python backend instead, set the `CAPRI_BACKEND` environment variable:
-
-```sh
-CAPRI_BACKEND=python ./run.sh
-```
-
-or, without an environment variable, set `CAPRI_BACKEND=python` in the app's `.env`
-(`~/Library/Application Support/com.capri.desktop/.env` for the installed app,
-`backend/.env` from source), or put `python` in the `backend` file in the app's data folder:
-
-```sh
-echo python > ~/.capri-dev/backend   # from source
-echo python > ~/.capri/backend       # the installed app
-```
-
-`go` (the default) selects the Go backend. The choice is read when the API and
-worker start, so restart the app after changing it. Switching back and forth is safe:
-each backend keeps its own database.
+The HTTP API and worker behind capri, in Go. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to a `capri/` branch, with a pull request when asked. The desktop app bundles it as a sidecar; see [ui/README.md](../ui/README.md#sidecars).
 
 ## Run it
 
@@ -28,76 +8,69 @@ each backend keeps its own database.
 cd backend-go
 go build -o capri-go ./cmd/capri
 
+./capri-go db migrate
 CAPRI_API_TOKEN=$(openssl rand -hex 16) ./capri-go api start
 ./capri-go worker start
-./capri-go db migrate
-./capri-go cleanup-sandboxes --hours 24 --delete
 ```
 
-Commands:
-
-| command | what it does |
+| Command | What it does |
 | --- | --- |
-| `api start` | the HTTP API on `HOST`/`PORT`, with `Capri`-token auth |
-| `worker start` | runs due tasks, one at a time |
-| `db migrate` | creates or upgrades the database |
-| `cleanup-sandboxes` | deletes stale VMs and workspaces; previews without `--delete` |
+| `api start` | The HTTP API on `HOST`:`PORT`, which requires `Authorization: Bearer $CAPRI_API_TOKEN` |
+| `worker start` | Runs due tasks, one at a time |
+| `db migrate` | Creates or upgrades the database |
+| `cleanup-sandboxes [--hours N] [--delete]` | Deletes stale VMs and workspaces; see [Sandbox cleanup](#sandbox-cleanup) |
 
-The environment is the same as the Python backend's: `CAPRI_ENV_FILE`, `CAPRI_DATA_DIR`,
-`HOST`, `PORT`, `CAPRI_API_TOKEN`, `DEBUG`, `GH_AUTHOR_NAME`, `GH_AUTHOR_EMAIL`, and
-`CAPRI_ALLOWED_HOSTS`. The database is `CAPRI_GO_DATABASE_PATH`, which is separate from
-Python's `DATABASE_PATH` on purpose.
+Settings come from the environment, then the `.env` in the working directory (or `CAPRI_ENV_FILE`); see [.env.example](.env.example) and [config.go](internal/capri/core/config/config.go). `CAPRI_DATA_DIR` is the data folder (`~/.capri` by default), and `CAPRI_GO_DATABASE_PATH` overrides the database's path inside it. Also: `HOST`, `PORT`, `CAPRI_API_TOKEN`, `DEBUG`, `GH_AUTHOR_NAME`, `GH_AUTHOR_EMAIL` and `CAPRI_ALLOWED_HOSTS`.
 
 ## Layout
 
-The packages mirror the Python modules, class for class:
+Each domain package under [internal/capri/core](internal/capri/core) has its types in `dto.go`, its tables in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [core/api/router](internal/capri/core/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
 
-| Python | Go |
-| --- | --- |
-| `capri/main.py`, `db.py`, `legacy.py`, `version.py` | `internal/capri/` |
-| `core/config.py` | `core/config` |
-| `core/db/` (engine, schema, store, orm, system_data) | `core/db` |
-| `core/security/` (encryption, private_file, redaction) | `core/security` |
-| `core/settings/` (dto, db_models, store, service) | `core/settings` |
-| `core/chats/` (dto, db_models, store, service) | `core/chats` |
-| `core/tasks/` (dto, schedule, db_models, task_store, run_store, service) | `core/tasks` |
-| `core/agent/` (base, chat, task, context, log, middleware, prompts) | `core/agent` |
-| `core/agent/tools/` | `core/agent/tools` |
-| `core/sandbox/` (provider, base_vm, lima, limactl, workspace, cleanup) | `core/sandbox` |
-| `core/git/` (command, github, dto) | `core/git` |
-| `core/skills/` (dto, db_models, store, service, extractor, github, tool) | `core/skills` |
-| `core/api_integration/` | `core/api_integration` |
-| `core/api/` (api, token, router/*) | `core/api` |
-| `core/worker/` | `core/worker` |
-| `core/llm.py`, `core/context_window.py` | `core/llm.go`, `core/context_window.go`, `core/openai.go` |
+Prompts are under [core/agent/prompts](internal/capri/core/agent/prompts), embedded at build time.
 
-Prompts are the Python strings, checked in under `core/agent/prompts/` and embedded at
-build time.
+## GitHub authentication
 
-## Differences from the Python backend
-
-- **Its own database.** The Go SQLCipher binding can't read the Python one, so it uses
-  `data/capri-go.db` and `data/capri-go.key` next to the Python backend's `data/capri.db`.
-  Both have every table, and both are SQLCipher-encrypted; running one never upgrades or
-  touches the other. The `backend` file and the data folder are shared.
-- **Secret encryption.** Saved LLM/GitHub keys and API integration secrets are encrypted
-  with AES-256-GCM (with a key derived from the key file and the database's salt) instead
-  of Fernet. The API never returns them, like the Python one.
-- **Schema.** The Alembic migrations became SQL statements in `core/db/schema.go`, with
-  the same final tables and a `PRAGMA user_version` instead of `alembic_version`.
-- **Shutdown.** On `SIGTERM` the worker marks the current run interrupted, cancels the
-  agent's context and exits; it doesn't kill its process group. The next worker deletes
-  the run's sandbox and continues it, as before.
-
-Evals, DeepEval and the Gitea testcontainer setup stay Python-only.
+Settings takes a personal access token: a classic token with the `repo` scope, or a fine-grained token with Contents, Pull requests and Issues write access to the repositories it should use. It's used for both the REST API and `git` over HTTPS, and is stored encrypted like the other secrets.
 
 ## Tests
 
 ```sh
-go vet ./...
+gofmt -l .
+go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags evals ./...
+go vet -tags evals ./...
 go test ./...
 ```
 
-The API tests run the real server against a temporary SQLCipher database and a stub
-OpenAI-compatible server, covering the token check, config, chats (streaming, tool calls
-and saving), skills and extraction, API integrations, and task runs with their logs.
+CI runs the same. The API tests run the real server against a temporary SQLCipher database and a stub OpenAI-compatible server. Tests never use the app's databases (`~/.capri/data/` and `~/.capri-dev/data/`).
+
+## Evals
+
+End-to-end evals of the task agent and the chat agent, in [tests/evals](tests/evals), graded with [deepeval-go](https://github.com/JackDanger/deepeval-go). Each golden in [.dataset.json](tests/evals/.dataset.json) is a task on a fresh copy of a fixture repo ([repo_fixtures](tests/evals/repo_fixtures)) pushed to Gitea in a container. The agent runs in a real Lima sandbox and opens a pull request, and the repo's tests run on the PR branch in another container. It's scored on:
+
+- **Task Completion** and **Step Efficiency**, which judge the agent's steps and the outcome.
+- **Correctness**, which compares the PR diff with the golden's expected output.
+- **PR Opened & Tests Pass**, which is deterministic.
+
+They need Docker or Podman, Lima, and `tests/.test.env`:
+
+```sh
+cp tests/.test.env.example tests/.test.env   # then fill it in
+
+go test -tags evals -timeout 2h ./tests/evals                              # both agents
+go test -tags evals -timeout 1h -run 'TestTaskAgent/ledger-0$' -v ./tests/evals   # one golden
+```
+
+The evals read their models from `tests/.test.env` (or the environment), not `.env`: the agents' LLM servers from `TASK_AGENT_*` and `CHAT_AGENT_*`, and the judge from `EVAL_JUDGE_*`. Agents call OpenAI-compatible APIs only. `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. The steps and PR diff are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Set `EVAL_TRACE_DIR` to save the steps the judges saw. Without the `evals` tag, `go test` only runs the evals' unit tests.
+
+Their VMs are named after the data folder, `~/.capri` by default. To keep them apart from the app's, set `CAPRI_DATA_DIR` to another folder, and delete its `<folder>-sandbox-*` and `<folder>-base-*` VMs with `limactl delete` afterwards. Containers are labeled `capri-evals`; a killed run can leave some behind (`docker ps -a --filter label=capri-evals`).
+
+## Sandbox cleanup
+
+Runs leave their folders behind, and sometimes a stopped Lima VM. Deleting a chat cleans up its sandbox right away. This command removes the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
+
+It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. It cleans up the installed app's `~/.capri`. For the dev app's, set `CAPRI_DATA_DIR=~/.capri-dev` first.
+
+```sh
+go run ./cmd/capri cleanup-sandboxes           # preview
+go run ./cmd/capri cleanup-sandboxes --delete
+```

@@ -83,8 +83,8 @@ def main(argv: list[str] | None = None) -> None:
             )
 
         app = load_app(repo, app_path)
-        # Even after Tauri signed it during the build, since Tauri doesn't give the
-        # sidecar its entitlements. Ad hoc without an identity, so the bundle verifies.
+        # Even after Tauri signed it during the build, since --skip-build may get an app
+        # built elsewhere. Ad hoc without an identity, so the bundle verifies.
         sign_app(app, args.sign_identity or "-")
         out = args.out.resolve() if args.out else repo / "build/dist"
         installer_identity = args.installer_identity or args.sign_identity

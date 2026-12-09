@@ -36,7 +36,7 @@ func UUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", bytes[0:4], bytes[4:6], bytes[6:8], bytes[8:10], bytes[10:16])
 }
 
-// Contains mirrors orm.contains: whether any of the columns contains search. An empty
+// Contains is whether any of the columns contains search. An empty
 // search matches any row.
 func Contains(search string, columns ...string) (string, []any) {
 	if search == "" {

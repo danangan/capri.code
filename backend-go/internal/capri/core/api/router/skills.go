@@ -38,7 +38,7 @@ func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// CreateSkillRouter mirrors api/router/skills.py.
+// CreateSkillRouter serves /skills.
 func CreateSkillRouter(service *skills.SkillService) *Router {
 	r := New()
 	r.Handle(http.MethodGet, "/skills", func(w http.ResponseWriter, request *http.Request, params Params) {

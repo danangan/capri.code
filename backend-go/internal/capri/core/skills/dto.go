@@ -1,4 +1,4 @@
-// Package skills mirrors core/skills.
+// Package skills stores skills and finds new ones in files.
 package skills
 
 const (

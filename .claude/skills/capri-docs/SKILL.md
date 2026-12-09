@@ -12,7 +12,7 @@ capri's docs come in two voices. Pick the voice from the file, check every claim
 | Casual and light | Plain technical reference |
 | --- | --- |
 | `README.md` | `docs/architecture.md` |
-| `docs/get-started.md` | `ui/README.md`, `backend/README.md`, `build/README.md` |
+| `docs/get-started.md` | `ui/README.md`, `backend-go/README.md`, `build/README.md` |
 | `docs/sandbox.md` | `ui/landing-page/README.md` |
 | `docs/development.md` | `.claude/skills/**` |
 | any new guide for people who use capri | any new doc for people who change capri's code |
@@ -49,9 +49,9 @@ Direct, concise, and specific: what the code does, where it lives (link the file
 A doc that's friendly and wrong is worse than none. Before you state what capri does, find it in the code and use what you find:
 
 - **UI labels**: the button, field and page names, in **bold**, spelled exactly as in `ui/src/components/**` (for example `Label` text, `aria-label`s and card `title`s). Settings live in `ui/src/components/settings/`, tasks in `ui/src/components/task/`, chats in `ui/src/components/chat/`, and the sidebar in `ui/src/components/sidebar/`.
-- **What the agent does**: `backend/src/capri/core/agent/prompts.py`, which covers the branch naming, when it opens pull requests and what it won't push.
-- **Sandbox and guardrails**: `backend/src/capri/core/sandbox/` and `backend/src/capri/core/git/command.py`, summarized in `docs/architecture.md`.
-- **Commands and paths**: `run.sh`, `build/`, `backend/pyproject.toml` scripts, and `backend/.env.example`.
+- **What the agent does**: the prompts in `backend-go/internal/capri/core/agent/prompts/`, which cover the branch naming, when it opens pull requests and what it won't push.
+- **Sandbox and guardrails**: `backend-go/internal/capri/core/sandbox/` and `backend-go/internal/capri/core/git/command.go`, summarized in `docs/architecture.md`.
+- **Commands and paths**: `run.sh`, `build/`, `backend-go/internal/capri/main.go` (the backend's commands), and `backend-go/.env.example`.
 
 Don't describe a feature that isn't in the code, however likely it seems. For example, GitHub access is a personal access token only; there is no GitHub App. Features behind a flag in `ui/src` (`isEnabled(...)`) are left out of user docs until they ship. If you can't confirm something, leave it out and tell the user what you couldn't confirm.
 

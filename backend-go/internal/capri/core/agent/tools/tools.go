@@ -1,4 +1,4 @@
-// Package tools mirrors core/agent/tools.
+// Package tools has the agent's tools.
 package tools
 
 import (

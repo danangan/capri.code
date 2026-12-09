@@ -9,7 +9,7 @@ import (
 
 const SaltBytes = 32
 
-// SystemDataStore mirrors db.system_data.SystemDataStore. It stores data the app
+// SystemDataStore stores data the app
 // generates for itself.
 type SystemDataStore struct {
 	*BaseStore

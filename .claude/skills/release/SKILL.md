@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cuts a new capri release. Reads the changes since the last release tag, picks the semantic version bump (major, minor or patch), sets the version in ui/package.json, the Tauri crate and the backend, commits, tags and pushes main and the tag, which makes GitHub Actions publish the signed DMG. Use whenever the user asks to release, ship, publish or tag a new version of capri, cut a beta or prerelease, or bump the app's version, even if they just say "new release" or "ship it".
+description: Cuts a new capri release. Reads the changes since the last release tag, picks the semantic version bump (major, minor or patch), sets the version in ui/package.json and the Tauri crate, commits, tags and pushes main and the tag, which makes GitHub Actions publish the signed DMG. Use whenever the user asks to release, ship, publish or tag a new version of capri, cut a beta or prerelease, or bump the app's version, even if they just say "new release" or "ship it".
 ---
 
 # Release capri
@@ -59,10 +59,10 @@ Write down the bump and the commits that decided it. The report in step 5 needs 
 .claude/skills/release/scripts/bump-version.sh <version>
 ```
 
-The script sets the version in `ui/package.json`, `ui/src-tauri/Cargo.toml` and `Cargo.lock`, and `backend/pyproject.toml` and `uv.lock`. It prints the changed files; expect those five. The backend gets the PEP 440 form of a prerelease, such as `0.2.0b1`.
+The script sets the version in `ui/package.json`, `ui/src-tauri/Cargo.toml` and `Cargo.lock`. It prints the changed files; expect those three. The Go backend has no version of its own: the app passes it as `CAPRI_VERSION`.
 
 ```sh
-git add ui/package.json ui/src-tauri/Cargo.toml ui/src-tauri/Cargo.lock backend/pyproject.toml backend/uv.lock
+git add ui/package.json ui/src-tauri/Cargo.toml ui/src-tauri/Cargo.lock
 git commit -m "Release v<version>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git tag -a "v<version>" -m "capri <version>"
 ```

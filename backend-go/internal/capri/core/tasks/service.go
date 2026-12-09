@@ -17,7 +17,7 @@ type TaskConflictError struct{ Message string }
 
 func (e *TaskConflictError) Error() string { return e.Message }
 
-// TaskService mirrors tasks.service.TaskService. It decides when runs start and end, and
+// TaskService decides when runs start and end, and
 // what that changes in their tasks.
 type TaskService struct {
 	TaskStore *TaskStore

@@ -1,4 +1,4 @@
-// Package api_integration mirrors core/api_integration.
+// Package api_integration stores the APIs the agent can call.
 package api_integration
 
 type AuthMethod = string

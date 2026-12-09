@@ -1,4 +1,4 @@
-// Package capri mirrors capri/main.py: the entry point the desktop app runs.
+// Package capri is the entry point the desktop app runs.
 package capri
 
 import (

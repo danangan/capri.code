@@ -9,7 +9,7 @@ import (
 	"github.com/danangrahma/capri-backend-go/internal/capri/core/settings"
 )
 
-// CreateSandboxProvider mirrors provider.create_sandbox_provider.
+// CreateSandboxProvider is Lima, or this computer when the sandbox setting is off.
 func CreateSandboxProvider(store *settings.UserConfigStore) (agent.SandboxProvider, error) {
 	if !store.Get().Sandbox.Enabled {
 		return NewWorkspaceSandboxProvider(), nil

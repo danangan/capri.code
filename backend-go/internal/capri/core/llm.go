@@ -1,4 +1,4 @@
-// Package core mirrors capri/core's top-level modules, llm.py and context_window.py.
+// Package core has the LLM client and context window lookups the other packages share.
 package core
 
 import (
@@ -36,7 +36,7 @@ func PickDefaultModel(models []string, preferred string) string {
 }
 
 // LLMClient lists upstream models with an OpenAI-compatible request, so the API URL
-// resolves the same way as the Python backend's.
+// resolves.
 type LLMClient struct {
 	GetConfig         func() (settings.LLMConfig, error)
 	GetPreferredModel func() string

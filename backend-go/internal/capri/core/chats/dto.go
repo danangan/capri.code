@@ -1,4 +1,4 @@
-// Package chats mirrors core/chats.
+// Package chats stores chats and runs their replies.
 package chats
 
 import "github.com/danangrahma/capri-backend-go/internal/capri/core"

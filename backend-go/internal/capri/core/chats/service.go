@@ -47,7 +47,7 @@ type replyState struct {
 	Saved   bool
 }
 
-// ChatService mirrors chats.service.ChatService. A reply runs in the request, with the
+// ChatService runs chats. A reply runs in the request, with the
 // chat's agent. Agents are kept for agentTTL after their last reply, then retired,
 // which stops their sandbox.
 type ChatService struct {

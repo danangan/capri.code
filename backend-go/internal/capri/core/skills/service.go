@@ -6,7 +6,7 @@ type SkillNotFoundError struct{}
 
 func (e *SkillNotFoundError) Error() string { return "skill not found" }
 
-// SkillService mirrors skills.service.SkillService: saved skills, and finding new ones
+// SkillService has saved skills, and finding new ones
 // in files.
 type SkillService struct {
 	Store     *SkillStore

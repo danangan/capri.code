@@ -19,7 +19,7 @@ const (
 
 var ErrDecryption = errors.New("could not decrypt")
 
-// SecretCipher mirrors encryption.SecretCipher. It encrypts secrets with a key
+// SecretCipher encrypts secrets with a key
 // derived from the key file and the salt in the database. The salt isn't secret, so
 // only the key file keeps the secrets safe.
 type SecretCipher struct {

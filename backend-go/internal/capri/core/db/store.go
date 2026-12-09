@@ -16,7 +16,7 @@ type Page[T any] struct {
 	Total int `json:"total"`
 }
 
-// BaseStore mirrors db.store.BaseStore: it opens the DB at path, and creates its tables
+// BaseStore opens the DB at path, and creates its tables
 // if it's new. Use Session to read, or to write when its first statement writes.
 // Anything that reads and then writes uses Transaction: SQLite can't wait for another
 // process to finish writing once a deferred transaction has read, and fails at once.

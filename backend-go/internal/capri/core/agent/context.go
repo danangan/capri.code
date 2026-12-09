@@ -1,4 +1,4 @@
-// Package agent mirrors core/agent: the agent loop, its tools and prompts.
+// Package agent has the agent loop, its tools and prompts.
 package agent
 
 import (
@@ -63,7 +63,7 @@ func (c *AgentContext) Close() {
 	}
 }
 
-// AgentContextScope mirrors agent.context.agent_context: it stops the sandbox
+// AgentContextScope makes a run's context. Close it to stop the sandbox
 // afterwards, if the agent created it.
 func AgentContextScope(id, repo string, gitHelper GitHelper, provider SandboxProvider, baseBranch *string) *AgentContext {
 	return &AgentContext{

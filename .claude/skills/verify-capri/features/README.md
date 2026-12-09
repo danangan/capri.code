@@ -5,7 +5,7 @@ Read this before driving the app, then follow the matching feature file.
 ## Baseline preconditions
 
 - Define `v` as shown in [SKILL.md](../SKILL.md#launch), with your own run name.
-- Use a new run for each feature file: `v up` (or `v up --backend go` for [Backend](./backend.md)), then `v doctor` with every check `ok`.
+- Use a new run for each feature file: `v up`, then `v doctor` with every check `ok`.
 - Unless the file says otherwise, the run has no chats or tasks. It has the stub LLM server's settings but no GitHub settings, and its sandbox setting is on.
 - Never drive a run you didn't start.
 - [feature.json](../../../../feature.json) at the repo root hides features in the UI only; the API still serves them. Skills are hidden now. Report steps that need a hidden feature as unreachable, naming its flag. Don't change the file to reach them.
@@ -37,11 +37,9 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Manage tasks](./manage-tasks.md): the task page, history, results, logs, run filters, failures, editing, cancelling, retrying, schedules and deletion.
 - [API integrations](./api-integrations.md): adding APIs with an encrypted bearer token, the agent discovering them, duplicate names and deleting them.
 - [Interrupted work](./interruptions.md): runs that continue after the worker restarts, and chat replies cut off by the API restarting.
-- [Upgrade a database](./upgrade.md): data from an older version, interrupted and queued work, and the backup.
 - [Search the history](./search-history.md): searching and filtering chats and tasks, and task titles.
 - [Bulk delete](./bulk-delete.md): selecting and deleting several chats or tasks, and keeping ones that are running.
 - [Skills](./skills.md): finding skills in files, reviewing, saving and replacing them, and using them. **GitHub can't be reached.**
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
 - [Settings](./settings.md): LLM server, saved secrets, a GitHub token and the sandbox warning.
-- [Backend (Go)](./backend.md): the Go API, worker, chats, tasks, secrets and restarts. **The Tauri backend selector itself isn't driven.**

@@ -1,4 +1,4 @@
-// Package tasks mirrors core/tasks.
+// Package tasks stores tasks, their runs and schedules.
 package tasks
 
 import "github.com/danangrahma/capri-backend-go/internal/capri/core"

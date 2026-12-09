@@ -27,18 +27,13 @@
         "img-src": "'self' data:",
         "style-src": "'self' 'unsafe-inline'"
       },
-      "dangerousDisableAssetCspModification": [
-        "style-src"
-      ]
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": [
-      "binaries/capri-backend",
-      "binaries/capri-backend-go"
-    ],
+    "externalBin": ["binaries/capri-backend"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

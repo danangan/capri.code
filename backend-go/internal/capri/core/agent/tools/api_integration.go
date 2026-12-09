@@ -42,7 +42,7 @@ func BuildURL(integration api_integration.ApiIntegration, path string) (string, 
 	if err != nil {
 		return "", &IntegrationError{Message: fmt.Sprintf("Refused: %s only accepts URLs under %s", integration.Name, base)}
 	}
-	sameOrigin := parts.Scheme == baseParts.Scheme && strings.ToLower(parts.Host) == strings.ToLower(baseParts.Host)
+	sameOrigin := parts.Scheme == baseParts.Scheme && strings.EqualFold(parts.Host, baseParts.Host)
 	underBase := parts.Path == baseParts.Path ||
 		strings.HasPrefix(parts.Path, strings.TrimRight(baseParts.Path, "/")+"/")
 	escapes := false

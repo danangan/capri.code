@@ -1,6 +1,6 @@
 //! Runs the worker as a launchd agent, so tasks keep running after the app quits. The
 //! app installs or updates it when it opens. In development, it runs the checkout with
-//! uv.
+//! `go run`.
 
 use std::{
     env,
@@ -50,21 +50,10 @@ impl Sidecar for Worker {
         kill(&label(app))?;
 
         let (program, args, working_dir) = if tauri::is_dev() {
-            match utils::backend(app) {
-                utils::Backend::Python => {
-                    let backend = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"))
-                        .canonicalize()?;
-                    let args = ["run", "python", "-m", "capri.main", "worker", "start"];
-                    (find_in_path("uv")?, args.to_vec(), backend)
-                }
-                utils::Backend::Go => {
-                    let backend =
-                        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go"))
-                            .canonicalize()?;
-                    let args = ["run", "./cmd/capri", "worker", "start"];
-                    (find_in_path("go")?, args.to_vec(), backend)
-                }
-            }
+            let backend = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go"))
+                .canonicalize()?;
+            let args = ["run", "./cmd/capri", "worker", "start"];
+            (find_in_path("go")?, args.to_vec(), backend)
         } else {
             let config_dir = app.path().app_config_dir()?;
             fs::create_dir_all(&config_dir)?;
@@ -130,11 +119,7 @@ fn plist_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
 
 /// The packaged backend for this version, which the agent runs.
 fn binary_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
-    let name = format!(
-        "{}{}",
-        utils::backend(app).binary_stem(),
-        env::consts::EXE_SUFFIX
-    );
+    let name = format!("{}{}", utils::BINARY, env::consts::EXE_SUFFIX);
     Ok(app
         .path()
         .app_data_dir()?
@@ -175,7 +160,7 @@ pub(crate) fn kill(label: &str) -> Result<(), Box<dyn Error>> {
         label: label.parse::<ServiceLabel>()?,
     })?;
     if let Some(pid) = pid {
-        // launchd makes it a process group, which includes PyInstaller's or uv's child
+        // launchd makes it a process group, which includes the backend `go run` builds
         utils::terminate(pid, KILL_TIMEOUT);
     }
     Ok(())
@@ -199,7 +184,7 @@ fn install_binary(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
     let version_dir = binary.parent().ok_or("no version folder")?;
     fs::create_dir_all(version_dir)?;
     let temp = version_dir.join("new");
-    fs::copy(bundled_binary(app)?, &temp)?;
+    fs::copy(bundled_binary()?, &temp)?;
     fs::rename(temp, &binary)?;
 
     let backend_dir = version_dir.parent().ok_or("no backend folder")?;
@@ -212,12 +197,8 @@ fn install_binary(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
     Ok(binary)
 }
 
-fn bundled_binary(app: &AppHandle) -> io::Result<PathBuf> {
-    let name = format!(
-        "{}{}",
-        utils::backend(app).binary_stem(),
-        env::consts::EXE_SUFFIX
-    );
+fn bundled_binary() -> io::Result<PathBuf> {
+    let name = format!("{}{}", utils::BINARY, env::consts::EXE_SUFFIX);
     Ok(tauri::utils::platform::current_exe()?.with_file_name(name))
 }
 
@@ -226,15 +207,14 @@ fn environment(app: &AppHandle) -> Result<Dictionary, Box<dyn Error>> {
     // launchd's PATH doesn't have Homebrew, which has limactl
     let base = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin";
     let path = match env::var("PATH") {
-        // Also finds uv and the tools a developer has
+        // Also finds go and the tools a developer has
         Ok(path) if tauri::is_dev() => format!("{path}:{base}"),
         _ => base.into(),
     };
     env.insert("PATH".into(), path.into());
-    env.insert("PYTHONUNBUFFERED".into(), "1".into());
     env.insert("CAPRI_DATA_DIR".into(), path_value(&utils::data_dir(app)?));
     env.insert("CAPRI_VERSION".into(), VERSION.into());
-    for name in ["CAPRI_ENV_FILE", "DATABASE_PATH"] {
+    for name in ["CAPRI_ENV_FILE", "CAPRI_GO_DATABASE_PATH"] {
         if let Ok(value) = env::var(name) {
             env.insert(name.into(), value.into());
         }
