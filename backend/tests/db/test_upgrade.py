@@ -270,6 +270,10 @@ def test_migrate_command_upgrades_and_the_api_refuses_until_then(outdated, backu
         "DATABASE_PATH": str(outdated),
         "CAPRI_ENV_FILE": os.devnull,
         "CAPRI_API_TOKEN": "x" * 32,
+        # Config's required settings, which .env only gives when run from backend/
+        "GH_AUTHOR_NAME": "test",
+        "GH_AUTHOR_EMAIL": "test@example.invalid",
+        "DEBUG": "false",
     }
     api = subprocess.run(
         [sys.executable, "-c", "from capri.core.api import run; run()"],
