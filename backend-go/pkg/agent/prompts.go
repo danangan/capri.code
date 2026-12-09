@@ -64,11 +64,7 @@ func JoinPrompts(
 		parts = append(parts, IntegrationPrompt)
 	}
 	if len(skillList) > 0 {
-		lines := make([]string, 0, len(skillList))
-		for _, skill := range skillList {
-			lines = append(lines, "- "+skill.Name+": "+skill.Description)
-		}
-		parts = append(parts, strings.ReplaceAll(SkillPrompt, "{skills}", strings.Join(lines, "\n")))
+		parts = append(parts, SkillPrompt)
 	}
 	parts = append(parts, end...)
 	trimmed := make([]string, 0, len(parts))

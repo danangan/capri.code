@@ -39,7 +39,7 @@ flowchart TB
 | Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
 | Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent. Secrets encrypted at rest. |
 | API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
-| Skills | [pkg/skills](../backend-go/pkg/skills) | Saved instruction files, extracted from text or a GitHub source, shown to the agent on demand. |
+| Skills | [pkg/skills](../backend-go/pkg/skills) | Saved instruction files, extracted from text or a GitHub source, found by the agent with `find_skills` and shown to it on demand with `load_skill`. |
 | Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
 | Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
 
@@ -145,6 +145,8 @@ The agent gets two tools while there's at least one: `discover_api_integrations`
 ### skills
 
 `name`, `description`, `content`, `source` (file or URL), `enabled`, `updated_at`.
+
+The agent gets two tools while at least one is enabled: `find_skills` searches the names and descriptions, and says so when nothing matches, and `load_skill` returns a skill's instructions, in parts that fit the context window. Neither uses the sandbox. The system prompt says to search before starting, without every skill's description in it.
 
 ### system_data
 

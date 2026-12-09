@@ -9,7 +9,8 @@ import (
 )
 
 // CreateTools returns every tool the agent has. The API integrations' and skills' only
-// if there are some.
+// if there are some. The skill tools search the saved skills, so the system prompt only
+// has to say that they exist.
 func CreateTools(
 	model *llm.OpenAIChat,
 	contextWindow int,
@@ -26,8 +27,9 @@ func CreateTools(
 	}
 	tools = append(tools, CreateAPITools(integrations)...)
 	if len(skillList) > 0 {
-		skillTool := &skills.SkillTool{Skills: skillList, MaxChars: contextWindow / 4}
-		tools = append(tools, SkillToolBinding(skillTool))
+		find := &skills.FindSkillsTool{Skills: skillList}
+		load := &skills.LoadSkillTool{Skills: skillList, MaxChars: contextWindow / 4}
+		tools = append(tools, SkillToolBindings(find, load)...)
 	}
 	return tools
 }

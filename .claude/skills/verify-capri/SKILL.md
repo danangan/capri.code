@@ -79,7 +79,7 @@ Text in the user's message or the task's instruction chooses the stub's response
 | `[calc]` | Calls the real calculator, then replies `Stub reply: calculator returned 42` |
 | `[code]` | Replies with Markdown that has a code block and a link, starting with `Stub reply: code` |
 | `[api]` | Calls `discover_api_integrations` and replies `Stub reply: APIs …` with what it returned, or `Stub reply: no API integrations` if the agent doesn't have the tool |
-| `[skill]` | Gets the `review-code` skill and replies with its instructions, or with `Stub reply: no skills` if none are enabled |
+| `[skill]` | Searches with `find_skills`, gets `review-code` with `load_skill`, then replies with its instructions, or with `Stub reply: no skills` if no skill is enabled |
 | `Stub skill: <name>` in a file that skills are extracted from | Returns a skill with that name, for each one |
 | `[slow]` | Waits 2 minutes, then replies `Stub reply: slow` |
 | `[fail]` | Returns an error: `Stub LLM failure` |

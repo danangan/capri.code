@@ -227,6 +227,27 @@ func TestSkillsAndExtraction(t *testing.T) {
 	}
 }
 
+// The agent searches the skills and loads one itself, instead of being handed every
+// description.
+func TestChatFindsAndLoadsASkill(t *testing.T) {
+	c, _ := newTestApp(t)
+	c.mustStatus(http.MethodPut, "/skills/review-code", map[string]any{
+		"description": "Use it for review-code", "content": "# Review\n\nLook closely.", "source": "test",
+	}, http.StatusNoContent)
+	data := c.mustStatus(http.MethodPost, "/chats", map[string]any{
+		"message": "Review this [skill]", "model": "test-model",
+	}, http.StatusOK)
+	stream := string(data)
+	for _, want := range []string{
+		`"step":"find_skills review"`, `"step":"load_skill review-code"`,
+		"Stub reply: Skill: review-code", "Look closely.",
+	} {
+		if !strings.Contains(stream, want) {
+			t.Fatalf("stream is missing %q:\n%s", want, stream)
+		}
+	}
+}
+
 func TestApiIntegrationsKeepTheirSecret(t *testing.T) {
 	c, configuration := newTestApp(t)
 	data := c.mustStatus(http.MethodPost, "/api-integrations", map[string]any{
@@ -332,8 +353,16 @@ func TestTaskRunsAndLogs(t *testing.T) {
 	}
 }
 
+func toolCall(id, name, arguments string) map[string]any {
+	return map[string]any{"role": "assistant", "content": nil, "tool_calls": []map[string]any{{
+		"id": id, "type": "function",
+		"function": map[string]any{"name": name, "arguments": arguments},
+	}}}
+}
+
 // fakeLLM is an OpenAI-compatible server: a plain reply, a calculator tool call for
-// [calc], skill extraction for ExtractedSkills, and titles.
+// [calc], find_skills then load_skill for [skill], skill extraction for ExtractedSkills,
+// and titles.
 func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	if request.Method == http.MethodGet && request.URL.Path == "/v1/models" {
 		w.Header().Set("Content-Type", "application/json")
@@ -349,6 +378,7 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		Stream   bool   `json:"stream"`
 		Messages []struct {
 			Role    string `json:"role"`
+			Name    string `json:"name"`
 			Content any    `json:"content"`
 		} `json:"messages"`
 		Tools []struct {
@@ -370,6 +400,23 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		prompt = text(body.Messages[lastUser].Content)
 	}
 	hasTool := lastUser >= 0 && lastUser+1 < len(body.Messages)
+	// [skill] searches, then loads what it found, then reports it
+	toolNames := make(map[string]bool, len(body.Tools))
+	for _, tool := range body.Tools {
+		toolNames[tool.Function.Name] = true
+	}
+	found, loaded := "", ""
+	for _, message := range body.Messages[min(lastUser+1, len(body.Messages)):] {
+		if message.Role != "tool" {
+			continue
+		}
+		switch message.Name {
+		case "find_skills":
+			found = text(message.Content)
+		case "load_skill":
+			loaded = text(message.Content)
+		}
+	}
 
 	message := map[string]any{"role": "assistant", "content": "Stub reply: ok"}
 	finish := "stop"
@@ -393,11 +440,18 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 			},
 		}}}
 		finish = "tool_calls"
+	} else if strings.Contains(prompt, "[skill]") && !toolNames["find_skills"] {
+		message["content"] = "Stub reply: no skills"
+	} else if strings.Contains(prompt, "[skill]") && loaded != "" {
+		message["content"] = "Stub reply: " + loaded
+	} else if strings.Contains(prompt, "[skill]") && found != "" {
+		message = toolCall("call_load", "load_skill", `{"name":"review-code"}`)
+		finish = "tool_calls"
+	} else if strings.Contains(prompt, "[skill]") {
+		message = toolCall("call_find", "find_skills", `{"query":"review"}`)
+		finish = "tool_calls"
 	} else if strings.Contains(prompt, "[calc]") && !hasTool {
-		message = map[string]any{"role": "assistant", "content": nil, "tool_calls": []map[string]any{{
-			"id": "call_1", "type": "function",
-			"function": map[string]any{"name": "calculator", "arguments": `{"expression":"6*7"}`},
-		}}}
+		message = toolCall("call_1", "calculator", `{"expression":"6*7"}`)
 		finish = "tool_calls"
 	} else if hasTool && strings.Contains(prompt, "[calc]") {
 		message["content"] = "Stub reply: calculator returned 42"

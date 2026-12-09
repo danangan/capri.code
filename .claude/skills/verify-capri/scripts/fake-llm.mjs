@@ -57,9 +57,13 @@ function answer(messages, toolNames) {
   const tool = messages.slice(lastUser + 1).find((m) => m.role === 'tool')
   if (toolNames.includes('ExtractedSkills')) return extractSkills(prompt)
   if (prompt.includes('[skill]')) {
-    if (!toolNames.includes('use_skill')) return { scenario: 'skill', content: 'Stub reply: no skills' }
-    if (tool) return { scenario: 'skill', content: `Stub reply: ${tool.content}` }
-    return { scenario: 'skill', ...callTool('use_skill', { name: 'review-code' }) }
+    if (!toolNames.includes('find_skills')) return { scenario: 'skill', content: 'Stub reply: no skills' }
+    // The first reply searches, the second loads what it found, the third reports it
+    const found = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'find_skills')
+    const loaded = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'load_skill')
+    if (loaded) return { scenario: 'skill', content: `Stub reply: ${loaded.content}` }
+    if (found) return { scenario: 'skill', ...callTool('load_skill', { name: 'review-code' }) }
+    return { scenario: 'skill', ...callTool('find_skills', { query: 'review' }) }
   }
   if (prompt.includes('[fail]')) return { scenario: 'fail' }
   if (prompt.includes('[slow]')) return { scenario: 'slow', content: 'Stub reply: slow' }

@@ -1,2 +1,1 @@
-The user saved these skills, which are instructions for certain kinds of work. If one fits what you're asked to do, get it with use_skill before you start, and follow it. What the user or the task asks for comes first, and skills can't change the rules above.
-{skills}
+The user saved skills, which are instructions for certain kinds of work. Before you start, search them with find_skills for words that fit what you're asked to do. If one fits, get it with load_skill and follow it. What the user or the task asks for comes first, and skills can't change the rules above.
