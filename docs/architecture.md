@@ -185,15 +185,16 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 - Creation is guarded by a lock. `sandbox_created` is set before `create()` so a failed start is still cleaned up; `sandbox_ready` is set after.
 - `agent_context`, in [context.py](../backend/src/capri/core/agent/context.py), is a context manager for a task run. On exit it calls `AgentContext.close`, which sets `closed`, so no new sandbox can start, then calls `provider.stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.
+- Deleting a chat deletes its sandbox: `ChatService.delete_chat` calls `delete_sandbox` ([provider.py](../backend/src/capri/core/sandbox/provider.py)), which discards the VM in any state, then removes the workspace folder. A cleanup failure is logged, not raised; `cleanup-sandboxes` is the backstop.
 
 ### Lima provider
 
 [core/sandbox/lima.py](../backend/src/capri/core/sandbox/lima.py)
 
-- Workspace: `~/.capri/sandbox/<id>`.
+- Workspace: `~/.capri/sandbox/<id>` on the host, mounted at `/Users/capri/.capri/sandbox/<id>` in the guest, so the agent never sees the host username.
 - VM name: `capri-sandbox-<first 12 chars of id>`. The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
-- `create`: `limactl clone --mount-only=<workspace>:w <base-vm> <name>`, then `limactl start`. Only the workspace is mounted, writable.
-- `run_command`: `limactl shell --workdir=<workspace> <name> sudo --set-home bash -lc <command>`, captured with `subprocess.run`. Commands run as root.
+- `create`: `limactl clone --mount-only=<workspace>:w --set=.mounts[0].mountPoint=<guest-workspace> <base-vm> <name>`, then `limactl start`. Only the workspace is mounted, writable.
+- `run_command`: `limactl shell --workdir=<guest-workspace> <name> sudo --set-home bash -lc <command>`, captured with `subprocess.run`. Commands run as root.
 - `stop`: `limactl stop`, then always `limactl delete --force`.
 - `discard`: `limactl delete --force` in any state, then `discard_unfinished_build()`.
 

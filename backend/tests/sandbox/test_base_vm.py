@@ -91,10 +91,12 @@ def test_base_is_only_built_for_the_first_sandbox(lima):
         "capri-sandbox-second": "Running",
     }
     assert len(lima.calls("create")) == 1
-    # Only its own folder is shared
+    # Only its own folder is shared, at a guest path without the host username
     workspace = Path.home() / ".capri/sandbox/second"
     assert lima.calls("clone")[1] == (
-        f"clone --tty=false --mount-only={workspace}:w {base} capri-sandbox-second"
+        f"clone --tty=false --mount-only={workspace}:w "
+        '--set=.mounts[0].mountPoint="/Users/capri/.capri/sandbox/second" '
+        f"{base} capri-sandbox-second"
     )
 
     provider.stop("first")

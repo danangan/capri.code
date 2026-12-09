@@ -74,7 +74,7 @@ Integrations give the agent more tools. There are ones for Confluence, Context7,
 
 ### Sandbox
 
-Each task's or chat's files are in `~/.capri/sandbox/<id>`. By default, commands run as root in its own Lima VM, where that's the only shared folder. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
+Each task's or chat's files are in `~/.capri/sandbox/<id>`. Deleting a chat deletes its folder and VM. By default, commands run as root in its own Lima VM, where that's the only shared folder, mounted at `/Users/capri/.capri/sandbox/<id>` so the agent doesn't see your macOS username. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
 
 VMs are clones of a Debian 13 base VM (`capri-base-<hash>`) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
 

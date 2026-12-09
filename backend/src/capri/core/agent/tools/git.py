@@ -1,3 +1,4 @@
+import json
 import shlex
 from functools import cache
 
@@ -84,12 +85,18 @@ def call_github_api(
     method: str,
     url: str,
     payload: dict | None = None,
-) -> dict:
+) -> str:
     """Call the git host's REST API (base URL given in the instructions) and return the JSON response. Doesn't need the sandbox. Use it to read a few files (GET <base>/repos/<repo>/contents/<path>?ref=<branch>, base64 content up to 1 MB, or a directory listing), issues and pull requests without cloning."""
     try:
-        return runtime.context.git_helper.request(method, url, payload)
+        response = runtime.context.git_helper.request(method, url, payload)
     except requests.HTTPError as e:
-        response = e.response.text if e.response is not None else ""
-        return {"error": str(e), "response": response}
+        response = {
+            "error": str(e),
+            "response": e.response.text if e.response is not None else "",
+        }
     except ForeignURLError as e:
-        return {"error": str(e)}
+        response = {"error": str(e)}
+    # Text, not the parsed JSON: a directory listing gives each entry
+    # "type": "file" and a URL, which langchain would pass to the model as file
+    # content blocks, and chat completions rejects those
+    return json.dumps(response, ensure_ascii=False)

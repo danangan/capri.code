@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: architecture-scheduling-section
+expected_outcome: |
+  A plain technical section in docs/architecture.md, with no jokes, that links the code it describes and matches what the scheduler code actually does.

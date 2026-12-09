@@ -39,7 +39,7 @@ Configure the judge with the `EVAL_JUDGE_*` settings in `.env` (see [.env.exampl
 
 ## Sandbox cleanup
 
-Runs and deleted chats leave their folders behind, and sometimes a stopped Lima VM. This command removes the ones unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
+Runs leave their folders behind, and sometimes a stopped Lima VM. Deleting a chat cleans up its sandbox right away. This command removes the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
 
 It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. If the app uses a different `.env`, set `CAPRI_ENV_FILE` to that file first.
 

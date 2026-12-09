@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: api-integrations-guide
+expected_outcome: |
+  A new casual user guide under docs/ that uses the exact API integration form labels from the UI, explains that the agent never sees the secret, and is linked from the README's More docs list.

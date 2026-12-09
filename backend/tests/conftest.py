@@ -235,6 +235,8 @@ def chat_agent(monkeypatch):
 
     agent = FakeChatAgent()
     monkeypatch.setattr(service, "ChatAgent", lambda *args, **kwargs: agent)
+    # Deleting a chat deletes its sandbox, which tests don't have
+    monkeypatch.setattr(service, "delete_sandbox", lambda id: None)
     return agent
 
 

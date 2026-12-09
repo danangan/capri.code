@@ -6,6 +6,8 @@ from .base_vm import discard_unfinished_build, get_base_vm
 from .limactl import limactl
 
 WORKSPACE_DIR = ".capri/sandbox"
+# A fixed guest path, so the agent never sees the host username
+GUEST_WORKSPACE_DIR = "/Users/capri/.capri/sandbox"
 VM_PREFIX = "capri-sandbox"
 # Lima's socket path (~/.lima/<name>/ssh.sock.<16 chars>) must stay under 104 chars on macOS
 VM_ID_LENGTH = 12
@@ -37,12 +39,22 @@ class LimaSandboxProvider:
     def _workspace(self, id: str) -> pathlib.Path:
         return pathlib.Path.home() / self._workspace_dir / id
 
+    def _guest_workspace(self, id: str) -> str:
+        return f"{GUEST_WORKSPACE_DIR}/{id}"
+
     def create(self, id: str):
         path = self._workspace(id)
         path.mkdir(parents=True, exist_ok=True)
 
         name = self._name(id)
-        limactl("clone", "--tty=false", f"--mount-only={path}:w", get_base_vm(), name)
+        limactl(
+            "clone",
+            "--tty=false",
+            f"--mount-only={path}:w",
+            f'--set=.mounts[0].mountPoint="{self._guest_workspace(id)}"',
+            get_base_vm(),
+            name,
+        )
         limactl("start", "--tty=false", name)
 
     def run_command(self, id: str, command: str) -> subprocess.CompletedProcess:
@@ -50,7 +62,7 @@ class LimaSandboxProvider:
             [
                 "limactl",
                 "shell",
-                f"--workdir={self._workspace(id)}",
+                f"--workdir={self._guest_workspace(id)}",
                 self._name(id),
                 "sudo",
                 "--set-home",

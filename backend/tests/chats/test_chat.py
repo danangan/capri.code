@@ -64,6 +64,7 @@ def chat_service(
     in their place is called with the chat's settings. `created` has them."""
     agents = []
     created = []
+    deleted_sandboxes = []
 
     def create_agent(*settings, **kwargs):
         created.append(settings)
@@ -71,6 +72,7 @@ def chat_service(
         return agent if isinstance(agent, FakeAgent) else agent(*settings)
 
     monkeypatch.setattr(service_module, "ChatAgent", create_agent)
+    monkeypatch.setattr(service_module, "delete_sandbox", deleted_sandboxes.append)
     service = ChatService(
         chat_store,
         user_config_store,
@@ -81,6 +83,7 @@ def chat_service(
     )
     service.use = lambda *new: agents.extend(new) or service  # ty: ignore[unresolved-attribute]
     service.created = created  # ty: ignore[unresolved-attribute]
+    service.deleted_sandboxes = deleted_sandboxes  # ty: ignore[unresolved-attribute]
     return service
 
 
@@ -202,6 +205,7 @@ def test_chat_has_one_reply_at_a_time(chat_service):
         chat_service.reply(chat_id, "Too soon")
     with pytest.raises(ChatBusyError):
         chat_service.delete_chat(chat_id)
+    assert chat_service.deleted_sandboxes == []
     # Other chats reply at the same time
     assert last(send(chat_service, other, "Meanwhile"))["status"] == ReplyStatus.SUCCESS
     finish.set()
@@ -268,9 +272,25 @@ def test_delete(chat_service):
     chat_id = create(chat_service)["id"]
     assert chat_service.delete_chat(chat_id)
     assert chat_service.get_chat(chat_id) is None
+    assert chat_service.deleted_sandboxes == [chat_id]
     assert not chat_service.delete_chat(chat_id)
+    # A missing chat has no sandbox to delete
+    assert chat_service.deleted_sandboxes == [chat_id]
     with pytest.raises(ChatNotFoundError):
         chat_service.reply(chat_id, "Gone")
+
+
+def test_delete_ends_the_chat_even_if_its_sandbox_cannot_be_deleted(
+    chat_service, monkeypatch
+):
+    chat_id = create(chat_service)["id"]
+
+    def stuck(id):
+        raise RuntimeError("limactl is stuck")
+
+    monkeypatch.setattr(service_module, "delete_sandbox", stuck)
+    assert chat_service.delete_chat(chat_id)
+    assert chat_service.get_chat(chat_id) is None
 
 
 def test_a_chat_keeps_its_agent_for_a_while_and_for_its_model(

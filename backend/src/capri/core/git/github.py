@@ -102,7 +102,15 @@ class GitHubHelper:
             allow_redirects=False,
         )
         resp.raise_for_status()
-        return resp.json()
+        try:
+            return resp.json()
+        except requests.exceptions.JSONDecodeError:
+            # Some endpoints answer without JSON, such as the log download's
+            # redirect with an empty body. Report that instead of failing.
+            result = {"status": resp.status_code, "response": resp.text}
+            if location := resp.headers.get("Location"):
+                result["location"] = location
+            return result
 
     def default_branch(self, repo: str) -> str:
         return self.request("GET", f"{BASE_URL}/repos/{repo}", None)["default_branch"]

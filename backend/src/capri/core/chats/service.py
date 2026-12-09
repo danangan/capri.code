@@ -15,7 +15,7 @@ from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
 from ..api_integration.service import ApiIntegrationService
 from ..db.store import Page, Row
-from ..sandbox.provider import create_sandbox_provider
+from ..sandbox.provider import create_sandbox_provider, delete_sandbox
 from ..security.redaction import redact
 from ..settings.dto import LLMConfig
 from ..settings.store import UserConfigStore
@@ -212,13 +212,20 @@ class ChatService:
 
     def delete_chat(self, chat_id: str) -> bool:
         """Returns False if the chat doesn't exist. Raises ChatBusyError during a
-        reply."""
+        reply. Deletes the chat's sandbox: its VM and workspace folder."""
         with self._lock:
             if chat_id in self._busy:
                 raise ChatBusyError
             agents = self._pop_agent(chat_id)
         self._retire(agents)
-        return self._chat_store.delete_chat(chat_id)
+        deleted = self._chat_store.delete_chat(chat_id)
+        if deleted:
+            # Also without a cached agent, whose VM a crash may have left running
+            try:
+                delete_sandbox(chat_id)
+            except Exception:
+                logger.exception("Could not delete the sandbox of chat %s", chat_id)
+        return deleted
 
     def _stream(self, chat_id: str, message: str) -> Iterator[dict]:
         with self._lock:

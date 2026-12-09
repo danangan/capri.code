@@ -9,8 +9,8 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from capri.core.agent.task import TaskAgent
-from capri.core.sandbox.lima import LimaSandboxProvider
-from capri.core.sandbox.provider import create_sandbox_provider
+from capri.core.sandbox.lima import GUEST_WORKSPACE_DIR, LimaSandboxProvider
+from capri.core.sandbox.provider import create_sandbox_provider, delete_sandbox
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
 from capri.core.settings.dto import LLMConfig, SandboxConfig
 
@@ -166,7 +166,7 @@ def test_lima_runs_commands_as_root_in_the_task_folder(monkeypatch, tmp_path):
         [
             "limactl",
             "shell",
-            f"--workdir={tmp_path / 'task'}",
+            f"--workdir={GUEST_WORKSPACE_DIR}/task",
             "capri-sandbox-task",
             *("sudo", "--set-home", "bash", "-lc", "echo $HOME"),
         ]
@@ -201,3 +201,52 @@ def test_lima_vm_is_deleted_even_if_it_cannot_be_stopped(monkeypatch, stop_fails
     else:
         provider.stop("task")
     assert vms == set()
+
+
+@pytest.fixture
+def sandbox_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    folder = tmp_path / ".capri" / "sandbox" / "task"
+    folder.mkdir(parents=True)
+    (folder / "file").write_text("hi")
+    return folder
+
+
+@pytest.mark.parametrize("has_lima", [False, True])
+def test_delete_sandbox_removes_the_vm_and_folder(
+    monkeypatch, sandbox_folder, has_lima
+):
+    monkeypatch.setattr(
+        shutil, "which", lambda name: f"/bin/{name}" if has_lima else None
+    )
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    delete_sandbox("task")
+    assert not sandbox_folder.exists()
+    assert (["limactl", "delete", "--force", "capri-sandbox-task"] in calls) == has_lima
+
+
+def test_delete_sandbox_keeps_the_folder_if_the_vm_cannot_be_deleted(
+    monkeypatch, sandbox_folder
+):
+    monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", "stuck"),
+    )
+    # So that cleanup-sandboxes can try again
+    with pytest.raises(RuntimeError, match="stuck"):
+        delete_sandbox("task")
+    assert sandbox_folder.exists()
+
+
+def test_delete_sandbox_without_a_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    delete_sandbox("task")

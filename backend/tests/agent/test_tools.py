@@ -1,4 +1,10 @@
-from capri.core.agent.tools.git import _add_creds
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from capri.core.agent.tools.git import _add_creds, call_github_api
+from capri.core.git.github import ForeignURLError
 
 
 def auth(args):
@@ -25,3 +31,31 @@ def test_semicolons_and_pipes_are_preserved():
     assert "; " in result
     assert " | " in result
     assert result.count("http.extraheader") == 2
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        # A directory listing: langchain treats a returned list of these as file
+        # content blocks, which chat completions rejects
+        [{"name": "ci.yml", "type": "file", "url": "https://api.github.com/x"}],
+        {"name": "ci.yml", "type": "file", "content": "aGk="},
+        ForeignURLError("Not the git host's API"),
+    ],
+)
+def test_github_api_responses_are_text(response):
+    def request(method, url, payload):
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    runtime = SimpleNamespace(
+        context=SimpleNamespace(git_helper=SimpleNamespace(request=request))
+    )
+    result = call_github_api.func(runtime, "GET", "https://api.github.com/x", None)
+    assert isinstance(result, str)
+    parsed = json.loads(result)
+    if isinstance(response, Exception):
+        assert "error" in parsed
+    else:
+        assert parsed == response

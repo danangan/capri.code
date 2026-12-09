@@ -4,9 +4,9 @@ Every task run and every chat gets its own [Lima](https://lima-vm.io) VM. It's a
 
 Here's the deal:
 
-- The VM only sees that session's folder under `~/.capri/sandbox`. Your home folder stays out of reach.
+- The VM only sees that session's folder under `~/.capri/sandbox`. Inside the VM it shows up at `/Users/capri/.capri/sandbox/<id>`, so your macOS username stays hidden. Your home folder stays out of reach.
 - Inside the VM the agent is root, so it can install whatever it needs.
-- When the run ends, the VM is stopped and thrown away. Chats keep their folder between replies, but get a new VM each time, so anything installed outside the folder disappears.
+- When the run ends, the VM is stopped and thrown away. Chats keep their folder between replies, but get a new VM each time, so anything installed outside the folder disappears. Delete a chat and its folder goes with it.
 - The base image gets built the first time you need it, and again only when its template changes. The first run takes a while; later ones are quick.
 - Your GitHub token is passed to each git command, never saved to disk. Force-pushes and pushes to the default branch get refused.
 
