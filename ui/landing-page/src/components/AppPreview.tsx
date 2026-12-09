@@ -1,10 +1,8 @@
 import {
-  Box,
   CircleStop,
   Clock,
   Ellipsis,
   FolderGit2,
-  GitPullRequest,
   ListChecks,
   ListPlus,
   MessagesSquare,
@@ -60,19 +58,6 @@ export function AppPreview({ className }: { className?: string }) {
         </div>
       </div>
 
-      {/* What the run does, beyond what this screen shows */}
-      <FloatingCard
-        className="-top-6 -left-6 hidden lg:flex"
-        icon={<Box className="text-sandbox size-4" />}
-        title="Its own sandbox VM"
-        detail="only this task's folder"
-      />
-      <FloatingCard
-        className="-right-5 -bottom-7 hidden sm:flex"
-        icon={<GitPullRequest className="text-success size-4" />}
-        title="Opened pull request #128"
-        detail="capri/fix-double-charge"
-      />
     </div>
   )
 }
@@ -200,32 +185,5 @@ function FakeButton({ icon: Icon, label }: { icon: LucideIcon; label: string }) 
       <Icon className="size-3" />
       {label}
     </span>
-  )
-}
-
-function FloatingCard({
-  className,
-  icon,
-  title,
-  detail,
-}: {
-  className: string
-  icon: React.ReactNode
-  title: string
-  detail: string
-}) {
-  return (
-    <div
-      className={cn(
-        'border-border/80 bg-card/95 app-shadow absolute items-center gap-2 rounded-xl border px-3 py-2.5 backdrop-blur',
-        className,
-      )}
-    >
-      {icon}
-      <div>
-        <p className="text-[10px] font-medium">{title}</p>
-        <p className="text-muted-foreground font-mono text-[9px]">{detail}</p>
-      </div>
-    </div>
   )
 }
