@@ -43,7 +43,10 @@ def _refusal(context: AgentContext, command: str, repo: str) -> str | None:
     def protected() -> set[str]:
         if not repo:
             raise _NoRepoError
-        return {context.git_helper.default_branch(repo), context.base_branch} - {None}
+        branches = {context.git_helper.default_branch(repo)}
+        if context.base_branch:
+            branches.add(context.base_branch)
+        return branches
 
     try:
         return refused_push(command, protected)
@@ -86,6 +89,7 @@ def call_github_api(
     try:
         return runtime.context.git_helper.request(method, url, payload)
     except requests.HTTPError as e:
-        return {"error": str(e), "response": e.response.text}
+        response = e.response.text if e.response is not None else ""
+        return {"error": str(e), "response": response}
     except ForeignURLError as e:
         return {"error": str(e)}

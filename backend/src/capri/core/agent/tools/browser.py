@@ -33,7 +33,9 @@ def _check_url(url: str) -> None:
     except socket.gaierror as e:
         raise PageError(f"couldn't find {parts.hostname}") from e
     for info in infos:
-        if not address_allowed(ipaddress.ip_address(info[4][0].split("%")[0])):
+        # IPv6 addresses can end with a zone, such as %en0
+        host = str(info[4][0]).split("%")[0]
+        if not address_allowed(ipaddress.ip_address(host)):
             raise PageError(f"{parts.hostname} is a local or private address")
 
 
