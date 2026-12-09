@@ -24,7 +24,7 @@ Settings come from the environment, then the `.env` in the working directory (or
 
 ## Layout
 
-[cmd/capri](cmd/capri) is the binary the app runs, and [pkg/llm](pkg/llm) is the LLM client the other packages share. Each domain package under [pkg](pkg) has its types in `dto.go`, its tables in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [pkg/api/router](pkg/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
+[cmd/capri](cmd/capri) is the binary the app runs, and [pkg/llm](pkg/llm) is the LLM client the other packages share. Each domain package under [pkg](pkg) has its types in `dto.go`, its [GORM](https://gorm.io) models in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [pkg/api/router](pkg/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
 
 Prompts are under [pkg/agent/prompts](pkg/agent/prompts), embedded at build time.
 

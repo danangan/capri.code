@@ -360,15 +360,15 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 	return cached.Agent, nil
 }
 
-func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[db.Row], error) {
+func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[ChatSummary], error) {
 	return s.ChatStore.ListChats(limit, offset, search, hasRepo)
 }
 
-func (s *ChatService) GetChat(chatID string) (map[string]any, error) {
+func (s *ChatService) GetChat(chatID string) (*Chat, error) {
 	return s.ChatStore.GetChat(chatID)
 }
 
-func (s *ChatService) UpdateModel(chatID, model string) (map[string]any, error) {
+func (s *ChatService) UpdateModel(chatID, model string) (*Chat, error) {
 	changed, err := s.ChatStore.UpdateModel(chatID, model)
 	if err != nil || !changed {
 		return nil, err
@@ -376,7 +376,7 @@ func (s *ChatService) UpdateModel(chatID, model string) (map[string]any, error) 
 	return s.ChatStore.GetChat(chatID)
 }
 
-func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (map[string]any, error) {
+func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (*Chat, error) {
 	changed, err := s.ChatStore.UpdateRepos(chatID, repos.Repos, repos.BaseBranch)
 	if err != nil || !changed {
 		return nil, err
@@ -384,7 +384,7 @@ func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (map[string]an
 	return s.ChatStore.GetChat(chatID)
 }
 
-func (s *ChatService) RenameChat(chatID, title string) (map[string]any, error) {
+func (s *ChatService) RenameChat(chatID, title string) (*Chat, error) {
 	changed, err := s.ChatStore.RenameChat(chatID, title)
 	if err != nil || !changed {
 		return nil, err

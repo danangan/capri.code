@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"os"
-)
 
-// Row is a row as column name -> value.
-type Row = map[string]any
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
 
 // Page is a page of items and the total number of matching items.
 type Page[T any] struct {
@@ -16,13 +16,16 @@ type Page[T any] struct {
 	Total int `json:"total"`
 }
 
-// BaseStore opens the DB at path, and creates its tables
-// if it's new. Use Session to read, or to write when its first statement writes.
-// Anything that reads and then writes uses Transaction: SQLite can't wait for another
-// process to finish writing once a deferred transaction has read, and fails at once.
+var ErrNotFound = errors.New("not found")
+
+// BaseStore opens the DB at path, and creates its tables if it's new. Use Session to
+// read, or to write when its first statement writes. Anything that reads and then writes
+// uses Transaction: SQLite can't wait for another process to finish writing once a
+// deferred transaction has read, and fails at once.
 type BaseStore struct {
 	Path   string
 	Engine *Engine
+	DB     *gorm.DB
 }
 
 func NewBaseStore(path string) (*BaseStore, error) {
@@ -35,140 +38,71 @@ func NewBaseStore(path string) (*BaseStore, error) {
 	}
 	// user_config has secrets. SQLite gives its journal the same permissions.
 	_ = os.Chmod(path, 0o600)
-	return &BaseStore{Path: path, Engine: engine}, nil
+	return &BaseStore{Path: path, Engine: engine, DB: engine.Gorm}, nil
 }
 
 // Session commits at the end, or rolls back if fn returns an error.
-func (s *BaseStore) Session(ctx context.Context, fn func(*sql.Conn) error) error {
-	return s.Engine.WithTx(ctx, false, fn)
+func (s *BaseStore) Session(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	return s.withTx(ctx, "BEGIN", fn)
 }
 
 // Transaction locks the DB first, so what it reads can't change before it writes.
-func (s *BaseStore) Transaction(ctx context.Context, fn func(*sql.Conn) error) error {
-	return s.Engine.WithTx(ctx, true, fn)
+func (s *BaseStore) Transaction(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	return s.withTx(ctx, "BEGIN IMMEDIATE", fn)
 }
 
-// GetPage returns a page of rows, and the total number of rows matching query.
-func (s *BaseStore) GetPage(
-	ctx context.Context,
-	query string,
-	args []any,
-	order string,
-	limit int,
-	offset int,
-) (Page[Row], error) {
-	page := Page[Row]{Items: []Row{}}
-	countQuery := "SELECT count(*) FROM (" + query + ") AS matching"
-	if err := s.Engine.DB.QueryRowContext(ctx, countQuery, args...).Scan(&page.Total); err != nil {
-		return page, err
-	}
-	sqlQuery := query
-	if order != "" {
-		sqlQuery += " ORDER BY " + order
-	}
-	sqlQuery += " LIMIT ? OFFSET ?"
-	rows, err := s.Engine.DB.QueryContext(ctx, sqlQuery, append(args, limit, offset)...)
-	if err != nil {
-		return page, err
-	}
-	defer rows.Close()
-	items, err := ScanRows(rows)
-	if err != nil {
-		return page, err
-	}
-	page.Items = items
-	return page, nil
+func (s *BaseStore) withTx(ctx context.Context, begin string, fn func(tx *gorm.DB) error) error {
+	// Gorm's own transactions can't begin IMMEDIATE, so this pins a connection and
+	// begins on it.
+	return s.DB.WithContext(ctx).Connection(func(conn *gorm.DB) error {
+		// Each statement starts from tx, so one's error doesn't skip the next
+		tx := conn.Session(&gorm.Session{})
+		rollback := func() { tx.WithContext(context.Background()).Exec("ROLLBACK") }
+		if err := tx.Exec(begin).Error; err != nil {
+			return err
+		}
+		if err := fn(tx); err != nil {
+			rollback()
+			return err
+		}
+		if err := tx.Exec("COMMIT").Error; err != nil {
+			rollback()
+			return err
+		}
+		return nil
+	})
 }
 
-// RowsChanged runs an UPDATE or DELETE and returns how many rows it changed.
-func RowsChanged(result sql.Result) int {
-	changed, err := result.RowsAffected()
-	if err != nil {
-		return 0
+// GetPage returns a page of what query finds, and the total number it matches.
+func GetPage[T any](query *gorm.DB, order string, limit, offset int) (Page[T], error) {
+	page := Page[T]{Items: []T{}}
+	var total int64
+	if err := query.Session(&gorm.Session{NewDB: true}).
+		Table("(?) AS matching", query).Count(&total).Error; err != nil {
+		return page, err
 	}
-	return int(changed)
+	page.Total = int(total)
+	err := query.Order(order).Limit(limit).Offset(offset).Find(&page.Items).Error
+	return page, err
 }
 
-// ScanRows reads every row as a map of column name -> value.
-func ScanRows(rows *sql.Rows) ([]Row, error) {
-	columns, err := rows.Columns()
+// JSON is a value for a JSON column in Updates, which doesn't apply serializers.
+func JSON(value any) clause.Expr {
+	return gorm.Expr("?", MarshalJSON(value))
+}
+
+// Found treats a missing record as nil instead of an error.
+func Found[T any](record *T, err error) (*T, error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	var items []Row
-	for rows.Next() {
-		values := make([]any, len(columns))
-		pointers := make([]any, len(columns))
-		for i := range values {
-			pointers[i] = &values[i]
-		}
-		if err := rows.Scan(pointers...); err != nil {
-			return nil, err
-		}
-		row := make(Row, len(columns))
-		for i, column := range columns {
-			value := values[i]
-			switch typed := value.(type) {
-			case []byte:
-				row[column] = string(typed)
-			default:
-				row[column] = value
-			}
-		}
-		items = append(items, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if items == nil {
-		items = []Row{}
-	}
-	return items, nil
+	return record, nil
 }
 
-func (s *BaseStore) QueryRows(ctx context.Context, query string, args ...any) ([]Row, error) {
-	rows, err := s.Engine.DB.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return ScanRows(rows)
-}
-
-var ErrNotFound = errors.New("not found")
-
-// String reads a TEXT column, treating NULL as an empty string.
-func String(row Row, key string) string {
-	switch typed := row[key].(type) {
-	case string:
-		return typed
-	case []byte:
-		return string(typed)
-	default:
-		return ""
-	}
-}
-
-// Int reads an INTEGER column.
-func Int(row Row, key string) int {
-	switch typed := row[key].(type) {
-	case int64:
-		return int(typed)
-	case int:
-		return typed
-	case float64:
-		return int(typed)
-	default:
-		return 0
-	}
-}
-
-// Bool reads a column SQLite stores as 0 or 1.
-func Bool(row Row, key string) bool {
-	return Int(row, key) != 0
-}
-
-// WithTx runs fn in a transaction that commits at the end or rolls back on error.
+// WithTx runs fn in a transaction on a single connection, for the schema's raw SQL.
 func (e *Engine) WithTx(ctx context.Context, immediate bool, fn func(*sql.Conn) error) error {
 	conn, err := e.DB.Conn(ctx)
 	if err != nil {

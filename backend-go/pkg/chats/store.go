@@ -2,8 +2,8 @@ package chats
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
+
+	"gorm.io/gorm"
 
 	"github.com/danangrahma/capri-backend-go/pkg/db"
 	"github.com/danangrahma/capri-backend-go/pkg/llm"
@@ -45,240 +45,148 @@ func NewChatStore(path string) (*ChatStore, error) {
 
 // CreateChat adds a chat without the message, which ChatService.Reply adds.
 func (s *ChatStore) CreateChat(message string, repos []string, baseBranch, model string) (string, error) {
-	chatID := db.UUID()
 	createdAt := db.Now()
-	repo := any(nil)
+	chat := Chat{
+		ID: db.UUID(), Title: defaultTitle(message), Repos: orEmpty(repos), Model: model,
+		History: []llm.ChatMessage{}, CreatedAt: createdAt, UpdatedAt: createdAt,
+	}
 	if len(repos) > 0 {
-		repo = repos[0]
-	} else {
-		baseBranch = ""
+		chat.Repo = &repos[0]
+		if baseBranch != "" {
+			chat.BaseBranch = &baseBranch
+		}
 	}
-	var branch any
-	if baseBranch != "" {
-		branch = baseBranch
-	}
-	_, err := s.Engine.DB.ExecContext(context.Background(), `
-		INSERT INTO chats (id, title, repo, repos, base_branch, model, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		chatID, defaultTitle(message), repo, db.MarshalJSON(repos), branch, model, createdAt, createdAt,
-	)
-	return chatID, err
+	return chat.ID, s.DB.Omit("Messages").Create(&chat).Error
 }
 
 func (s *ChatStore) GetContext(chatID string) (*ChatContext, error) {
-	var repo, baseBranch sql.NullString
-	var reposText, historyText string
-	var model string
-	err := s.Engine.DB.QueryRowContext(context.Background(), `
-		SELECT repo, repos, base_branch, model, history FROM chats WHERE id = ?`, chatID,
-	).Scan(&repo, &reposText, &baseBranch, &model, &historyText)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
+	var chat Chat
+	if found, err := db.Found(&chat, s.DB.Take(&chat, "id = ?", chatID).Error); err != nil || found == nil {
 		return nil, err
 	}
-	var repos []string
-	_ = json.Unmarshal([]byte(reposText), &repos)
-	if repos == nil {
-		repos = []string{}
-	}
-	var history []llm.ChatMessage
-	_ = json.Unmarshal([]byte(historyText), &history)
-	if history == nil {
-		history = []llm.ChatMessage{}
-	}
-	rows, err := s.QueryRows(context.Background(), `
-		SELECT role, content FROM chat_messages
-		WHERE chat_id = ? AND in_history = 0 ORDER BY id`, chatID)
-	if err != nil {
+	var messages []ChatMessage
+	if err := s.DB.Select("role", "content").Where("chat_id = ? AND in_history = 0", chatID).
+		Order("id").Find(&messages).Error; err != nil {
 		return nil, err
 	}
-	newMessages := make([]llm.ChatMessage, 0, len(rows))
-	for _, row := range rows {
-		newMessages = append(newMessages, llm.ChatMessage{
-			Role: db.String(row, "role"), Content: db.String(row, "content"),
-		})
+	newMessages := make([]llm.ChatMessage, 0, len(messages))
+	for _, message := range messages {
+		newMessages = append(newMessages, llm.ChatMessage{Role: message.Role, Content: message.Content})
 	}
-	context := &ChatContext{
-		ChatID: chatID, Repos: repos, Model: model,
-		History: history, NewMessages: newMessages,
-	}
-	if repo.Valid {
-		value := repo.String
-		context.Repo = &value
-	}
-	if baseBranch.Valid {
-		value := baseBranch.String
-		context.BaseBranch = &value
-	}
-	return context, nil
+	return &ChatContext{
+		ChatID: chatID, Repo: chat.Repo, Repos: chat.Repos, BaseBranch: chat.BaseBranch,
+		Model: chat.Model, History: chat.History, NewMessages: newMessages,
+	}, nil
 }
 
 // AddReply saves the message and its reply. The history now covers all messages.
 func (s *ChatStore) AddReply(chatID, message, content string, steps []string, history []llm.ChatMessage) error {
-	return s.Session(context.Background(), func(conn *sql.Conn) error {
-		if err := addMessages(conn, chatID, message, content, ReplySuccess, steps); err != nil {
+	return s.Session(context.Background(), func(tx *gorm.DB) error {
+		if err := addMessages(tx, chatID, message, content, ReplySuccess, steps); err != nil {
 			return err
 		}
-		if _, err := conn.ExecContext(context.Background(),
-			`UPDATE chat_messages SET in_history = 1 WHERE chat_id = ?`, chatID); err != nil {
+		if err := tx.Model(&ChatMessage{}).Where("chat_id = ?", chatID).
+			Update("in_history", true).Error; err != nil {
 			return err
 		}
-		_, err := conn.ExecContext(context.Background(),
-			`UPDATE chats SET history = ?, updated_at = ? WHERE id = ?`,
-			db.MarshalJSON(history), db.Now(), chatID)
-		return err
+		return tx.Model(&Chat{}).Where("id = ?", chatID).Updates(map[string]any{
+			"history": db.JSON(history), "updated_at": db.Now(),
+		}).Error
 	})
 }
 
 func (s *ChatStore) AddFailedReply(chatID, message, errorText string, steps []string, status ReplyStatus) error {
-	return s.Session(context.Background(), func(conn *sql.Conn) error {
-		if err := addMessages(conn, chatID, message, errorText, status, steps); err != nil {
+	return s.Session(context.Background(), func(tx *gorm.DB) error {
+		if err := addMessages(tx, chatID, message, errorText, status, steps); err != nil {
 			return err
 		}
-		_, err := conn.ExecContext(context.Background(),
-			`UPDATE chats SET updated_at = ? WHERE id = ?`, db.Now(), chatID)
-		return err
+		return tx.Model(&Chat{}).Where("id = ?", chatID).Update("updated_at", db.Now()).Error
 	})
 }
 
 // ListChats returns a page of matching chats, latest activity first, and the total.
-func (s *ChatStore) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[db.Row], error) {
+func (s *ChatStore) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[ChatSummary], error) {
 	condition, args := db.Contains(search, "title", "repo")
-	query := `SELECT id, title, repo, updated_at FROM chats WHERE ` + condition
+	query := s.DB.Model(&Chat{}).Select("id", "title", "repo", "updated_at").Where(condition, args...)
 	if hasRepo != nil {
 		if *hasRepo {
-			query += ` AND repo IS NOT NULL`
+			query = query.Where("repo IS NOT NULL")
 		} else {
-			query += ` AND repo IS NULL`
+			query = query.Where("repo IS NULL")
 		}
 	}
-	return s.GetPage(context.Background(), query, args, "updated_at DESC, rowid DESC", limit, offset)
+	return db.GetPage[ChatSummary](query, "updated_at DESC, rowid DESC", limit, offset)
 }
 
 func (s *ChatStore) UpdateModel(chatID, model string) (bool, error) {
-	return s.updateChat(chatID, "model = ?, updated_at = ?", model, db.Now())
+	return s.updateChat(chatID, map[string]any{"model": model, "updated_at": db.Now()})
 }
 
 func (s *ChatStore) UpdateRepos(chatID string, repos []string, baseBranch string) (bool, error) {
-	var repo, branch any
+	var repo, branch *string
 	if len(repos) > 0 {
-		repo, branch = repos[0], baseBranch
-	} else {
-		branch = nil
+		repo, branch = &repos[0], &baseBranch
 	}
-	return s.updateChat(chatID,
-		"repo = ?, repos = ?, base_branch = ?, updated_at = ?",
-		repo, db.MarshalJSON(repos), branch, db.Now())
+	return s.updateChat(chatID, map[string]any{
+		"repo": repo, "repos": db.JSON(orEmpty(repos)), "base_branch": branch, "updated_at": db.Now(),
+	})
 }
 
 func (s *ChatStore) RenameChat(chatID, title string) (bool, error) {
-	return s.updateChat(chatID, "title = ?", title)
+	return s.updateChat(chatID, map[string]any{"title": title})
 }
 
 // ReplaceTitle returns false if the title isn't old anymore, e.g. because the user
 // renamed the chat.
 func (s *ChatStore) ReplaceTitle(chatID, old, new string) (bool, error) {
-	result, err := s.Engine.DB.ExecContext(context.Background(),
-		`UPDATE chats SET title = ? WHERE id = ? AND title = ?`, new, chatID, old)
-	if err != nil {
-		return false, err
-	}
-	return db.RowsChanged(result) > 0, nil
+	result := s.DB.Model(&Chat{}).Where("id = ? AND title = ?", chatID, old).Update("title", new)
+	return result.RowsAffected > 0, result.Error
 }
 
-func (s *ChatStore) GetChat(chatID string) (map[string]any, error) {
-	var repo, baseBranch sql.NullString
-	var reposText string
+// GetChat returns the chat with its messages, or nil if it doesn't exist.
+func (s *ChatStore) GetChat(chatID string) (*Chat, error) {
 	var chat Chat
-	err := s.Engine.DB.QueryRowContext(context.Background(), `
-		SELECT id, title, repo, repos, base_branch, model, created_at, updated_at
-		FROM chats WHERE id = ?`, chatID,
-	).Scan(&chat.ID, &chat.Title, &repo, &reposText, &baseBranch, &chat.Model, &chat.CreatedAt, &chat.UpdatedAt)
-	if err == sql.ErrNoRows {
-		return nil, nil
+	err := s.DB.Omit("history").
+		Preload("Messages", func(tx *gorm.DB) *gorm.DB { return tx.Order("id") }).
+		Take(&chat, "id = ?", chatID).Error
+	found, err := db.Found(&chat, err)
+	if found != nil && found.Messages == nil {
+		found.Messages = []ChatMessage{}
 	}
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.QueryRows(context.Background(), `
-		SELECT id, role, content, status, steps, created_at
-		FROM chat_messages WHERE chat_id = ? ORDER BY id`, chatID)
-	if err != nil {
-		return nil, err
-	}
-	messages := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		var steps []string
-		_ = json.Unmarshal([]byte(db.String(row, "steps")), &steps)
-		if steps == nil {
-			steps = []string{}
-		}
-		messages = append(messages, map[string]any{
-			"id": row["id"], "role": db.String(row, "role"), "content": db.String(row, "content"),
-			"status": db.String(row, "status"), "steps": steps, "created_at": db.String(row, "created_at"),
-		})
-	}
-	var repos []string
-	_ = json.Unmarshal([]byte(reposText), &repos)
-	if repos == nil {
-		repos = []string{}
-	}
-	return map[string]any{
-		"id": chat.ID, "title": chat.Title, "repo": nullable(repo), "repos": repos,
-		"base_branch": nullable(baseBranch), "model": chat.Model,
-		"created_at": chat.CreatedAt, "updated_at": chat.UpdatedAt, "messages": messages,
-	}, nil
+	return found, err
 }
 
 // DeleteChat returns false if the chat doesn't exist.
 func (s *ChatStore) DeleteChat(chatID string) (bool, error) {
 	deleted := false
-	err := s.Session(context.Background(), func(conn *sql.Conn) error {
-		result, err := conn.ExecContext(context.Background(), `DELETE FROM chats WHERE id = ?`, chatID)
-		if err != nil {
-			return err
-		}
-		if db.RowsChanged(result) == 0 {
-			return nil
+	err := s.Session(context.Background(), func(tx *gorm.DB) error {
+		result := tx.Delete(&Chat{}, "id = ?", chatID)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
 		}
 		deleted = true
-		_, err = conn.ExecContext(context.Background(), `DELETE FROM chat_messages WHERE chat_id = ?`, chatID)
-		return err
+		return tx.Delete(&ChatMessage{}, "chat_id = ?", chatID).Error
 	})
 	return deleted, err
 }
 
-func addMessages(conn *sql.Conn, chatID, message, content string, status ReplyStatus, steps []string) error {
-	if steps == nil {
-		steps = []string{}
-	}
+func addMessages(tx *gorm.DB, chatID, message, content string, status ReplyStatus, steps []string) error {
 	time := db.Now()
-	if _, err := conn.ExecContext(context.Background(), `
-		INSERT INTO chat_messages (chat_id, role, content, status, created_at)
-		VALUES (?, 'user', ?, ?, ?)`, chatID, message, ReplySuccess, time); err != nil {
-		return err
+	messages := []ChatMessage{
+		{ChatID: chatID, Role: "user", Content: message, Status: ReplySuccess, Steps: []string{}, CreatedAt: time},
+		{ChatID: chatID, Role: "assistant", Content: content, Status: status, Steps: orEmpty(steps), CreatedAt: time},
 	}
-	_, err := conn.ExecContext(context.Background(), `
-		INSERT INTO chat_messages (chat_id, role, content, status, steps, created_at)
-		VALUES (?, 'assistant', ?, ?, ?, ?)`, chatID, content, status, db.MarshalJSON(steps), time)
-	return err
+	return tx.Create(&messages).Error
 }
 
-func (s *ChatStore) updateChat(chatID string, setClause string, args ...any) (bool, error) {
-	args = append(args, chatID)
-	result, err := s.Engine.DB.ExecContext(context.Background(),
-		`UPDATE chats SET `+setClause+` WHERE id = ?`, args...)
-	if err != nil {
-		return false, err
-	}
-	return db.RowsChanged(result) > 0, nil
+func (s *ChatStore) updateChat(chatID string, values map[string]any) (bool, error) {
+	result := s.DB.Model(&Chat{}).Where("id = ?", chatID).Updates(values)
+	return result.RowsAffected > 0, result.Error
 }
 
-func nullable(value sql.NullString) any {
-	if value.Valid {
-		return value.String
+func orEmpty[T any](values []T) []T {
+	if values == nil {
+		return []T{}
 	}
-	return nil
+	return values
 }

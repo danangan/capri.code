@@ -1,10 +1,12 @@
 package skills
 
 type SkillRow struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Content     string `json:"content"`
-	Source      string `json:"source"`
-	Enabled     bool   `json:"enabled"`
-	UpdatedAt   string `json:"updated_at"`
+	Name        string `gorm:"primaryKey"`
+	Description string
+	Content     string
+	Source      string
+	Enabled     bool
+	UpdatedAt   string
 }
+
+func (SkillRow) TableName() string { return "skills" }

@@ -1,28 +1,19 @@
 package tasks
 
-type Run struct {
-	ID            string  `json:"id"`
-	TaskID        string  `json:"task_id"`
-	Status        string  `json:"status"`
-	Result        *string `json:"result"`
-	StartedAt     string  `json:"started_at"`
-	FinishedAt    *string `json:"finished_at"`
-	History       *string `json:"history"`
-	Interruptions int     `json:"interruptions"`
-}
+import "gorm.io/gorm"
 
-// Task has runs, and a run has logs.
+// Task has runs, and a run has logs. The API returns it as TaskWithStatus.
 type Task struct {
-	ID             string   `json:"id"`
+	ID             string   `json:"id" gorm:"primaryKey"`
 	Title          *string  `json:"title"`
 	Instruction    string   `json:"instruction"`
 	SystemPrompt   *string  `json:"system_prompt"`
 	Repo           *string  `json:"repo"`
-	Repos          []string `json:"repos"`
-	BaseBranch     *string  `json:"base_branch"`
+	Repos          []string `json:"repos" gorm:"serializer:json"`
+	BaseBranch     *string  `json:"-"`
 	Model          *string  `json:"model"`
 	TimeoutMinutes int      `json:"timeout_minutes"`
-	Queued         bool     `json:"queued"`
+	Queued         bool     `json:"-"`
 	Schedule       *string  `json:"schedule"`
 	Timezone       *string  `json:"timezone"`
 	NextRunAt      *string  `json:"next_run_at"`
@@ -31,8 +22,55 @@ type Task struct {
 	UpdatedAt      string   `json:"updated_at"`
 }
 
-type Log struct {
-	ID    int            `json:"id"`
-	RunID string         `json:"run_id"`
-	Log   map[string]any `json:"log"`
+func (Task) TableName() string { return "tasks" }
+
+func (t *Task) AfterFind(*gorm.DB) error {
+	if t.Repos == nil {
+		t.Repos = []string{}
+	}
+	return nil
 }
+
+// TaskWithStatus is a task and its status, which isn't stored: see statusExpr.
+type TaskWithStatus struct {
+	Task
+	Status TaskStatus `json:"status" gorm:"->"`
+}
+
+type Run struct {
+	ID            string    `json:"id" gorm:"primaryKey"`
+	TaskID        string    `json:"task_id"`
+	Status        RunStatus `json:"status"`
+	Result        *string   `json:"result"`
+	StartedAt     string    `json:"started_at"`
+	FinishedAt    *string   `json:"finished_at"`
+	History       *string   `json:"-"`
+	Interruptions int       `json:"interruptions"`
+}
+
+func (Run) TableName() string { return "runs" }
+
+// RunSummary is a run in a task's list, with what its result reports.
+type RunSummary struct {
+	ID         string      `json:"id"`
+	Status     RunStatus   `json:"status"`
+	Result     *string     `json:"result"`
+	StartedAt  string      `json:"started_at"`
+	FinishedAt *string     `json:"finished_at"`
+	PRURL      *string     `json:"pr_url" gorm:"-"`
+	Results    []RunResult `json:"results" gorm:"-"`
+}
+
+type RunResult struct {
+	Title string `json:"title"`
+	Value string `json:"value"`
+}
+
+// Log is one step of a run, as JSON. Its ID is the seq the API pages by.
+type Log struct {
+	ID    int `gorm:"primaryKey"`
+	RunID string
+	Log   string
+}
+
+func (Log) TableName() string { return "logs" }

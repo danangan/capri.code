@@ -10,7 +10,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/glebarez/sqlite"
 	_ "github.com/mutecomm/go-sqlcipher/v4"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/danangrahma/capri-backend-go/pkg/security"
 )
@@ -26,10 +29,12 @@ type DatabaseKeyError struct{ Message string }
 
 func (e *DatabaseKeyError) Error() string { return e.Message }
 
-// Engine is the Go equivalent of a SQLAlchemy engine, with one connection.
+// Engine is the Go equivalent of a SQLAlchemy engine, with one connection. Gorm runs on
+// DB, so both see the same transaction.
 type Engine struct {
 	Path string
 	DB   *sql.DB
+	Gorm *gorm.DB
 }
 
 var (
@@ -102,7 +107,18 @@ func connect(path string, readOnly bool, key string) (*Engine, error) {
 		handle.Close()
 		return nil, &DatabaseKeyError{fmt.Sprintf("%s can't be decrypted: its key file is different, or it's damaged", path)}
 	}
-	return &Engine{Path: path, DB: handle}, nil
+	// The SQLCipher driver opens the connection, and glebarez/sqlite only writes SQL for
+	// it: gorm.io/driver/sqlite links a second copy of SQLite's C symbols.
+	orm, err := gorm.Open(sqlite.Dialector{Conn: handle}, &gorm.Config{
+		// A transaction of its own would fail inside Session and Transaction's
+		SkipDefaultTransaction: true,
+		Logger:                 logger.Discard,
+	})
+	if err != nil {
+		handle.Close()
+		return nil, err
+	}
+	return &Engine{Path: path, DB: handle, Gorm: orm}, nil
 }
 
 func (e *Engine) Close() error { return e.DB.Close() }

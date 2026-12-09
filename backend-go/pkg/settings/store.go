@@ -2,12 +2,13 @@ package settings
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"log"
 	"regexp"
 	"strings"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/danangrahma/capri-backend-go/pkg/db"
 	"github.com/danangrahma/capri-backend-go/pkg/security"
@@ -174,48 +175,37 @@ func (s *UserConfigStore) save(section string, config any, secretField, secretVa
 		}
 		values[secretField] = encrypted
 	}
-	time := db.Now()
+	sectionValue, err := json.Marshal(values)
+	if err != nil {
+		return err
+	}
 	// Lock the DB first, so saving one section can't overwrite a change to another
-	return s.Transaction(context.Background(), func(conn *sql.Conn) error {
-		var text string
-		err := conn.QueryRowContext(context.Background(),
-			`SELECT config FROM user_config WHERE id = 1`).Scan(&text)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	return s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		row := UserConfigRow{ID: 1}
+		if err := tx.Limit(1).Find(&row, "id = 1").Error; err != nil {
 			return err
 		}
-		config := map[string]any{}
-		if text != "" {
-			_ = json.Unmarshal([]byte(text), &config)
+		if row.Config == nil {
+			row.Config = map[string]json.RawMessage{}
 		}
-		config[section] = values
-		_, err = conn.ExecContext(context.Background(), `
-			INSERT INTO user_config (id, config, updated_at)
-			VALUES (1, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET
-				config = excluded.config,
-				updated_at = excluded.updated_at`,
-			db.MarshalJSON(config), time,
-		)
-		return err
+		row.Config[section] = sectionValue
+		row.UpdatedAt = db.Now()
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"config", "updated_at"}),
+		}).Create(&row).Error
 	})
 }
 
 func (s *UserConfigStore) readRaw() map[string]json.RawMessage {
-	raw := map[string]json.RawMessage{}
-	var text string
-	err := s.Engine.DB.QueryRowContext(context.Background(),
-		`SELECT config FROM user_config WHERE id = 1`).Scan(&text)
-	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("Could not read the settings: %v", err)
-		}
-		return raw
+	var row UserConfigRow
+	if err := s.DB.Limit(1).Find(&row, "id = 1").Error; err != nil {
+		log.Printf("Could not read the settings: %v", err)
 	}
-	var config map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(text), &config); err != nil {
-		return raw
+	if row.Config == nil {
+		return map[string]json.RawMessage{}
 	}
-	return config
+	return row.Config
 }
 
 // OpenCipher creates the salt and the key file, next to the DB, the first time it runs.

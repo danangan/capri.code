@@ -1,7 +1,5 @@
 package api_integration
 
-import "github.com/danangrahma/capri-backend-go/pkg/db"
-
 type ApiIntegrationNotFoundError struct{}
 
 func (e *ApiIntegrationNotFoundError) Error() string { return "API integration not found" }
@@ -15,7 +13,7 @@ func NewApiIntegrationService(store *ApiIntegrationStore) *ApiIntegrationService
 }
 
 // ListIntegrations is sorted by name, without their secrets.
-func (s *ApiIntegrationService) ListIntegrations() ([]db.Row, error) {
+func (s *ApiIntegrationService) ListIntegrations() ([]ApiIntegrationRow, error) {
 	return s.Store.ListIntegrations()
 }
 
@@ -24,7 +22,7 @@ func (s *ApiIntegrationService) ListForAgent() ([]ApiIntegration, error) {
 	return s.Store.ListWithSecrets()
 }
 
-func (s *ApiIntegrationService) Create(integration NewApiIntegration) (db.Row, error) {
+func (s *ApiIntegrationService) Create(integration NewApiIntegration) (*ApiIntegrationRow, error) {
 	return s.Store.Create(integration)
 }
 

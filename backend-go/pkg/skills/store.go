@@ -1,7 +1,7 @@
 package skills
 
 import (
-	"context"
+	"gorm.io/gorm/clause"
 
 	"github.com/danangrahma/capri-backend-go/pkg/db"
 )
@@ -20,10 +20,8 @@ func NewSkillStore(path string) (*SkillStore, error) {
 
 // ListSkills is sorted by name.
 func (s *SkillStore) ListSkills() ([]Skill, error) {
-	rows, err := s.QueryRows(context.Background(), `
-		SELECT name, description, content, source, enabled, updated_at
-		FROM skills ORDER BY name`)
-	if err != nil {
+	var rows []SkillRow
+	if err := s.DB.Order("name").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	skills := make([]Skill, 0, len(rows))
@@ -31,16 +29,13 @@ func (s *SkillStore) ListSkills() ([]Skill, error) {
 		skills = append(skills, Skill{
 			SkillDraft: SkillDraft{
 				SkillUpdate: SkillUpdate{
-					SkillContent: SkillContent{
-						Description: db.String(row, "description"),
-						Content:     db.String(row, "content"),
-					},
-					Source: db.String(row, "source"),
+					SkillContent: SkillContent{Description: row.Description, Content: row.Content},
+					Source:       row.Source,
 				},
-				Name: db.String(row, "name"),
+				Name: row.Name,
 			},
-			Enabled:   db.Bool(row, "enabled"),
-			UpdatedAt: db.String(row, "updated_at"),
+			Enabled:   row.Enabled,
+			UpdatedAt: row.UpdatedAt,
 		})
 	}
 	return skills, nil
@@ -63,37 +58,22 @@ func (s *SkillStore) ListEnabled() ([]Skill, error) {
 // Save replaces the one with the same name, if there is one, but doesn't change whether
 // it's enabled.
 func (s *SkillStore) Save(name string, skill SkillUpdate) error {
-	_, err := s.Engine.DB.ExecContext(context.Background(), `
-		INSERT INTO skills (name, description, content, source, updated_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (name) DO UPDATE SET
-			description = excluded.description,
-			content = excluded.content,
-			source = excluded.source,
-			updated_at = excluded.updated_at`,
-		name, skill.Description, skill.Content, skill.Source, db.Now(),
-	)
-	return err
+	row := SkillRow{
+		Name: name, Description: skill.Description, Content: skill.Content,
+		Source: skill.Source, Enabled: true, UpdatedAt: db.Now(),
+	}
+	return s.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "name"}},
+		DoUpdates: clause.AssignmentColumns([]string{"description", "content", "source", "updated_at"}),
+	}).Create(&row).Error
 }
 
 func (s *SkillStore) SetEnabled(name string, enabled bool) (bool, error) {
-	value := 0
-	if enabled {
-		value = 1
-	}
-	result, err := s.Engine.DB.ExecContext(context.Background(),
-		`UPDATE skills SET enabled = ? WHERE name = ?`, value, name)
-	if err != nil {
-		return false, err
-	}
-	return db.RowsChanged(result) > 0, nil
+	result := s.DB.Model(&SkillRow{}).Where("name = ?", name).Update("enabled", enabled)
+	return result.RowsAffected > 0, result.Error
 }
 
 func (s *SkillStore) Delete(name string) (bool, error) {
-	result, err := s.Engine.DB.ExecContext(context.Background(),
-		`DELETE FROM skills WHERE name = ?`, name)
-	if err != nil {
-		return false, err
-	}
-	return db.RowsChanged(result) > 0, nil
+	result := s.DB.Delete(&SkillRow{}, "name = ?", name)
+	return result.RowsAffected > 0, result.Error
 }

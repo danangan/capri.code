@@ -2,10 +2,8 @@ package tasks
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"fmt"
-	"strings"
+
+	"gorm.io/gorm"
 
 	"github.com/danangrahma/capri-backend-go/pkg/db"
 )
@@ -30,70 +28,52 @@ const statusExpr = `CASE WHEN queued = 1 THEN 'pending' ELSE COALESCE(
 	 ORDER BY runs.started_at DESC, runs.rowid DESC LIMIT 1),
 	CASE WHEN schedule IS NULL THEN 'cancelled' ELSE 'scheduled' END) END`
 
-var taskColumns = []string{
-	"id", "title", "instruction", "system_prompt", "repo", "repos", "model",
-	"timeout_minutes", statusExpr + " AS status", "schedule", "timezone", "next_run_at",
-	"disabled", "created_at", "updated_at",
-}
+// startableExpr takes the time now.
+const startableExpr = "disabled = 0 AND (queued = 1 OR (next_run_at <= ? AND (" + statusExpr + ") NOT IN ?))"
 
-func taskSelect() string {
-	return "SELECT " + strings.Join(taskColumns, ", ") + " FROM tasks"
+// withStatus selects tasks as TaskWithStatus.
+func withStatus(tx *gorm.DB) *gorm.DB {
+	return tx.Model(&Task{}).Select("tasks.*, (" + statusExpr + ") AS status")
 }
 
 func (s *TaskStore) CreateTask(fields TaskDTO) (string, error) {
-	taskID := db.UUID()
 	time := db.Now()
-	queued := fields.Schedule == nil
 	disabled := fields.Disabled != nil && *fields.Disabled && fields.Schedule != nil
 	nextRunAt, err := nextRunAt(fields.Schedule, fields.Timezone, disabled)
 	if err != nil {
 		return "", err
 	}
-	editable := editableFields(fields)
-	_, err = s.Engine.DB.ExecContext(context.Background(), `
-		INSERT INTO tasks (id, title, instruction, system_prompt, repo, repos, base_branch,
-			model, timeout_minutes, queued, schedule, timezone, next_run_at, disabled,
-			created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		taskID, editable["title"], editable["instruction"], editable["system_prompt"],
-		editable["repo"], editable["repos"], editable["base_branch"], editable["model"],
-		editable["timeout_minutes"], boolInt(queued), editable["schedule"], editable["timezone"],
-		nextRunAt, boolInt(disabled), time, time,
-	)
-	if err != nil {
-		return "", err
-	}
-	return taskID, nil
+	task := Task{ID: db.UUID(), Queued: fields.Schedule == nil, Disabled: disabled, NextRunAt: nextRunAt, CreatedAt: time, UpdatedAt: time}
+	setEditable(&task, fields)
+	return task.ID, s.DB.Create(&task).Error
 }
 
 // UpdateTask replaces what the task's next run does. A run in progress continues, and
 // then the new schedule decides the next one. It returns false if it doesn't exist.
 func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 	changed := false
-	err := s.Transaction(context.Background(), func(conn *sql.Conn) error {
-		row, err := selectTask(conn, taskID)
-		if err != nil || row == nil {
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		task, err := selectTask(tx, taskID)
+		if err != nil || task == nil {
 			return err
 		}
-		editable := editableFields(fields)
-		disabled := db.Bool(row, "disabled")
+		disabled := task.Disabled
 		if fields.Disabled != nil {
 			disabled = *fields.Disabled
 		}
+		setEditable(&task.Task, fields)
 		// Removing the schedule makes it a one-time task, which can't be disabled
-		disabled = disabled && fields.Schedule != nil
-		if _, err := conn.ExecContext(context.Background(), `
-			UPDATE tasks SET title = ?, instruction = ?, system_prompt = ?, repo = ?,
-				repos = ?, base_branch = ?, model = ?, timeout_minutes = ?, schedule = ?,
-				timezone = ?, disabled = ? WHERE id = ?`,
-			editable["title"], editable["instruction"], editable["system_prompt"], editable["repo"],
-			editable["repos"], editable["base_branch"], editable["model"], editable["timeout_minutes"],
-			editable["schedule"], editable["timezone"], boolInt(disabled), taskID,
-		); err != nil {
+		task.Disabled = disabled && fields.Schedule != nil
+		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(map[string]any{
+			"title": task.Title, "instruction": task.Instruction, "system_prompt": task.SystemPrompt,
+			"repo": task.Repo, "repos": db.JSON(task.Repos), "base_branch": task.BaseBranch,
+			"model": task.Model, "timeout_minutes": task.TimeoutMinutes, "schedule": task.Schedule,
+			"timezone": task.Timezone, "disabled": task.Disabled,
+		}).Error; err != nil {
 			return err
 		}
 		changed = true
-		return rescheduleConn(conn, taskID)
+		return reschedule(tx, taskID)
 	})
 	return changed, err
 }
@@ -102,35 +82,25 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 // exist or has no schedule.
 func (s *TaskStore) SetDisabled(taskID string, disabled bool) (bool, error) {
 	changed := false
-	err := s.Transaction(context.Background(), func(conn *sql.Conn) error {
-		row, err := selectTask(conn, taskID)
-		if err != nil || row == nil || row["schedule"] == nil {
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		task, err := selectTask(tx, taskID)
+		if err != nil || task == nil || task.Schedule == nil || task.Disabled == disabled {
 			return err
 		}
-		if db.Bool(row, "disabled") != disabled {
-			queued := db.Bool(row, "queued") && !disabled
-			if _, err := conn.ExecContext(context.Background(),
-				`UPDATE tasks SET disabled = ?, queued = ? WHERE id = ?`,
-				boolInt(disabled), boolInt(queued), taskID); err != nil {
-				return err
-			}
-			changed = true
-			return rescheduleConn(conn, taskID)
+		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(map[string]any{
+			"disabled": disabled, "queued": task.Queued && !disabled,
+		}).Error; err != nil {
+			return err
 		}
-		return nil
+		changed = true
+		return reschedule(tx, taskID)
 	})
 	return changed, err
 }
 
-func (s *TaskStore) GetTask(taskID string) (db.Row, error) {
-	rows, err := s.QueryRows(context.Background(), taskSelect()+" WHERE id = ?", taskID)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	return normalizeTask(rows[0])
+// GetTask returns nil if it doesn't exist.
+func (s *TaskStore) GetTask(taskID string) (*TaskWithStatus, error) {
+	return selectTask(s.DB, taskID)
 }
 
 // ListTasks returns a page of matching tasks, newest first, and the total. It searches
@@ -140,99 +110,54 @@ func (s *TaskStore) ListTasks(
 	search string,
 	statuses []TaskStatus,
 	scheduled *bool,
-) (db.Page[db.Row], error) {
+) (db.Page[TaskWithStatus], error) {
 	condition, args := db.Contains(search, "title", "instruction", "repo")
-	query := taskSelect() + " WHERE " + condition
+	query := withStatus(s.DB).Where(condition, args...)
 	if len(statuses) > 0 {
-		placeholders := make([]string, len(statuses))
-		for i, status := range statuses {
-			placeholders[i] = "?"
-			args = append(args, string(status))
-		}
-		query += " AND (" + statusExpr + ") IN (" + strings.Join(placeholders, ", ") + ")"
+		query = query.Where("("+statusExpr+") IN ?", statuses)
 	}
 	if scheduled != nil {
 		if *scheduled {
-			query += " AND schedule IS NOT NULL"
+			query = query.Where("schedule IS NOT NULL")
 		} else {
-			query += " AND schedule IS NULL"
+			query = query.Where("schedule IS NULL")
 		}
 	}
-	page, err := s.GetPage(context.Background(), query, args, "created_at DESC, rowid DESC", limit, offset)
-	if err != nil {
-		return page, err
-	}
-	for i, row := range page.Items {
-		normalized, err := normalizeTask(row)
-		if err != nil {
-			return page, err
-		}
-		page.Items[i] = normalized
-	}
-	return page, nil
+	return db.GetPage[TaskWithStatus](query, "created_at DESC, rowid DESC", limit, offset)
 }
 
 // ListStartableTasks returns the tasks a run can start for.
-func (s *TaskStore) ListStartableTasks() ([]db.Row, error) {
-	query := taskSelect() + " WHERE " + startableExpr() +
-		" ORDER BY CASE WHEN schedule IS NULL THEN 1 ELSE 0 END, next_run_at, created_at"
-	args := []any{db.Now()}
-	for _, status := range Unfinished {
-		args = append(args, string(status))
-	}
-	rows, err := s.QueryRows(context.Background(), query, args...)
-	if err != nil {
-		return nil, err
-	}
-	for i, row := range rows {
-		normalized, err := normalizeTask(row)
-		if err != nil {
-			return nil, err
-		}
-		rows[i] = normalized
-	}
-	return rows, nil
+func (s *TaskStore) ListStartableTasks() ([]TaskWithStatus, error) {
+	tasks := []TaskWithStatus{}
+	err := withStatus(s.DB).Where(startableExpr, db.Now(), Unfinished).
+		Order("CASE WHEN schedule IS NULL THEN 1 ELSE 0 END, next_run_at, created_at").
+		Find(&tasks).Error
+	return tasks, err
 }
 
 // MarkStarted takes it out of the queue and schedules its next run, so missed times run
 // once. It returns it as it was, or nil if it can't start.
-func (s *TaskStore) MarkStarted(taskID string) (db.Row, error) {
-	var row db.Row
-	err := s.Transaction(context.Background(), func(conn *sql.Conn) error {
-		args := []any{taskID, db.Now()}
-		for _, status := range Unfinished {
-			args = append(args, string(status))
-		}
-		rows, err := conn.QueryContext(context.Background(),
-			taskSelect()+" WHERE id = ? AND "+startableExpr(), args...)
-		if err != nil {
+func (s *TaskStore) MarkStarted(taskID string) (*TaskWithStatus, error) {
+	var started *TaskWithStatus
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		var task TaskWithStatus
+		found, err := db.Found(&task, withStatus(tx).Where("id = ?", taskID).
+			Where(startableExpr, db.Now(), Unfinished).Take(&task).Error)
+		if err != nil || found == nil {
 			return err
 		}
-		items, err := db.ScanRows(rows)
-		rows.Close()
-		if err != nil {
+		started = found
+		if err := tx.Model(&Task{}).Where("id = ?", taskID).Update("queued", false).Error; err != nil {
 			return err
 		}
-		if len(items) == 0 {
-			return nil
-		}
-		normalized, err := normalizeTask(items[0])
-		if err != nil {
-			return err
-		}
-		row = normalized
-		if _, err := conn.ExecContext(context.Background(),
-			`UPDATE tasks SET queued = 0 WHERE id = ?`, taskID); err != nil {
-			return err
-		}
-		return rescheduleConn(conn, taskID)
+		return reschedule(tx, taskID)
 	})
-	return row, err
+	return started, err
 }
 
 func (s *TaskStore) Reschedule(taskID string) error {
-	return s.Transaction(context.Background(), func(conn *sql.Conn) error {
-		return rescheduleConn(conn, taskID)
+	return s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		return reschedule(tx, taskID)
 	})
 }
 
@@ -240,34 +165,23 @@ func (s *TaskStore) Reschedule(taskID string) error {
 // It returns false if it's neither pending nor running. Schedules continue.
 func (s *TaskStore) CancelTask(taskID string) (bool, error) {
 	changed := false
-	err := s.Transaction(context.Background(), func(conn *sql.Conn) error {
-		result, err := conn.ExecContext(context.Background(),
-			`UPDATE tasks SET queued = 0 WHERE id = ? AND queued = 1`, taskID)
-		if err != nil {
-			return err
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		result := tx.Model(&Task{}).Where("id = ? AND queued = 1", taskID).Update("queued", false)
+		if result.Error != nil {
+			return result.Error
 		}
-		if db.RowsChanged(result) > 0 {
-			changed = true
-		} else {
-			placeholders := placeholdersFor(Unfinished)
-			args := []any{string(RunCancelling), taskID}
-			for _, status := range Unfinished {
-				args = append(args, string(status))
-			}
-			result, err = conn.ExecContext(context.Background(),
-				`UPDATE runs SET status = ? WHERE task_id = ? AND status IN (`+placeholders+`)`, args...)
-			if err != nil {
-				return err
-			}
-			if db.RowsChanged(result) > 0 {
-				changed = true
+		if result.RowsAffected == 0 {
+			result = tx.Model(&Run{}).Where("task_id = ? AND status IN ?", taskID, Unfinished).
+				Update("status", RunCancelling)
+			if result.Error != nil {
+				return result.Error
 			}
 		}
-		if changed {
-			_, err = conn.ExecContext(context.Background(),
-				`UPDATE tasks SET updated_at = ? WHERE id = ?`, db.Now(), taskID)
+		if result.RowsAffected == 0 {
+			return nil
 		}
-		return err
+		changed = true
+		return tx.Model(&Task{}).Where("id = ?", taskID).Update("updated_at", db.Now()).Error
 	})
 	return changed, err
 }
@@ -279,83 +193,50 @@ func (s *TaskStore) RetryTask(taskID string) (bool, error) {
 	for _, status := range Unfinished {
 		statuses = append(statuses, string(status))
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(statuses)), ",")
-	args := []any{db.Now(), taskID}
-	for _, status := range statuses {
-		args = append(args, status)
-	}
-	result, err := s.Engine.DB.ExecContext(context.Background(),
-		`UPDATE tasks SET queued = 1, updated_at = ? WHERE id = ? AND disabled = 0
-		 AND (`+statusExpr+`) NOT IN (`+placeholders+`)`, args...)
-	if err != nil {
-		return false, err
-	}
-	return db.RowsChanged(result) > 0, nil
+	result := s.DB.Model(&Task{}).
+		Where("id = ? AND disabled = 0 AND ("+statusExpr+") NOT IN ?", taskID, statuses).
+		Updates(map[string]any{"queued": true, "updated_at": db.Now()})
+	return result.RowsAffected > 0, result.Error
 }
 
 // DeleteTask also deletes its runs and logs. It returns false if the task doesn't exist
 // or has an unfinished run.
 func (s *TaskStore) DeleteTask(taskID string) (bool, error) {
 	deleted := false
-	err := s.Session(context.Background(), func(conn *sql.Conn) error {
-		placeholders := placeholdersFor(Unfinished)
-		args := []any{taskID}
-		for _, status := range Unfinished {
-			args = append(args, string(status))
-		}
-		result, err := conn.ExecContext(context.Background(),
-			`DELETE FROM tasks WHERE id = ? AND (`+statusExpr+`) NOT IN (`+placeholders+`)`, args...)
-		if err != nil || db.RowsChanged(result) == 0 {
-			return err
+	err := s.Session(context.Background(), func(tx *gorm.DB) error {
+		result := tx.Where("id = ? AND ("+statusExpr+") NOT IN ?", taskID, Unfinished).Delete(&Task{})
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
 		}
 		deleted = true
-		if _, err := conn.ExecContext(context.Background(),
-			`DELETE FROM logs WHERE run_id IN (SELECT id FROM runs WHERE task_id = ?)`, taskID); err != nil {
+		runs := tx.Model(&Run{}).Select("id").Where("task_id = ?", taskID)
+		if err := tx.Where("run_id IN (?)", runs).Delete(&Log{}).Error; err != nil {
 			return err
 		}
-		_, err = conn.ExecContext(context.Background(), `DELETE FROM runs WHERE task_id = ?`, taskID)
-		return err
+		return tx.Delete(&Run{}, "task_id = ?", taskID).Error
 	})
 	return deleted, err
 }
 
-func selectTask(conn *sql.Conn, taskID string) (db.Row, error) {
-	rows, err := conn.QueryContext(context.Background(), taskSelect()+" WHERE id = ?", taskID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items, err := db.ScanRows(rows)
-	if err != nil || len(items) == 0 {
-		return nil, err
-	}
-	return normalizeTask(items[0])
+func selectTask(tx *gorm.DB, taskID string) (*TaskWithStatus, error) {
+	var task TaskWithStatus
+	return db.Found(&task, withStatus(tx).Where("id = ?", taskID).Take(&task).Error)
 }
 
-func rescheduleConn(conn *sql.Conn, taskID string) error {
-	row, err := selectTask(conn, taskID)
-	if err != nil || row == nil {
+func reschedule(tx *gorm.DB, taskID string) error {
+	task, err := selectTask(tx, taskID)
+	if err != nil || task == nil {
 		return err
 	}
-	next := any(nil)
-	if row["schedule"] != nil && !db.Bool(row, "disabled") {
-		schedule := db.String(row, "schedule")
-		timezone := "UTC"
-		if row["timezone"] != nil {
-			timezone = db.String(row, "timezone")
-		}
-		value, err := NextRun(schedule, timezone, nil)
-		if err != nil {
-			return err
-		}
-		next = db.ToText(value)
+	next, err := nextRunAt(task.Schedule, task.Timezone, task.Disabled)
+	if err != nil {
+		return err
 	}
-	_, err = conn.ExecContext(context.Background(),
-		`UPDATE tasks SET next_run_at = ?, updated_at = ? WHERE id = ?`, next, db.Now(), taskID)
-	return err
+	return tx.Model(&Task{}).Where("id = ?", taskID).
+		Updates(map[string]any{"next_run_at": next, "updated_at": db.Now()}).Error
 }
 
-func nextRunAt(schedule, timezone *string, disabled bool) (any, error) {
+func nextRunAt(schedule, timezone *string, disabled bool) (*string, error) {
 	if schedule == nil || disabled {
 		return nil, nil
 	}
@@ -367,60 +248,33 @@ func nextRunAt(schedule, timezone *string, disabled bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return db.ToText(value), nil
+	text := db.ToText(value)
+	return &text, nil
 }
 
-func editableFields(task TaskDTO) map[string]any {
-	repo := any(nil)
+// setEditable sets what the user can change.
+func setEditable(task *Task, fields TaskDTO) {
+	task.Title = fields.Title
+	task.Instruction = fields.Instruction
+	task.SystemPrompt = fields.SystemPrompt
+	task.Repos = fields.Repos
+	if task.Repos == nil {
+		task.Repos = []string{}
+	}
+	task.Repo = nil
 	if len(task.Repos) > 0 {
-		repo = task.Repos[0]
+		task.Repo = &task.Repos[0]
 	}
-	timezone := any(nil)
-	if task.Schedule != nil {
-		value := "UTC"
-		if task.Timezone != nil {
-			value = *task.Timezone
+	task.BaseBranch = nil
+	task.Model = fields.Model
+	task.TimeoutMinutes = fields.TimeoutMinutes
+	task.Schedule = fields.Schedule
+	task.Timezone = nil
+	if fields.Schedule != nil {
+		zone := "UTC"
+		if fields.Timezone != nil {
+			zone = *fields.Timezone
 		}
-		timezone = value
+		task.Timezone = &zone
 	}
-	return map[string]any{
-		"title": task.Title, "instruction": task.Instruction,
-		"system_prompt": task.SystemPrompt, "repo": repo,
-		"repos": db.MarshalJSON(task.Repos), "base_branch": nil,
-		"model": task.Model, "timeout_minutes": task.TimeoutMinutes,
-		"schedule": task.Schedule, "timezone": timezone,
-	}
-}
-
-func startableExpr() string {
-	placeholders := placeholdersFor(Unfinished)
-	return "disabled = 0 AND (queued = 1 OR (next_run_at <= ? AND (" + statusExpr + ") NOT IN (" + placeholders + ")))"
-}
-
-func placeholdersFor(statuses []RunStatus) string {
-	parts := make([]string, len(statuses))
-	for i := range statuses {
-		parts[i] = "?"
-	}
-	return strings.Join(parts, ",")
-}
-
-func boolInt(value bool) int {
-	if value {
-		return 1
-	}
-	return 0
-}
-
-func normalizeTask(row db.Row) (db.Row, error) {
-	var repos []string
-	if err := json.Unmarshal([]byte(db.String(row, "repos")), &repos); err != nil {
-		return nil, fmt.Errorf("invalid repos: %w", err)
-	}
-	if repos == nil {
-		repos = []string{}
-	}
-	row["repos"] = repos
-	row["disabled"] = db.Bool(row, "disabled")
-	return row, nil
 }

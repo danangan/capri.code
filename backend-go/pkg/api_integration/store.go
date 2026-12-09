@@ -1,7 +1,6 @@
 package api_integration
 
 import (
-	"context"
 	"log"
 	"strings"
 
@@ -28,47 +27,38 @@ func NewApiIntegrationStore(path string, cipher *security.SecretCipher) (*ApiInt
 }
 
 // ListIntegrations is sorted by name, without their secrets.
-func (s *ApiIntegrationStore) ListIntegrations() ([]db.Row, error) {
-	rows, err := s.QueryRows(context.Background(), `
-		SELECT id, name, description, auth_method, base_url, created_at, updated_at
-		FROM api_integrations ORDER BY name`)
-	if err != nil {
-		return nil, err
-	}
-	if rows == nil {
-		rows = []db.Row{}
-	}
-	return rows, nil
+func (s *ApiIntegrationStore) ListIntegrations() ([]ApiIntegrationRow, error) {
+	integrations := []ApiIntegrationRow{}
+	err := s.DB.Omit("secret").Order("name").Find(&integrations).Error
+	return integrations, err
 }
 
 // ListWithSecrets is sorted by name. It leaves out those whose secret can't be
 // decrypted.
 func (s *ApiIntegrationStore) ListWithSecrets() ([]ApiIntegration, error) {
-	rows, err := s.QueryRows(context.Background(), `
-		SELECT name, description, auth_method, base_url, secret
-		FROM api_integrations ORDER BY name`)
-	if err != nil {
+	var rows []ApiIntegrationRow
+	if err := s.DB.Order("name").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	integrations := []ApiIntegration{}
 	for _, row := range rows {
-		secret, err := s.cipher.Decrypt(db.String(row, "secret"))
+		secret, err := s.cipher.Decrypt(row.Secret)
 		if err != nil {
-			log.Printf("Could not decrypt %s, add it again", db.String(row, "name"))
+			log.Printf("Could not decrypt %s, add it again", row.Name)
 			continue
 		}
 		integrations = append(integrations, ApiIntegration{
-			Name:        db.String(row, "name"),
-			Description: db.String(row, "description"),
-			AuthMethod:  db.String(row, "auth_method"),
-			BaseURL:     db.String(row, "base_url"),
+			Name:        row.Name,
+			Description: row.Description,
+			AuthMethod:  row.AuthMethod,
+			BaseURL:     row.BaseURL,
 			Secret:      secret,
 		})
 	}
 	return integrations, nil
 }
 
-func (s *ApiIntegrationStore) Create(integration NewApiIntegration) (db.Row, error) {
+func (s *ApiIntegrationStore) Create(integration NewApiIntegration) (*ApiIntegrationRow, error) {
 	time := db.Now()
 	secret, err := s.cipher.Encrypt(integration.Secret)
 	if err != nil {
@@ -84,30 +74,16 @@ func (s *ApiIntegrationStore) Create(integration NewApiIntegration) (db.Row, err
 		CreatedAt:   time,
 		UpdatedAt:   time,
 	}
-	_, err = s.Engine.DB.ExecContext(context.Background(), `
-		INSERT INTO api_integrations
-			(id, name, description, auth_method, base_url, secret, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		row.ID, row.Name, row.Description, row.AuthMethod, row.BaseURL, row.Secret, row.CreatedAt, row.UpdatedAt,
-	)
-	if err != nil {
+	if err := s.DB.Create(&row).Error; err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, &DuplicateNameError{}
 		}
 		return nil, err
 	}
-	return db.Row{
-		"id": row.ID, "name": row.Name, "description": row.Description,
-		"auth_method": row.AuthMethod, "base_url": row.BaseURL,
-		"created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
-	}, nil
+	return &row, nil
 }
 
 func (s *ApiIntegrationStore) Delete(integrationID string) (bool, error) {
-	result, err := s.Engine.DB.ExecContext(context.Background(),
-		`DELETE FROM api_integrations WHERE id = ?`, integrationID)
-	if err != nil {
-		return false, err
-	}
-	return db.RowsChanged(result) > 0, nil
+	result := s.DB.Delete(&ApiIntegrationRow{}, "id = ?", integrationID)
+	return result.RowsAffected > 0, result.Error
 }

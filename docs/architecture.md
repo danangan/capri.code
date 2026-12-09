@@ -73,10 +73,12 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 ## Database models
 
-One SQLite database at `~/.capri/data/capri-go.db` (`~/.capri-dev` in development, see [Data namespace](#data-namespace)). Each domain package (such as `pkg/chats`) has its rows in `db_models.go` and its store in `store.go`, which embeds [`BaseStore`](../backend-go/pkg/db/store.go). Its `service.go` uses the store with the types in `dto.go`. A router in `pkg/api/router/` validates requests and only calls the service.
+One SQLite database at `~/.capri/data/capri-go.db` (`~/.capri-dev` in development, see [Data namespace](#data-namespace)). Each domain package (such as `pkg/chats`) has its [GORM](https://gorm.io) models in `db_models.go` and its store in `store.go`, which embeds [`BaseStore`](../backend-go/pkg/db/store.go). Its `service.go` uses the store with the types in `dto.go`. A router in `pkg/api/router/` validates requests and only calls the service.
 
-- One connection, shared by the process ([engine.go](../backend-go/pkg/db/engine.go)).
-- `Session` begins with `BEGIN`. `Transaction` begins with `BEGIN IMMEDIATE`, for anything that reads before it writes: a deferred transaction that has read fails at once, instead of waiting, if the other process is writing.
+- One connection, shared by the process ([engine.go](../backend-go/pkg/db/engine.go)). GORM runs on it through [glebarez/sqlite](https://github.com/glebarez/sqlite)'s dialector, since `gorm.io/driver/sqlite` would link a second SQLite.
+- `Session` and `Transaction` give the store a `*gorm.DB` pinned to the connection. `Session` begins with `BEGIN`. `Transaction` begins with `BEGIN IMMEDIATE`, for anything that reads before it writes: a deferred transaction that has read fails at once, instead of waiting, if the other process is writing.
+- Models only map rows: the schema comes from the migrations, not `AutoMigrate`. `TestModelsMatchSchema` checks that every table has a model with the same columns and nullability.
+- JSON columns use `serializer:json` when read and written as models, and `db.JSON` in `Updates` maps, which don't apply serializers.
 - Check-then-write operations that must be atomic, like claiming a reply and deleting a task, are single `UPDATE`/`DELETE` statements that report the rows they changed.
 - 30-second busy timeout for the other process.
 - Timestamps stored as fixed-width UTC text so they sort correctly.
@@ -153,7 +155,7 @@ Key-value store for app-generated data. Currently the encryption salt.
 - The schema is a list of SQL migrations in [schema.go](../backend-go/pkg/db/schema.go). `PRAGMA user_version` is the database's version, and `Head` names the latest.
 - A store opening a new database creates every table. Opening one at any other version fails with `ErrOutdatedDatabase`.
 - `db migrate` upgrades an older database in one transaction, after backing up the file to `capri-go.db.before-<Head>`.
-- To change a table, append a migration to `migrations`, update `Head`, and update the domain's `db_models.go`. The tests in [pkg/db](../backend-go/pkg/db) check upgrades.
+- To change a table, append a migration to `migrations`, update `Head`, and update the domain's `db_models.go` and the models in `TestModelsMatchSchema`. The tests in [pkg/db](../backend-go/pkg/db) check upgrades.
 - The Rust shell stops a worker of another version, which marks its run `interrupted`, then runs `db migrate`, then starts the API and worker, so nothing else uses the old tables during an upgrade. A failed upgrade rolls back and leaves the database unchanged.
 
 ## Sandbox design and implementation

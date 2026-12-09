@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 
+	"gorm.io/gorm/clause"
+
 	"github.com/danangrahma/capri-backend-go/pkg/security"
 )
 
@@ -24,20 +26,15 @@ func NewSystemDataStore(path string) (*SystemDataStore, error) {
 }
 
 func (s *SystemDataStore) GetOrCreateSalt() ([]byte, error) {
-	ctx := context.Background()
+	tx := s.DB.WithContext(context.Background())
 	// The API and worker can both get here, so the first one to insert wins.
-	if _, err := s.Engine.DB.ExecContext(ctx,
-		`INSERT INTO system_data (key, value, created_at) VALUES ('salt', ?, ?)
-		 ON CONFLICT (key) DO NOTHING`,
-		security.RandomHex(SaltBytes), Now(),
-	); err != nil {
+	salt := SystemData{Key: "salt", Value: security.RandomHex(SaltBytes), CreatedAt: Now()}
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&salt).Error; err != nil {
 		return nil, err
 	}
-	var value string
-	if err := s.Engine.DB.QueryRowContext(ctx,
-		`SELECT value FROM system_data WHERE key = 'salt'`,
-	).Scan(&value); err != nil {
+	var saved SystemData
+	if err := tx.Take(&saved, "key = ?", "salt").Error; err != nil {
 		return nil, err
 	}
-	return hex.DecodeString(value)
+	return hex.DecodeString(saved.Value)
 }

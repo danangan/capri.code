@@ -73,10 +73,10 @@ func (s *TaskService) resumeNextRun() (*RunDTO, error) {
 		return nil, err
 	}
 	for _, run := range runs {
-		if db.String(run, "status") != string(RunInterrupted) {
+		if run.Status != RunInterrupted {
 			continue
 		}
-		runID := db.String(run, "id")
+		runID := run.ID
 		resumed, err := s.RunStore.ResumeRun(runID)
 		if err != nil {
 			return nil, err
@@ -84,7 +84,7 @@ func (s *TaskService) resumeNextRun() (*RunDTO, error) {
 		if !resumed {
 			continue
 		}
-		task, err := s.TaskStore.GetTask(db.String(run, "task_id"))
+		task, err := s.TaskStore.GetTask(run.TaskID)
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +149,7 @@ func (s *TaskService) FinishRun(runID string, status RunStatus, result *string) 
 		}
 	}
 	// Times that passed during the run are skipped
-	return s.TaskStore.Reschedule(db.String(run, "task_id"))
+	return s.TaskStore.Reschedule(run.TaskID)
 }
 
 // ListUnfinishedRuns returns their IDs, oldest first, including interrupted ones.
@@ -160,7 +160,7 @@ func (s *TaskService) ListUnfinishedRuns() ([]string, error) {
 	}
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
-		ids = append(ids, db.String(run, "id"))
+		ids = append(ids, run.ID)
 	}
 	return ids, nil
 }
@@ -187,8 +187,8 @@ func (s *TaskService) RecoverRuns(maxInterruptions int) error {
 		return err
 	}
 	for _, run := range runs {
-		status := db.String(run, "status")
-		runID := db.String(run, "id")
+		status := string(run.Status)
+		runID := run.ID
 		switch status {
 		case string(RunCancelling):
 			if err := s.FinishRun(runID, RunCancelled, nil); err != nil {
@@ -205,11 +205,11 @@ func (s *TaskService) RecoverRuns(maxInterruptions int) error {
 		return err
 	}
 	for _, run := range runs {
-		if db.Int(run, "interruptions") > maxInterruptions {
+		if run.Interruptions > maxInterruptions {
 			// Such as a run that makes the worker crash
 			message := "Stopped after the worker was interrupted " +
-				itoa(db.Int(run, "interruptions")) + " times during this run"
-			if err := s.FinishRun(db.String(run, "id"), RunFailed, &message); err != nil {
+				itoa(run.Interruptions) + " times during this run"
+			if err := s.FinishRun(run.ID, RunFailed, &message); err != nil {
 				return err
 			}
 		}
@@ -227,7 +227,7 @@ func (s *TaskService) GetRun(runID string) (*RunDTO, error) {
 	if err != nil || run == nil {
 		return nil, err
 	}
-	task, err := s.TaskStore.GetTask(db.String(run, "task_id"))
+	task, err := s.TaskStore.GetTask(run.TaskID)
 	if err != nil || task == nil {
 		return nil, err
 	}
@@ -260,7 +260,7 @@ func (s *TaskService) ListTasks(
 	return db.Page[TaskDTO]{Items: items, Total: page.Total}, nil
 }
 
-func (s *TaskService) GetTask(taskID string) (db.Row, error) {
+func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 	task, err := s.TaskStore.GetTask(taskID)
 	if err != nil {
 		return nil, err
@@ -273,7 +273,7 @@ func (s *TaskService) GetTask(taskID string) (db.Row, error) {
 
 // UpdateTask replaces every field, except Disabled when it's nil. It's allowed while
 // running, since a run copies the task when it starts.
-func (s *TaskService) UpdateTask(taskID string, fields TaskDTO) (db.Row, error) {
+func (s *TaskService) UpdateTask(taskID string, fields TaskDTO) (*TaskWithStatus, error) {
 	changed, err := s.TaskStore.UpdateTask(taskID, fields)
 	if err != nil {
 		return nil, err
@@ -289,9 +289,9 @@ func (s *TaskService) ListRuns(
 	limit, offset int,
 	status *RunStatus,
 	order string,
-) (db.Page[db.Row], error) {
+) (db.Page[RunSummary], error) {
 	if _, err := s.GetTask(taskID); err != nil {
-		return db.Page[db.Row]{}, err
+		return db.Page[RunSummary]{}, err
 	}
 	return s.RunStore.ListRuns(taskID, limit, offset, status, order)
 }
@@ -319,7 +319,7 @@ func (s *TaskService) RetryTask(taskID string) error {
 	if err != nil {
 		return err
 	}
-	if db.Bool(task, "disabled") {
+	if task.Disabled {
 		return &TaskConflictError{Message: "Enable the task to run it"}
 	}
 	return &TaskConflictError{Message: "Only a finished task can be rerun"}
@@ -397,36 +397,21 @@ func (s *TaskService) checkChanged(changed bool, taskID, conflict string) error 
 	return &TaskConflictError{Message: conflict}
 }
 
-func toTask(row db.Row) TaskDTO {
-	status := TaskStatus(db.String(row, "status"))
-	title := nullableString(row, "title")
-	systemPrompt := nullableString(row, "system_prompt")
-	model := nullableString(row, "model")
-	schedule := nullableString(row, "schedule")
-	timezone := nullableString(row, "timezone")
-	nextRunAt := nullableString(row, "next_run_at")
-	id := db.String(row, "id")
-	disabled := db.Bool(row, "disabled")
-	createdAt := db.String(row, "created_at")
-	updatedAt := db.String(row, "updated_at")
-	repo := nullableString(row, "repo")
-	task := TaskDTO{
-		ID: &id, Title: title, Instruction: db.String(row, "instruction"),
-		Repos: stringSlice(row["repos"]), SystemPrompt: systemPrompt, Model: model,
-		TimeoutMinutes: db.Int(row, "timeout_minutes"), Status: &status,
-		Schedule: schedule, Timezone: timezone, NextRunAt: nextRunAt,
-		Disabled: &disabled, CreatedAt: &createdAt, UpdatedAt: &updatedAt, Repo: repo,
+func toTask(task TaskWithStatus) TaskDTO {
+	return TaskDTO{
+		ID: &task.ID, Title: task.Title, Instruction: task.Instruction, Repos: task.Repos,
+		SystemPrompt: task.SystemPrompt, Model: task.Model, TimeoutMinutes: task.TimeoutMinutes,
+		Status: &task.Status, Schedule: task.Schedule, Timezone: task.Timezone,
+		NextRunAt: task.NextRunAt, Disabled: &task.Disabled, CreatedAt: &task.CreatedAt,
+		UpdatedAt: &task.UpdatedAt, Repo: task.Repo,
 	}
-	return task
 }
 
-func toRun(runID string, task db.Row, history []llm.ChatMessage) *RunDTO {
+func toRun(runID string, task *TaskWithStatus, history []llm.ChatMessage) *RunDTO {
 	return &RunDTO{
-		ID: runID, TaskID: db.String(task, "id"),
-		Instruction: db.String(task, "instruction"), Repo: nullableString(task, "repo"),
-		Repos: stringSlice(task["repos"]), Model: nullableString(task, "model"),
-		SystemPrompt:   nullableString(task, "system_prompt"),
-		TimeoutMinutes: db.Int(task, "timeout_minutes"), History: history,
+		ID: runID, TaskID: task.ID, Instruction: task.Instruction, Repo: task.Repo,
+		Repos: task.Repos, Model: task.Model, SystemPrompt: task.SystemPrompt,
+		TimeoutMinutes: task.TimeoutMinutes, History: history,
 	}
 }
 
@@ -441,31 +426,6 @@ func runOrder(task TaskDTO) string {
 		next = *task.NextRunAt
 	}
 	return "0|" + next + "|" + deref(task.CreatedAt)
-}
-
-func nullableString(row db.Row, key string) *string {
-	if row[key] == nil {
-		return nil
-	}
-	value := db.String(row, key)
-	return &value
-}
-
-func stringSlice(value any) []string {
-	switch typed := value.(type) {
-	case []string:
-		return typed
-	case []any:
-		out := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if text, ok := item.(string); ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	default:
-		return []string{}
-	}
 }
 
 func deref(value *string) string {

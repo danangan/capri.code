@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
 )
 
 type apiIntegrationCreate struct {
@@ -99,5 +98,3 @@ func CreateApiIntegrationRouter(service *api_integration.ApiIntegrationService) 
 	})
 	return r
 }
-
-var _ = db.Bool
