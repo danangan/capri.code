@@ -36,7 +36,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--skip-build",
         action="store_true",
-        help="package the existing .app without running npm/Tauri",
+        help="package the existing .app without running pnpm/Tauri",
     )
     parser.add_argument(
         "--formats",
@@ -59,7 +59,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--no-install",
         action="store_true",
-        help="do not run npm ci or uv sync when dependencies are missing",
+        help="do not install pnpm or uv dependencies when they are missing",
     )
     return parser.parse_args(argv)
 

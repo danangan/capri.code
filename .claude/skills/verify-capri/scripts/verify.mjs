@@ -95,7 +95,7 @@ async function up() {
   }
   for (const [file, fix] of [
     [PYTHON, 'cd backend && uv sync'],
-    [path.join(REPO, 'ui/node_modules/vite'), 'cd ui && npm ci'],
+    [path.join(REPO, 'ui/node_modules/vite'), 'cd ui && pnpm install --frozen-lockfile'],
     [path.join(SKILL, 'node_modules/playwright-core'), `cd ${path.relative(REPO, SKILL)} && npm ci --ignore-scripts`],
   ]) {
     if (!existsSync(file)) throw new Error(`Missing ${file}. From the repo root, run: ${fix}`)

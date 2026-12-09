@@ -11,7 +11,7 @@ uv run package --sign-identity "Developer ID Application: ... (TEAMID)"
 uv run package --installer-identity "Developer ID Installer: ... (TEAMID)"
 ```
 
-Output goes to `build/dist`. Requires Node.js, Rust, uv, and Xcode command line tools (`hdiutil`, `pkgbuild`, `productbuild`). Missing npm and Python dependencies are installed with `npm ci` and `uv sync --locked`; pass `--no-install` to fail instead.
+Output goes to `build/dist`. Requires Node.js, [pnpm](https://pnpm.io/installation), Rust, uv, and Xcode command line tools (`hdiutil`, `pkgbuild`, `productbuild`). Missing npm and Python dependencies are installed with `pnpm install --frozen-lockfile` and `uv sync --locked`; pass `--no-install` to fail instead.
 
 `--skip-build` reuses `ui/src-tauri/target/release/bundle/macos/<product>.app`; `--app` accepts a different bundle. Version and product name come from [package.json](../ui/package.json) and [tauri.conf.json](../ui/src-tauri/tauri.conf.json).
 

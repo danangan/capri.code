@@ -5,7 +5,7 @@ description: Drives the capri desktop app's real React UI, API, worker and SQLit
 
 # Verify capri
 
-**Never use `run.sh`, `npm run app:dev` or the installed app for verification.** They use the user's data in `~/.capri`, and launching can upgrade its database. Only drive runs you started.
+**Never use `run.sh`, `pnpm run app:dev` or the installed app for verification.** They use the user's data in `~/.capri` or `~/.capri-dev`, and launching can upgrade its database. Only drive runs you started.
 
 | Real | Replaced or blocked |
 | --- | --- |
@@ -22,7 +22,7 @@ Requires macOS, Node.js 20+, Google Chrome, [uv](https://docs.astral.sh/uv/) and
 
 ```sh
 (cd backend && uv sync)
-(cd ui && npm ci)
+(cd ui && pnpm install --frozen-lockfile)
 (cd .claude/skills/verify-capri && npm ci --ignore-scripts)
 ```
 

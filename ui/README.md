@@ -4,21 +4,21 @@
 
 ## Development
 
-Requires Node.js, [uv](https://docs.astral.sh/uv/), [Lima](https://lima-vm.io) (unless the sandbox is off), `backend/.env`, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including Rust through rustup.
+Requires Node.js, [pnpm](https://pnpm.io/installation), [uv](https://docs.astral.sh/uv/), [Lima](https://lima-vm.io) (unless the sandbox is off), `backend/.env`, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including Rust through rustup.
 
 ```sh
-npm install
-npm run app:dev
+pnpm install
+pnpm run app:dev
 ```
 
-[run.sh](../run.sh) does the same, installing npm packages only if needed.
+[run.sh](../run.sh) does the same, installing packages only if needed.
 
-This runs the backend from source with `uv`. Restart the app to apply backend changes. Quit the built app first, since they use the same port and database.
+This runs the backend from source with `uv`. Restart the app to apply backend changes. It keeps its data in `~/.capri-dev` and installs its own worker agent, so it can run next to the built app.
 
 ## Build
 
 ```sh
-npm run app:build   # output: src-tauri/target/release/bundle
+pnpm run app:build  # output: src-tauri/target/release/bundle
 ```
 
 This also packages the backend with PyInstaller, for the current platform only. To add a LangChain provider, include its package in [build-sidecar.sh](scripts/build-sidecar.sh).
@@ -36,8 +36,8 @@ The built app needs Lima, unless the sandbox is off. It doesn't include `.env`. 
 A standalone marketing page lives in [landing-page](landing-page). It reuses the app's components, theme, and fonts, and has its own Vite entry.
 
 ```sh
-npm run landing:dev     # http://localhost:5174
-npm run landing:build   # landing-page/dist
+pnpm run landing:dev     # http://localhost:5174
+pnpm run landing:build   # landing-page/dist
 ```
 
 See [landing-page/README.md](landing-page/README.md) for the section outline and references.
@@ -78,15 +78,15 @@ Integrations give the agent more tools. There are ones for Confluence, Context7,
 
 ### Sandbox
 
-Each task's or chat's files are in `~/.capri/sandbox/<id>`. Deleting a chat deletes its folder and VM. By default, commands run as root in its own Lima VM, where that's the only shared folder, mounted at `/Users/capri/.capri/sandbox/<id>` so the agent doesn't see your macOS username. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
+Each task's or chat's files are in `~/.capri/sandbox/<id>` (`~/.capri-dev/sandbox/<id>` in development). Deleting a chat deletes its folder and VM. By default, commands run as root in its own Lima VM, where that's the only shared folder, mounted at `/Users/capri/.capri/sandbox/<id>` so the agent doesn't see your macOS username. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
 
-VMs are clones of a Debian 13 base VM (`capri-base-<hash>`) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
+VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
 
 With the sandbox off, commands don't get the backend's environment variables, and git doesn't use your git config. Your Bash login files (such as `~/.bash_profile`) still run, so anything they set is available. Task folders aren't deleted, and background processes can keep running after a task.
 
 ## Data
 
-Tasks, chats, their queues and the settings above are in one SQLite database, `~/.capri/data/capri.db`. Development and the built app share it, and can't run at the same time. Set `DATABASE_PATH` to change the location, but keep it on a local disk because SQLite's file locks can be unreliable on network drives.
+Tasks, chats, their queues and the settings above are in one SQLite database, `~/.capri/data/capri.db`. Development uses `~/.capri-dev/data/capri.db`, so the two can run at the same time. The app picks the root with `CAPRI_DATA_DIR`; set `DATABASE_PATH` to change just the database, but keep it on a local disk because SQLite's file locks can be unreliable on network drives.
 
 When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`main db migrate`) before it starts the API and worker. It first backs up the whole database to `capri.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
 
@@ -105,14 +105,14 @@ Schedules are stored as cron with the time zone they were created in. They can r
 Each process has a file in [sidecar](src-tauri/src/sidecar/).
 
 - **API:** starts when the app opens, and stops when it quits. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
-- **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents`, so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
+- **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents` (`com.capri.desktop.worker-dev` in development), so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
 
-When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, the agent runs your checkout with `uv`, and is replaced each time the app opens. It keeps running your development code until the built app replaces it.
+When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `uv` and is reinstalled each time the dev app opens; the built app's worker is left alone.
 
 Before deleting the app, remove the worker. Earlier versions also installed an `api` agent:
 
 ```sh
-for role in api worker; do
+for role in api worker worker-dev; do
   launchctl bootout "gui/$(id -u)/com.capri.desktop.$role"
   rm ~/Library/LaunchAgents/com.capri.desktop.$role.plist
 done
@@ -126,7 +126,7 @@ If a run or reply is interrupted, such as by a crash, the worker deletes its VM 
 
 Runs can be cancelled. The run stops after the command or LLM call it's waiting for, and its VM is stopped. Branches and pull requests stay on GitHub, and the run's files are kept.
 
-Logs on macOS are in `~/Library/Logs/com.capri.desktop/`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
+Logs are in `~/.capri/logs/` (`~/.capri-dev/logs/` in development): `api.log`, `worker.log` and `migrate.log`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
 
 ## Network access
 
@@ -151,4 +151,4 @@ The app was called loom.code. On its first start, capri removes the old `com.loo
 
 ## Icons
 
-Edit [app-icon.svg](src-tauri/app-icon.svg), then run `npm run tauri icon src-tauri/app-icon.svg`. Keep only `icon.png` and the icons listed in [tauri.conf.json](src-tauri/tauri.conf.json).
+Edit [app-icon.svg](src-tauri/app-icon.svg), then run `pnpm tauri icon src-tauri/app-icon.svg`. Keep only `icon.png` and the icons listed in [tauri.conf.json](src-tauri/tauri.conf.json).

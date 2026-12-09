@@ -30,7 +30,7 @@ fn main() {
             }
             app.manage(state);
 
-            // `npm run app:dev` names it "capri - dev", so it isn't mistaken for the
+            // `pnpm run app:dev` names it "Capri - dev", so it isn't mistaken for the
             // installed app
             if tauri::is_dev() {
                 if let (Some(window), Some(name)) = (

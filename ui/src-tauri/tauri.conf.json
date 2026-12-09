@@ -1,12 +1,12 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "capri",
+  "productName": "Capri",
   "version": "../package.json",
   "identifier": "com.capri.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "pnpm run dev",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm run build && npm run build:sidecar",
+    "beforeBuildCommand": "pnpm run build && pnpm run build:sidecar",
     "frontendDist": "../dist"
   },
   "app": {

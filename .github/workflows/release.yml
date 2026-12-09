@@ -128,7 +128,7 @@ jobs:
       - name: Sign and package the DMG
         working-directory: build
         run: |
-          args=(--skip-build --app "$GITHUB_WORKSPACE/capri.app" --formats dmg)
+          args=(--skip-build --app "$GITHUB_WORKSPACE/Capri.app" --formats dmg)
           if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
             args+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
           fi

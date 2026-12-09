@@ -77,7 +77,7 @@ def locate_app(repo: Path, product: str) -> Path:
 
 
 def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> None:
-    for tool in ("npm", "uv", "cargo"):
+    for tool in ("pnpm", "uv", "cargo"):
         if shutil.which(tool) is None:
             raise BuildError(f"{tool} is required but not on PATH")
 
@@ -85,7 +85,7 @@ def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> Non
     backend = app_repo / "backend"
 
     if install and not (ui / "node_modules/.bin/tauri").exists():
-        run(["npm", "ci"], cwd=ui)
+        run(["pnpm", "install", "--frozen-lockfile"], cwd=ui)
     if install and not (backend / ".venv/bin/pyinstaller").exists():
         run(["uv", "sync", "--locked"], cwd=backend)
 
@@ -94,7 +94,7 @@ def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> Non
     env = os.environ.copy()
     if signing_identity:
         env["APPLE_SIGNING_IDENTITY"] = signing_identity
-    run(["npm", "run", "tauri", "--", "build", "--bundles", "app"], cwd=ui, env=env)
+    run(["pnpm", "tauri", "build", "--bundles", "app"], cwd=ui, env=env)
 
 
 def sign_app(app: App, identity: str) -> None:

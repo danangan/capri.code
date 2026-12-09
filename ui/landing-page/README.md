@@ -6,9 +6,9 @@ A one-page marketing site: navigation, a hero with a product mock, a features se
 
 ```sh
 cd ui
-npm run landing:dev     # http://localhost:5174
-npm run landing:build   # ui/landing-page/dist
-npm run landing:preview
+pnpm run landing:dev     # http://localhost:5174
+pnpm run landing:build   # ui/landing-page/dist
+pnpm run landing:preview
 ```
 
 ## Shared code

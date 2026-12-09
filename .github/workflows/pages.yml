@@ -7,7 +7,8 @@ on:
       - ui/landing-page/**
       - ui/src/**
       - ui/public/**
-      - ui/package-lock.json
+      - ui/package.json
+      - ui/pnpm-lock.yaml
       - .github/workflows/pages.yml
       - .github/actions/setup/**
   workflow_dispatch:
@@ -26,7 +27,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node: true
-      - run: npm run landing:build
+      - run: pnpm run landing:build
         working-directory: ui
       - uses: actions/upload-pages-artifact@v3
         with:

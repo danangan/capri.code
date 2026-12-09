@@ -4,6 +4,7 @@
   "version": "0.0.1",
   "license": "MIT",
   "type": "module",
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -13,7 +14,7 @@
     "lint": "eslint .",
     "build:sidecar": "./scripts/build-sidecar.sh",
     "tauri": "tauri",
-    "app:dev": "tauri dev --config '{\"productName\":\"capri - dev\",\"bundle\":{\"externalBin\":[]}}'",
+    "app:dev": "tauri dev --config '{\"productName\":\"Capri - dev\",\"bundle\":{\"externalBin\":[]}}'",
     "app:build": "tauri build"
   },
   "dependencies": {

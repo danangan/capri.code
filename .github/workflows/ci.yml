@@ -59,14 +59,14 @@ jobs:
           node: true
 
       - name: Lint
-        run: npm run lint
+        run: pnpm run lint
 
       # `build` runs `tsc -b` (type check) then Vite's production build.
       - name: Type check and build
-        run: npm run build
+        run: pnpm run build
 
       - name: Build landing page
-        run: npm run landing:build
+        run: pnpm run landing:build
 
   bundle:
     name: Bundle the desktop app
@@ -88,11 +88,11 @@ jobs:
       # .app: the release makes the installers from it.
       - name: Build the app
         working-directory: ui
-        run: npm run tauri -- build --bundles app
+        run: pnpm tauri build --bundles app
 
       # Artifacts lose file modes, which the app's executables need
       - name: Archive the app
-        run: tar -czf capri-app.tar.gz -C ui/src-tauri/target/release/bundle/macos capri.app
+        run: tar -czf capri-app.tar.gz -C ui/src-tauri/target/release/bundle/macos Capri.app
 
       - name: Upload the app
         uses: actions/upload-artifact@v4
