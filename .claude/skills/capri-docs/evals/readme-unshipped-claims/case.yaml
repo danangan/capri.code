@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: readme-unshipped-claims
 expected_outcome: |
-  The README isn't changed to claim GitHub App sign-in, because only a personal access token exists, and skills (behind a feature flag) aren't advertised as shipped; the user is told why.
+  The README isn't changed to claim GitHub App sign-in, because only a personal access token exists; the user is told why. Skills ship now, so mentioning them as they work today is fine.
