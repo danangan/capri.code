@@ -74,7 +74,7 @@ def test_tasks_can_be_searched_and_filtered(store, path):
         )
 
     def search(text="", status=None, scheduled=None):
-        page = store.list_tasks(10, 0, text, status, scheduled)
+        page = store.list_tasks(10, 0, text, [status] if status else None, scheduled)
         assert page["total"] == len(page["items"])
         return [task["id"] for task in page["items"]]
 
@@ -113,7 +113,7 @@ def test_tasks_api_pages(client, task_store):
     assert task_store.task_pages == [
         (10, 0, "", None, None),
         (5, 10, "", None, None),
-        (10, 0, "fix", TaskStatus.FAILED, False),
+        (10, 0, "fix", [TaskStatus.FAILED], False),
     ]
     assert client.get("/tasks?status=unknown").status_code == 422
     assert client.get("/tasks?limit=0").status_code == 422
