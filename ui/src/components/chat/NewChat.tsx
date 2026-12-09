@@ -4,6 +4,7 @@ import { LogoMark } from '@/components/app/Logo'
 import { ModelSelect } from '@/components/common/ModelSelect'
 import { RepoMultiSelect } from '@/components/common/RepoMultiSelect'
 import { PageLayout } from '@/components/page/PageLayout'
+import { greeting } from '@/lib/greeting'
 import { startReply } from '@/lib/liveReplies'
 import { MessageInput } from './MessageInput'
 
@@ -17,6 +18,7 @@ interface Props {
 export function NewChat({ models, refreshModels, onCreated }: Props) {
   const [repos, setRepos] = useState<Repository[]>([])
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
+  const [title] = useState(() => greeting())
   const model = selectedModel ?? models?.default ?? undefined
 
   async function send(message: string) {
@@ -36,7 +38,7 @@ export function NewChat({ models, refreshModels, onCreated }: Props) {
       <div className="m-auto grid w-full max-w-2xl gap-6 py-6">
         <div className="grid justify-items-center gap-3 text-center">
           <LogoMark className="size-12" />
-          <p className="text-2xl font-medium">What can I help with?</p>
+          <p className="text-2xl font-medium">{title}</p>
         </div>
         <div className="grid gap-2">
           <MessageInput onSend={send} disabled={!model} />

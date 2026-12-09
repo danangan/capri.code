@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { isActive, type ChatMessage as Message } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Linkify } from '@/components/common/Linkify'
+import { LoadingDots } from '@/components/common/LoadingDots'
 import { Markdown } from '@/components/common/Markdown'
 import { Button } from '@/components/ui/button'
 import { useAction } from '@/hooks/useAction'
@@ -104,8 +105,10 @@ export function ChatMessage({ message, onRetry }: Props) {
       {active && message.content ? (
         <Markdown text={message.content} />
       ) : active ? (
-        <p className="text-muted-foreground animate-pulse text-sm" role="status">
-          {message.status === 'pending' ? 'Waiting…' : message.status === 'cancelling' ? 'Stopping…' : 'Working…'}
+        <p className="text-muted-foreground text-sm" role="status">
+          <LoadingDots
+            label={message.status === 'pending' ? 'Waiting' : message.status === 'cancelling' ? 'Stopping' : 'Working'}
+          />
         </p>
       ) : message.status === 'interrupted' ? (
         <div className="bg-warning/10 text-warning justify-self-start rounded-2xl px-4 py-3 text-sm" role="status">
