@@ -20,7 +20,7 @@ Signing, notarization and GitHub releases live in [build/README.md](../build/REA
 ## Good to know
 
 - The worker runs as a launchd agent, so your schedules keep going after you close the window. It naps when your Mac sleeps or you log out.
-- Schedules run at most once an hour. If your Mac was asleep when a run was due, it runs once when it wakes up, with no pile of catch-up runs.
+- Schedules run at most once a minute. If your Mac was asleep when a run was due, it runs once when it wakes up, with no pile of catch-up runs.
 - One run at a time, no juggling.
 - Tasks, chats and settings live in an encrypted SQLite database ([SQLCipher](https://github.com/sqlcipher/sqlcipher)) under `~/.capri/data`, with its key right next to it.
 

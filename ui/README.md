@@ -94,7 +94,7 @@ A task has runs, and each run has its own logs, folder and VM. A task's status i
 
 One run happens at a time. When it's idle, the worker looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
 
-Schedules are stored as cron with the time zone they were created in. They can run at most hourly, and only while the app's worker is running. Times missed because it wasn't running, or was busy with another task, result in a single run. Times during the task's own run are skipped. To stop a schedule, delete its task.
+Schedules are stored as cron with the time zone they were created in. They can run as often as every minute, and only while the app's worker is running. Times missed because it wasn't running, or was busy with another task, result in a single run. Times during the task's own run are skipped. To stop a schedule, delete its task.
 
 ## Sidecars
 
