@@ -22,7 +22,7 @@ export function SandboxSettings({ saved, onSaved }: Props) {
   return (
     <SettingsCard
       title="Sandbox"
-      description="By default, your loom agent works inside a sandbox: an isolated virtual machine on this computer. Changes apply to tasks and replies that haven't started yet."
+      description="By default, the agent works inside a sandbox: an isolated virtual machine on this computer. Changes apply to tasks and replies that haven't started yet."
       onSave={save}
     >
       <div className="grid gap-1">

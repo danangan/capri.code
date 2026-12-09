@@ -1,4 +1,4 @@
-# loom.code desktop app
+# capri desktop app
 
 [Tauri](https://v2.tauri.app) app with a React frontend. The Python [backend](../backend) has one process for the API (on `127.0.0.1`, at a free port the app chooses each time it starts) and one for the worker, each restarted if it stops. The API runs with the app, and the worker as a [launchd agent](#sidecars) that keeps running after you quit. Only tested on Apple silicon Macs.
 

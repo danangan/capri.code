@@ -71,6 +71,6 @@
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
-@utility coral-glow {
+@utility neon-glow {
   box-shadow: 0 20px 70px -30px color-mix(in oklab, var(--primary) 70%, transparent);
 }

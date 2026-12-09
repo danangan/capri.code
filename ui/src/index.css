@@ -53,78 +53,79 @@
 }
 
 :root {
-    /* loom.code brand: coral on slate. Text on coral is always slate-950 (6.3:1); white
-       on coral-500 is only 3.2:1. */
+    /* capri brand: neon magenta and cyan on violet-black, from the app icon. Text on
+       magenta is always the icon's black (6.0:1); white on magenta is only 3.5:1. */
     color-scheme: light;
     --background: #ffffff;
-    --foreground: #0f172a;
-    --card: #f8fafc;
-    --card-foreground: #0f172a;
+    --foreground: #14111f;
+    --card: #f8f7fb;
+    --card-foreground: #14111f;
     --popover: #ffffff;
-    --popover-foreground: #0f172a;
-    --primary: #f25f4c;
-    --primary-foreground: #020617;
-    --secondary: #f1f5f9;
-    --secondary-foreground: #0f172a;
-    --muted: #f1f5f9;
-    /* slate-600, not the brand's slate-500, which is 4.3:1 on the sidebar */
-    --muted-foreground: #475569;
-    --accent: #f1f5f9;
-    --accent-foreground: #0f172a;
+    --popover-foreground: #14111f;
+    --primary: #ff3d9a;
+    --primary-foreground: #0b0a10;
+    --secondary: #f1eff6;
+    --secondary-foreground: #14111f;
+    --muted: #f1eff6;
+    /* 6.6:1 on the sidebar */
+    --muted-foreground: #57516b;
+    --accent: #f1eff6;
+    --accent-foreground: #14111f;
     --destructive: #b42318;
-    /* One step darker than the brand's, so status text is 4.5:1 on its own 15% tint */
+    /* Dark enough that status text is 4.5:1 on its own 15% tint */
     --success: #166534;
     --warning: #92400e;
     --info: #1d4ed8;
-    --sandbox: #0f766e;
+    /* The icon's cyan, darkened to 5.2:1 on white */
+    --sandbox: #0b7a72;
     /* Field outlines: at least 3:1 on the page, cards and fields */
-    --control: #64748b;
-    --border: #e2e8f0;
-    --input: #cbd5e1;
-    --ring: #b93424;
-    --brand: #b93424;
-    --code: #f1f5f9;
+    --control: #6e6885;
+    --border: #e6e3ee;
+    --input: #d3cfdf;
+    /* Magenta for text and outlines: 5.2:1 on the sidebar */
+    --ring: #c0136f;
+    --brand: #c0136f;
+    --code: #f1eff6;
     --radius: 0.5rem;
-    --sidebar: #f1f5f9;
-    --sidebar-foreground: #0f172a;
+    --sidebar: #f1eff6;
+    --sidebar-foreground: #14111f;
     --sidebar-accent: #ffffff;
-    --sidebar-accent-foreground: #0f172a;
-    --sidebar-border: #e2e8f0;
+    --sidebar-accent-foreground: #14111f;
+    --sidebar-border: #e6e3ee;
 }
 
 .dark {
     color-scheme: dark;
-    --background: #0f172a;
-    --foreground: #f8fafc;
-    --card: #172033;
-    --card-foreground: #f8fafc;
-    --popover: #172033;
-    --popover-foreground: #f8fafc;
-    --primary: #f25f4c;
-    --primary-foreground: #020617;
-    --secondary: #1e293b;
-    --secondary-foreground: #f8fafc;
-    --muted: #1e293b;
-    --muted-foreground: #94a3b8;
-    --accent: #1e293b;
-    --accent-foreground: #f8fafc;
-    /* The brand's diff-delete red: its error red is 4.2:1 on cards */
+    --background: #0b0a10;
+    --foreground: #f4f1fa;
+    --card: #16131f;
+    --card-foreground: #f4f1fa;
+    --popover: #16131f;
+    --popover-foreground: #f4f1fa;
+    --primary: #ff3d9a;
+    --primary-foreground: #0b0a10;
+    --secondary: #1d1928;
+    --secondary-foreground: #f4f1fa;
+    --muted: #1d1928;
+    --muted-foreground: #a39db8;
+    --accent: #1d1928;
+    --accent-foreground: #f4f1fa;
     --destructive: #ff8a8e;
     --success: #22c55e;
     --warning: #f59e0b;
     --info: #60a5fa;
-    --sandbox: #2dd4bf;
-    --control: #64748b;
-    --border: #1e293b;
-    --input: #334155;
-    --ring: #fa7a66;
-    --brand: #fa7a66;
-    --code: #020617;
-    --sidebar: #020617;
-    --sidebar-foreground: #f8fafc;
-    --sidebar-accent: #172033;
-    --sidebar-accent-foreground: #f8fafc;
-    --sidebar-border: #1e293b;
+    --sandbox: #2ee6d6;
+    --control: #6e6885;
+    --border: #262134;
+    --input: #3b3550;
+    --ring: #ff5fae;
+    --brand: #ff5fae;
+    --code: #07060b;
+    --sidebar: #07060b;
+    --sidebar-foreground: #f4f1fa;
+    --sidebar-accent: #16131f;
+    --sidebar-accent-foreground: #f4f1fa;
+    --sidebar-border: #262134;
 }
 
 @layer base {

@@ -40,16 +40,16 @@ export function Hero() {
           </h1>
 
           <p className="text-muted-foreground mt-6 max-w-xl text-base leading-7 sm:text-lg sm:leading-8">
-            loom.code plans, codes, and tests changes to your GitHub repositories in a sandbox on
+            capri plans, codes, and tests changes to your GitHub repositories in a sandbox on
             your computer — then opens a pull request for you to review. Your code, keys, and model
             stay yours.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Button size="lg" asChild className="coral-glow">
+            <Button size="lg" asChild className="neon-glow">
               <a href={GITHUB_URL} target="_blank" rel="noreferrer">
                 <GitHubIcon />
-                Get loom.code
+                Get capri
                 <ArrowUpRight />
               </a>
             </Button>

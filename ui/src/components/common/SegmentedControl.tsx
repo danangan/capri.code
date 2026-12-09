@@ -26,7 +26,7 @@ export function SegmentedControl<T extends string>({ label, options, value, fill
           variant="ghost"
           className={cn(
             fill && 'flex-1',
-            // Neutral, so coral stays for primary actions
+            // Neutral, so magenta stays for primary actions
             option.value === value &&
               'bg-background text-foreground hover:bg-background dark:bg-input dark:hover:bg-input shadow-sm',
           )}

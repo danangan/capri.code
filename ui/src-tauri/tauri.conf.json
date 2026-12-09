@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "loom.code",
+  "productName": "capri",
   "version": "../package.json",
   "identifier": "com.loom-code.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "loom.code",
+        "title": "capri",
         "width": 1200,
         "height": 800,
         "minWidth": 480,

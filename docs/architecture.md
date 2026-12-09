@@ -1,4 +1,4 @@
-# loom.code architecture
+# capri architecture
 
 How the desktop app, API, worker, agent, database, and sandbox fit together.
 For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend/README.md](../backend/README.md).

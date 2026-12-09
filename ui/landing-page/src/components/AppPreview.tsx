@@ -40,7 +40,7 @@ export function AppPreview({ className }: { className?: string }) {
           <span className="size-2.5 rounded-full bg-[#ff5f57]" />
           <span className="size-2.5 rounded-full bg-[#febc2e]" />
           <span className="size-2.5 rounded-full bg-[#28c840]" />
-          <span className="text-muted-foreground mx-auto font-mono text-[11px]">loom.code</span>
+          <span className="text-muted-foreground mx-auto font-mono text-[11px]">capri</span>
           <Badge variant="outline" className="font-mono text-[10px]">
             Local
           </Badge>

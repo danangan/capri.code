@@ -8,7 +8,7 @@ export function Nav() {
   return (
     <header className="bg-background/75 sticky top-0 z-50 border-b border-border/70 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-5 sm:px-8">
-        <a href="#top" aria-label="loom.code home" className="shrink-0">
+        <a href="#top" aria-label="capri home" className="shrink-0">
           <Logo />
         </a>
 

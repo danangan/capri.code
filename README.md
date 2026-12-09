@@ -1,6 +1,6 @@
-# loom.code
+# capri
 
-loom.code is a coding agent harness that runs software engineering tasks in the background. Hand it a bug fix, a dependency bump, a review, or a maintenance chore, and it works in an isolated VM on your Mac, then leaves the result on a branch and pull request for you to review.
+capri is a coding agent harness that runs software engineering tasks in the background. Hand it a bug fix, a dependency bump, a review, or a maintenance chore, and it works in an isolated VM on your Mac, then leaves the result on a branch and pull request for you to review.
 
 It's built for the small, repetitive work you'd rather not context-switch for.
 

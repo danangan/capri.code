@@ -1,65 +1,31 @@
-import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
-const WEFT_CUTS = [
-  [122, 126],
-  [122, 326],
-  [222, 226],
-  [322, 126],
-  [322, 326],
-]
-const WARP_CUTS = [
-  [126, 222],
-  [226, 122],
-  [226, 322],
-  [326, 222],
-]
+const BOLT = 'M300 56 L128 288 H236 L204 456 L384 216 H276 L316 56 Z'
 
-/** The loom.code weave: three warp and three weft threads crossing over and under. */
+/** The capri bolt, matching the app icon: magenta, with a cyan echo and a cut. */
 export function LogoMark({ className }: { className?: string }) {
-  // Unique per instance, since masks are looked up by ID across the whole page
-  const id = useId()
-  const weft = `${id}-weft`
-  const warp = `${id}-warp`
   return (
-    <svg viewBox="18 18 476 476" className={cn('size-8 shrink-0', className)} aria-hidden>
-      <defs>
-        <mask id={weft} maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-          <rect width="512" height="512" fill="#fff" />
-          {WEFT_CUTS.map(([x, y]) => (
-            <rect key={`${x}-${y}`} x={x} y={y} width="68" height="60" fill="#000" />
-          ))}
-        </mask>
-        <mask id={warp} maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-          <rect width="512" height="512" fill="#fff" />
-          {WARP_CUTS.map(([x, y]) => (
-            <rect key={`${x}-${y}`} x={x} y={y} width="60" height="68" fill="#000" />
-          ))}
-        </mask>
-      </defs>
-      <g fill="#F25F4C" transform="rotate(45 256 256)">
-        <g mask={`url(#${weft})`}>
-          {[130, 230, 330].map((y) => (
-            <rect key={y} x="90" y={y} width="332" height="52" rx="26" />
-          ))}
-        </g>
-        <g mask={`url(#${warp})`}>
-          {[130, 230, 330].map((x) => (
-            <rect key={x} x={x} y="90" width="52" height="332" rx="26" />
-          ))}
-        </g>
+    <svg viewBox="0 0 512 512" className={cn('size-8 shrink-0', className)} aria-hidden>
+      <rect width="512" height="512" rx="112" fill="#0B0A10" />
+      <g opacity="0.07" fill="#FF3D9A">
+        {[120, 180, 330, 390].map((y) => (
+          <rect key={y} y={y} width="512" height="3" />
+        ))}
       </g>
+      <path d={BOLT} fill="#2EE6D6" opacity="0.55" transform="translate(-12 8)" />
+      <path d={BOLT} fill="#FF3D9A" stroke="#FF3D9A" strokeWidth="10" strokeLinejoin="round" />
+      <rect x="150" y="262" width="150" height="10" fill="#0B0A10" />
     </svg>
   )
 }
 
-/** The mark and the "loom.code" wordmark. */
+/** The mark and the "capri" wordmark. */
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
       <LogoMark />
       <span className="font-heading text-base font-bold tracking-tight">
-        loom<span className="text-muted-foreground font-medium">.code</span>
+        capri<span className="text-brand">_</span>
       </span>
     </span>
   )

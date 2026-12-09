@@ -1,5 +1,5 @@
 {
-  "name": "loom.code",
+  "name": "capri",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "build:sidecar": "./scripts/build-sidecar.sh",
     "tauri": "tauri",
-    "app:dev": "tauri dev --config '{\"productName\":\"loom.code - dev\",\"bundle\":{\"externalBin\":[]}}'",
+    "app:dev": "tauri dev --config '{\"productName\":\"capri - dev\",\"bundle\":{\"externalBin\":[]}}'",
     "app:build": "tauri build"
   },
   "dependencies": {

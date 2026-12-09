@@ -1,4 +1,4 @@
-# loom.code landing page
+# capri landing page
 
 A single-screen marketing page: navigation, outcome headline, two CTAs, and a product mock. It reuses the desktop app's components, theme, and fonts, and is a separate Vite entry so it can be published without the API or Tauri shell.
 
