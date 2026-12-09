@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # The release workflow runs it first
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
