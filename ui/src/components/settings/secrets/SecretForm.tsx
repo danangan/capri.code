@@ -57,8 +57,8 @@ export function SecretForm({ secret, onSaved }: Props) {
         <div className="grid gap-1">
           <h2 className="text-base font-medium">{secret ? `Edit ${secret.name}` : 'New secret'}</h2>
           <p className="text-muted-foreground text-sm">
-            The agent&apos;s commands find it as an environment variable, so you add it once instead of
-            pasting it into a task. Its value is saved encrypted, and it&apos;s never shown again.
+            A key or token, saved once under the name of the environment variable it belongs in. Its
+            value is encrypted, and never shown again.
           </p>
         </div>
         <form className="grid gap-5" onSubmit={submit} onChange={() => (setProblem(null), clearError())}>
@@ -76,7 +76,7 @@ export function SecretForm({ secret, onSaved }: Props) {
               aria-invalid={problem?.startsWith('The name') || undefined}
             />
             <p className="text-muted-foreground text-sm">
-              An environment variable&apos;s name, so a command reads it with <code>$NAME</code>.
+              An environment variable&apos;s name, such as <code>OPENAI_API_KEY</code>.
             </p>
           </div>
           <div className="grid gap-2">
@@ -90,8 +90,7 @@ export function SecretForm({ secret, onSaved }: Props) {
               className="max-h-48"
             />
             <p className="text-muted-foreground text-sm">
-              What it&apos;s for, so you remember which command needs it. The agent sees this, but never
-              the value.
+              What it&apos;s for, so you remember which command needs it.
             </p>
           </div>
           <div className="grid gap-2">

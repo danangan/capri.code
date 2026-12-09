@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { editAgentSecretHref, newAgentSecretHref } from '@/hooks/useHashRoute'
 
 const INTRO =
-  "The agent's commands find these as environment variables, so you never paste a key into a task. It sees each name and what it's for, but not its value."
+  'Keys and tokens the agent needs, saved once under the name of the environment variable they belong in. Each value is encrypted, and never shown again.'
 
 function NewButton() {
   return (

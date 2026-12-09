@@ -36,10 +36,13 @@ export const editTaskHref = (id: string) => `${detailHref('task', id)}/edit`
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
-  const settings = hash.match(/^#\/settings(?:\/(api-integrations|secrets)(?:\/new|\/(.+)\/edit)?)?$/)
+  // The page, then /new for the form, or /{id}/edit for a saved secret's
+  const settings = hash.match(
+    /^#\/settings(?:\/(api-integrations|secrets)(?:\/(new)|\/(.+)\/edit)?)?$/,
+  )
   if (settings) {
     const page = (settings[1] ?? 'general') as SettingsPage
-    if (page === 'secrets' && settings[3] !== undefined) {
+    if (settings[3] !== undefined) {
       return { section: 'settings', page, adding: false, editing: decodeURIComponent(settings[3]) }
     }
     return { section: 'settings', page, adding: settings[2] === 'new' }
