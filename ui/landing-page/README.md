@@ -1,6 +1,6 @@
 # capri landing page
 
-A single-screen marketing page: navigation, outcome headline, two CTAs, and a product mock. It reuses the desktop app's components, theme, and fonts, and is a separate Vite entry so it can be published without the API or Tauri shell.
+A one-page marketing site: navigation, a hero with a product mock, a features section that follows the root README, and a closing CTA. It reuses the desktop app's components, theme, and fonts, and is a separate Vite entry so it can be published without the API or Tauri shell.
 
 ## Run
 
@@ -18,9 +18,9 @@ The `@` alias points at `ui/src`, so the hero imports the app's own `Button`, `B
 ```
 landing-page/
   src/
-    components/    Nav, Hero, AppPreview, GitHubIcon
+    components/    Nav, Hero, AppPreview, Features, GitHubIcon
     landing.css    app theme + landing-only utilities
-    links.ts       GitHub and README URLs
+    links.ts       external URLs
 ```
 
 ## Why this shape
@@ -34,4 +34,4 @@ References:
 - <https://www.anthropic.com/product/claude-code>
 - <https://openai.com/codex/>
 
-The copy avoids fabricated logos, testimonials, and metrics. Claims match the code: local API, Lima sandbox, encrypted secrets, per-task models, and GitHub personal access token access.
+The copy avoids fabricated logos, testimonials, and metrics. Claims match the code and the root [README](../../README.md), whose casual tone the copy follows.

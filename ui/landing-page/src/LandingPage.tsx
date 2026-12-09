@@ -1,3 +1,4 @@
+import { Features } from './components/Features'
 import { Hero } from './components/Hero'
 import { Nav } from './components/Nav'
 
@@ -7,6 +8,7 @@ export function LandingPage() {
       <Nav />
       <main>
         <Hero />
+        <Features />
       </main>
     </div>
   )

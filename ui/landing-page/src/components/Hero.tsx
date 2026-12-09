@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Cpu, KeyRound, Laptop } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Box, Cpu, KeyRound, Laptop } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GITHUB_URL, README_URL } from '../links'
@@ -6,9 +6,10 @@ import { AppPreview } from './AppPreview'
 import { GitHubIcon } from './GitHubIcon'
 
 const FACTS = [
-  { icon: Laptop, label: 'macOS · Apple silicon' },
+  { icon: Laptop, label: 'Mac with Apple silicon' },
   { icon: Cpu, label: 'Any OpenAI-compatible model' },
   { icon: KeyRound, label: 'GitHub personal access token' },
+  { icon: Box, label: 'Lima sandbox VMs' },
 ]
 
 export function Hero() {
@@ -34,15 +35,15 @@ export function Hero() {
           </a>
 
           <h1 className="mt-6 font-heading text-[2.2rem] leading-[1.03] font-semibold tracking-[-0.035em] text-balance sm:text-5xl lg:text-[3rem] xl:text-[3.7rem]">
-            Hand it a task.
+            Hand off the boring stuff.
             <br />
-            <span className="text-primary">Ship the result.</span>
+            <span className="text-primary">Get back to the fun stuff.</span>
           </h1>
 
           <p className="text-muted-foreground mt-6 max-w-xl text-base leading-7 sm:text-lg sm:leading-8">
-            capri plans, codes, and tests changes to your GitHub repositories in a sandbox on
-            your computer — then opens a pull request for you to review. Your code, keys, and model
-            stay yours.
+            capri is your background coding buddy. It fixes bugs, bumps dependencies, reviews
+            pull requests and clears out chores, each in its own sandbox VM on your Mac. Then it
+            leaves a pull request waiting for you.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
