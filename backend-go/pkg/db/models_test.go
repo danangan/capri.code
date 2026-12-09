@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
 	"github.com/danangan/capri/backend-go/pkg/chats"
 	"github.com/danangan/capri/backend-go/pkg/db"
@@ -27,7 +28,7 @@ func TestModelsMatchSchema(t *testing.T) {
 	models := []any{
 		&db.SystemData{}, &settings.UserConfigRow{}, &skills.SkillRow{},
 		&tasks.Task{}, &tasks.Run{}, &tasks.Log{}, &chats.Chat{}, &chats.ChatMessage{},
-		&api_integration.ApiIntegrationRow{},
+		&api_integration.ApiIntegrationRow{}, &agent_secret.AgentSecretRow{},
 	}
 
 	var tables []string

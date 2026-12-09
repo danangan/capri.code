@@ -39,6 +39,12 @@ Paste a GitHub [personal access token](https://docs.github.com/en/authentication
 
 It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. More in [sandbox.md](sandbox.md).
 
+### Secrets (optional)
+
+Some commands need a key. Save it once under **Settings → Secrets**: give it a name like `OPENAI_API_KEY`, say what it's for, and paste the value. capri keeps it encrypted and never shows it again, so you don't have to paste it into a task every time.
+
+Nothing uses them yet: handing them to the agent's commands, and letting the agent see which ones exist, come next.
+
 ### API integrations (optional)
 
 Want the agent to talk to Jira, Linear or your own API? Go to **Settings → API integrations**, add a name, a description (so the agent knows when to use it), a base URL and a secret. The agent calls it with curl, and never sees the secret.

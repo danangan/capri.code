@@ -36,10 +36,11 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Create a task](./create-task.md): one-time and scheduled tasks with a system prompt, a timeout, one or more repositories, and choosing a model. The repository list is stubbed.
 - [Manage tasks](./manage-tasks.md): the task page, history, results, logs, run filters, failures, editing, cancelling, retrying, schedules and deletion.
 - [API integrations](./api-integrations.md): adding APIs with an encrypted bearer token, the agent discovering them, duplicate names and deleting them.
+- [Secrets](./secrets.md): saving, changing and deleting values under environment variable names, without their values being shown again.
 - [Interrupted work](./interruptions.md): runs that continue after the worker restarts, and chat replies cut off by the API restarting.
 - [Search the history](./search-history.md): searching and filtering chats and tasks, and task titles.
 - [Bulk delete](./bulk-delete.md): selecting and deleting several chats or tasks, and keeping ones that are running.
 - [Skills](./skills.md): finding skills in files, reviewing, saving and replacing them, and using them. **GitHub can't be reached.**
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
-- [Settings](./settings.md): LLM server, saved secrets, a GitHub token and the sandbox warning.
+- [Settings](./settings.md): LLM server, saved keys, a GitHub token and the sandbox warning.

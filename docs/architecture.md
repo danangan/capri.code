@@ -31,7 +31,7 @@ flowchart TB
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent that keeps running. Creates the API token and owns the log files. |
-| API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
+| API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations, secrets and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
 | Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
 | Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
 | Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
@@ -39,6 +39,7 @@ flowchart TB
 | Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
 | Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent. Secrets encrypted at rest. |
 | API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
+| Secrets | [pkg/agent_secret](../backend-go/pkg/agent_secret) | Values saved under `Settings → Secrets`, each named like an environment variable, with an encrypted value. Only added and changed here; nothing hands them to the sandbox yet. |
 | Skills | [pkg/skills](../backend-go/pkg/skills) | Saved instruction files, extracted from text or a GitHub source, found by the agent with `find_skills` and shown to it on demand with `load_skill`. |
 | Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
 | Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
@@ -68,6 +69,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |
+| `/secrets` | list, create, change, delete |
 | `/skills` | list, extract from text, extract from GitHub, update, enable/disable, delete |
 | `/models`, `/repos` | LLM model list, GitHub repository list |
 

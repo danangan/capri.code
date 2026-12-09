@@ -37,7 +37,7 @@ function App() {
   function renderPage() {
     if (route.section === 'skills') return isEnabled('skills') ? <Skills /> : null
     if (route.section === 'settings') {
-      return <Settings page={route.page} adding={route.adding} />
+      return <Settings page={route.page} adding={route.adding} editing={route.editing} />
     }
 
     if (route.section === 'chat') {

@@ -12,7 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 	"github.com/danangan/capri/backend-go/pkg/worker"
 )
@@ -276,6 +279,83 @@ func TestApiIntegrationsKeepTheirSecret(t *testing.T) {
 		t.Fatal("the secret is in the database in plaintext")
 	}
 	c.mustStatus(http.MethodDelete, "/api-integrations/"+created["id"].(string), nil, http.StatusNoContent)
+}
+
+func TestAgentSecretsKeepTheirValue(t *testing.T) {
+	c, configuration := newTestApp(t)
+	data := c.mustStatus(http.MethodPost, "/secrets", map[string]any{
+		"name": "OPENAI_API_KEY", "description": "For the evals", "value": " sk-test-value ",
+	}, http.StatusCreated)
+	if strings.Contains(string(data), "sk-test-value") {
+		t.Fatal("the response contains the value")
+	}
+	var created struct {
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(data, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Name != "OPENAI_API_KEY" || created.Description != "For the evals" {
+		t.Fatalf("created = %+v", created)
+	}
+	list := c.mustStatus(http.MethodGet, "/secrets", nil, http.StatusOK)
+	if strings.Contains(string(list), "sk-test-value") {
+		t.Fatal("the list contains the value")
+	}
+
+	c.mustStatus(http.MethodPost, "/secrets", map[string]any{
+		"name": "OPENAI_API_KEY", "description": "Again", "value": "other",
+	}, http.StatusConflict)
+	c.mustStatus(http.MethodPost, "/secrets", map[string]any{
+		"name": "not a name", "description": "Bad", "value": "v",
+	}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPost, "/secrets", map[string]any{
+		"name": "NO_DESCRIPTION", "description": " ", "value": "v",
+	}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPost, "/secrets", map[string]any{
+		"name": "NO_VALUE", "description": "Empty", "value": " ",
+	}, http.StatusUnprocessableEntity)
+
+	// A saved value stays when the update doesn't have one
+	c.mustStatus(http.MethodPut, "/secrets/"+created.ID, map[string]any{
+		"name": "OPENAI_KEY", "description": "Renamed",
+	}, http.StatusOK)
+	stored, err := agent_secret.NewAgentSecretStore(configuration.DatabasePath, mustCipher(t, configuration.DatabasePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := stored.ListWithValues()
+	if err != nil || len(values) != 1 {
+		t.Fatalf("values = %+v, %v", values, err)
+	}
+	if values[0].Name != "OPENAI_KEY" || values[0].Value != "sk-test-value" {
+		t.Fatalf("stored = %+v", values[0])
+	}
+	file, err := os.ReadFile(configuration.DatabasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(file, []byte("sk-test-value")) {
+		t.Fatal("the value is in the database in plaintext")
+	}
+
+	c.mustStatus(http.MethodPut, "/secrets/missing", map[string]any{
+		"name": "MISSING", "description": "Missing",
+	}, http.StatusNotFound)
+	c.mustStatus(http.MethodDelete, "/secrets/"+created.ID, nil, http.StatusNoContent)
+	c.mustStatus(http.MethodDelete, "/secrets/"+created.ID, nil, http.StatusNotFound)
+}
+
+// mustCipher is the app's cipher for the database, which the API also uses.
+func mustCipher(t *testing.T, path string) *security.SecretCipher {
+	t.Helper()
+	cipher, err := settings.OpenCipher(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
 }
 
 func TestTaskRunsAndLogs(t *testing.T) {
