@@ -34,4 +34,4 @@ xcrun stapler staple dist/capri-0.1.0-arm64.dmg
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-It runs CI, then this package command on a macOS runner, and attaches the DMG, PKG and `SHA256SUMS.txt`. A tag with a hyphen, such as `v0.1.0-beta.1`, makes a prerelease. To sign and notarize, add the repository secrets listed at the top of the workflow; without them, the app is signed ad hoc.
+Tag a commit on main that CI ran on, such as main's latest. The release waits for that CI run, downloads the `.app` it built, then signs and packages it with `package --skip-build` on a macOS runner, so it ships what CI tested. It attaches the DMG, PKG and `SHA256SUMS.txt`. A tag with a hyphen, such as `v0.1.0-beta.1`, makes a prerelease. To sign and notarize, add the repository secrets listed at the top of the workflow; without them, the app is signed ad hoc.

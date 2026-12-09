@@ -4,12 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The release workflow runs it first
-  workflow_call:
 
+# A release signs the app that CI built for the tagged commit on main, so runs on main
+# aren't cancelled. A pull request's older runs are.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -20,23 +20,24 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v6
+      - uses: ./.github/actions/setup
         with:
-          enable-cache: true
+          uv: true
 
-      - name: Install Lima (required by sandbox tests)
+      # Some tests need limactl on the PATH. Homebrew's bottle takes seconds.
+      - name: Install Lima
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install lima
 
       - name: Install dependencies
         run: uv sync --locked
 
       - name: Lint
-        run: uv run ruff check src
+        run: uv run ruff check src tests
 
       - name: Format check
-        run: uv run ruff format --check src
+        run: uv run ruff format --check src tests
 
       - name: Type check
         # Baseline records known diagnostics; new ones fail the build.
@@ -53,16 +54,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Node
-        uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
+          node: true
 
       - name: Lint
         run: npm run lint
@@ -78,43 +72,31 @@ jobs:
     name: Bundle the desktop app
     needs: [backend, ui]
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: ui
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Node
-        uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v6
-
-      - name: Install UI dependencies
-        run: npm ci
+          node: true
+          uv: true
+          rust: true
 
       - name: Install backend dependencies
         working-directory: backend
         run: uv sync --locked
 
-      # beforeBuildCommand builds the frontend and the PyInstaller sidecar, then Tauri
-      # produces the .app and bundle.
-      - name: Build and bundle
-        run: npm run app:build
+      # beforeBuildCommand builds the frontend and the PyInstaller sidecar. Only the
+      # .app: the release makes the installers from it.
+      - name: Build the app
+        working-directory: ui
+        run: npm run tauri -- build --bundles app
 
-      - name: Upload bundle
+      # Artifacts lose file modes, which the app's executables need
+      - name: Archive the app
+        run: tar -czf capri-app.tar.gz -C ui/src-tauri/target/release/bundle/macos capri.app
+
+      - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
-          name: capri-macos
-          path: |
-            ui/src-tauri/target/release/bundle/**
+          name: capri-app
+          path: capri-app.tar.gz
           if-no-files-found: error
