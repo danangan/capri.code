@@ -25,7 +25,7 @@ landing-page/
 
 ## Why this shape
 
-The hero follows the common pattern across current coding-agent landing pages: a specific outcome headline, one primary and one secondary action, a product UI preview, and a short list of constraints.
+The hero follows the common pattern across current coding-agent landing pages: a specific outcome headline and a product UI preview. The actions live in the nav and the closing CTA.
 
 References:
 

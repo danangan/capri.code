@@ -1,0 +1,89 @@
+# Get started
+
+Let's get capri up and running. It takes about ten minutes, most of it waiting for the first sandbox to build.
+
+## 1. Install it
+
+You'll need a Mac with Apple silicon.
+
+1. Install [Lima](https://lima-vm.io), which runs the sandbox VMs: `brew install lima`.
+2. Grab the latest `.dmg` or `.pkg` from the [GitHub releases](https://github.com/danangan/loom.code/releases) and install it like any other app.
+3. Open capri.
+
+Prefer building it yourself? See [development.md](development.md).
+
+## 2. Set it up
+
+Open **Settings → General** in the sidebar and fill in a few cards.
+
+### LLM server (required)
+
+capri works with any OpenAI-compatible server: a hosted provider, or something local like [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai).
+
+- **API URL**: your server's base URL, such as `http://localhost:11434/v1`.
+- **API key**: if your server wants one.
+
+Hit save. Until this works, chats and tasks will point you back here.
+
+### Agent
+
+Pick the model new chats and tasks start with. You can still switch models per chat or task.
+
+### GitHub
+
+Paste a GitHub [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) so the agent can clone your repos, push branches and open pull requests. A fine-grained token with read and write access to **Contents** and **Pull requests** on the repos you want covers it.
+
+### Sandbox
+
+It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. More in [sandbox.md](sandbox.md).
+
+### API integrations (optional)
+
+Want the agent to talk to Jira, Linear or your own API? Go to **Settings → API integrations**, add a name, a description (so the agent knows when to use it), a base URL and a secret. The agent calls it with curl, and never sees the secret.
+
+## 3. Chat with it
+
+Chats are for back-and-forth work: asking questions about a codebase, planning a change, or making one together.
+
+1. Click **New chat**.
+2. Optionally pick **Repositories** and a model.
+3. Type your message and send it.
+
+A few things to know:
+
+- The agent works in the chat's own sandbox. Files in its folder stick around between replies, but anything installed outside it doesn't.
+- Hit **Stop** to cut a reply short.
+- Rename or delete a chat from its **⋯** menu, or from the **⋯** next to it in the sidebar.
+
+## 4. Hand it a task
+
+Tasks are for work you want done in the background, once or on a schedule.
+
+1. Click **New task**.
+2. Pick **Repositories** (optional) and a **Type**:
+   - **One-time** runs right away.
+   - **Scheduled** runs hourly, daily, weekly or monthly. The worker keeps going after you close the window, but naps while your Mac sleeps.
+3. Write the **Instruction**, like "Bump the minor versions of our npm dependencies and fix whatever breaks". Be as specific as you'd be with a teammate.
+4. Optionally add a **Title**, a **Timeout** and a **System prompt** to give the agent a role or an output format.
+5. Create it.
+
+When the task changes code, it pushes a `capri/<short-name>` branch and opens a draft pull request if you asked for one. It never pushes to your default branch.
+
+### Keeping an eye on it
+
+Open a task to see its runs. Each run has an **Activity** tab, showing what the agent is up to, and a **Logs** tab with every step.
+
+From the task page you can:
+
+- **Cancel** a run in progress. The agent stops after its current step.
+- **Retry** a failed or cancelled run, or **Run again** after a successful one.
+- **Disable** a scheduled task to pause it, and **Enable** it to pick back up.
+- **Edit** the task, or delete it from the **⋯** menu.
+
+**Tasks** in the sidebar lists everything, with search and status filters.
+
+## Tips
+
+- Start small. A one-time task on a single repo is the quickest way to see how capri thinks.
+- Stuck on a weird failure? The run's **Logs** tab usually says why.
+- Something left behind after a crash? See [cleaning up](sandbox.md#cleaning-up).

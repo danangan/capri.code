@@ -30,6 +30,7 @@ Every task and chat gets its own little sandbox VM to play in. It only sees its 
 
 ## More docs
 
+- [docs/get-started.md](docs/get-started.md) — install, set up, and your first chat and task
 - [docs/sandbox.md](docs/sandbox.md) — what the sandbox keeps out, and how to turn it off
 - [docs/development.md](docs/development.md) — running from source and building the app
 - [docs/architecture.md](docs/architecture.md) — how the pieces fit together

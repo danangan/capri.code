@@ -1,7 +1,7 @@
 import { ArrowUpRight } from 'lucide-react'
 import { Logo } from '@/components/app/Logo'
 import { Button } from '@/components/ui/button'
-import { GITHUB_URL } from '../links'
+import { GET_STARTED_URL, GITHUB_URL } from '../links'
 import { GitHubIcon } from './GitHubIcon'
 
 export function Nav() {
@@ -20,7 +20,7 @@ export function Nav() {
             </a>
           </Button>
           <Button size="sm" asChild>
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer">
+            <a href={GET_STARTED_URL} target="_blank" rel="noreferrer">
               Get started
               <ArrowUpRight />
             </a>
