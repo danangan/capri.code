@@ -5,6 +5,7 @@ import { DeleteDialog } from '@/components/common/DeleteButton'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useCopy } from '@/hooks/useCopy'
+import { DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE, taskDeleteDisabledReason } from '@/lib/deletion'
 
 interface Props {
   task: Task
@@ -15,10 +16,7 @@ export function TaskOptions({ task, onDeleted }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const { copied, copy } = useCopy()
-  const deleteDisabledReason =
-    task.status === 'running' || task.status === 'cancelling' || task.status === 'interrupted'
-      ? "A running task can't be deleted"
-      : undefined
+  const deleteDisabledReason = taskDeleteDisabledReason(task)
 
   return (
     <>
@@ -59,8 +57,8 @@ export function TaskOptions({ task, onDeleted }: Props) {
       <DeleteDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title="Delete this task?"
-        description="This can't be undone. It also deletes the task's schedule, runs and logs. Any branch or pull request it created stays on GitHub."
+        title={DELETE_TASK_TITLE}
+        description={DELETE_TASK_DESCRIPTION}
         onDelete={() => deleteTask(task.id)}
         onDeleted={onDeleted}
       />

@@ -1,7 +1,21 @@
 import { ListChecks, ListPlus, MessagesSquare, Settings, Sparkles, SquarePen } from 'lucide-react'
-import type { ChatSummary, Task } from '@/api'
+import { deleteChat, deleteTask, type ChatSummary, type Task } from '@/api'
 import { StatusIcon } from '@/components/task/StatusIcon'
-import { historyHref, newHref, settingsPageHref, skillsHref, type Route } from '@/hooks/useHashRoute'
+import {
+  historyHref,
+  newHref,
+  settingsPageHref,
+  skillsHref,
+  type Route,
+  type Section,
+} from '@/hooks/useHashRoute'
+import {
+  DELETE_CHAT_DESCRIPTION,
+  DELETE_CHAT_TITLE,
+  DELETE_TASK_DESCRIPTION,
+  DELETE_TASK_TITLE,
+  taskDeleteDisabledReason,
+} from '@/lib/deletion'
 import { isEnabled } from '@/lib/features'
 import { SETTINGS_LABELS, SETTINGS_PAGES } from '@/lib/settings'
 import { taskTitle } from '@/lib/utils'
@@ -13,6 +27,7 @@ import { ThemeSwitcher } from './ThemeSwitcher'
 interface Recent<T> {
   data: T[] | null
   error: string | null
+  refresh: () => void
 }
 
 export interface SidebarProps {
@@ -31,6 +46,14 @@ export function SidebarContent({
   const newSection = 'view' in route && route.view === 'new' ? route.section : null
   const historySection = 'view' in route && route.view === 'history' ? route.section : null
   const settingsPage = route.section === 'settings' ? route.page : null
+
+  /** Leaves the deleted item's page, if it's open. */
+  function deleted(section: Section, id: string, recent: Recent<unknown>) {
+    recent.refresh()
+    if (route.section === section && 'id' in route && route.id === id) {
+      window.location.hash = newHref(section)
+    }
+  }
 
   return (
     <div className="text-sidebar-foreground flex h-full min-h-0 flex-col">
@@ -71,7 +94,16 @@ export function SidebarContent({
           section="chat"
           label="Recent chats"
           route={route}
-          items={chats.data?.map((chat) => ({ id: chat.id, label: chat.title }))}
+          items={chats.data?.map((chat) => ({
+            id: chat.id,
+            label: chat.title,
+            actions: {
+              deleteTitle: DELETE_CHAT_TITLE,
+              deleteDescription: DELETE_CHAT_DESCRIPTION,
+              onDelete: () => deleteChat(chat.id),
+              onDeleted: () => deleted('chat', chat.id, chats),
+            },
+          }))}
           error={chats.error}
         />
         <RecentSection
@@ -82,6 +114,13 @@ export function SidebarContent({
             id: task.id,
             label: taskTitle(task),
             icon: <StatusIcon status={task.status} />,
+            actions: {
+              deleteTitle: DELETE_TASK_TITLE,
+              deleteDescription: DELETE_TASK_DESCRIPTION,
+              deleteDisabledReason: taskDeleteDisabledReason(task),
+              onDelete: () => deleteTask(task.id),
+              onDeleted: () => deleted('task', task.id, tasks),
+            },
           }))}
           error={tasks.error}
         />

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAction } from '@/hooks/useAction'
+import { DELETE_CHAT_DESCRIPTION, DELETE_CHAT_TITLE } from '@/lib/deletion'
 
 const MAX_TITLE_CHARS = 80
 
@@ -123,8 +124,8 @@ export function ChatOptions({ chat, deleteDisabledReason, onRenamed, onDeleted }
       <DeleteDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title="Delete this chat?"
-        description="This can't be undone. Its files stay in ~/.loom-code/sandbox, and any branch or pull request it created stays on GitHub."
+        title={DELETE_CHAT_TITLE}
+        description={DELETE_CHAT_DESCRIPTION}
         onDelete={() => deleteChat(chat.id)}
         onDeleted={onDeleted}
       />
