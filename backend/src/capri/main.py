@@ -8,11 +8,11 @@ import sys
 def main():
     match sys.argv[1:]:
         case ["api", "start"]:
-            from .core.api import run
+            from capri.core.api import run
 
             run()
         case ["worker", "start"]:
-            from .core.worker.worker import run
+            from capri.core.worker.worker import run
 
             run()
         case ["db", "migrate"]:

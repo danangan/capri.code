@@ -2,6 +2,9 @@ import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
+
+import capri.main
 
 SCRIPT = (
     "import sys, time, types\n"
@@ -47,3 +50,31 @@ def test_worker_kills_its_process_group_on_sigterm(tmp_path):
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+
+
+def test_runs_as_a_script(tmp_path):
+    """PyInstaller runs main.py as a file, outside the capri package."""
+    process = subprocess.Popen(
+        [sys.executable, Path(capri.main.__file__), "worker", "start"],
+        stdin=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "DATABASE_PATH": str(tmp_path / "test.db"),
+            "CAPRI_ENV_FILE": os.devnull,
+            "DEBUG": "false",
+            "GH_AUTHOR_NAME": "t",
+            "GH_AUTHOR_EMAIL": "t@example.invalid",
+        },
+    )
+    try:
+        output = ""
+        for line in process.stderr:
+            output += line
+            if "Worker ready" in line:
+                break
+        assert "Worker ready" in output, output
+    finally:
+        process.kill()
+        process.wait()
