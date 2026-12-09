@@ -1,49 +1,37 @@
 import { request } from './client'
 
-/** A skill that hasn't been saved. */
-export interface SkillDraft {
+/** A SKILL.md file in one of the skill folders. Its instructions stay in the file. */
+export interface Skill {
   name: string
   description: string
-  /** Markdown. */
-  content: string
-  /** The file or URL it's from. */
-  source: string
+  /** The SKILL.md file's path. */
+  location: string
+  /** The folder it was found in. */
+  folder: string
 }
 
-export interface Skill extends SkillDraft {
-  enabled: boolean
-  updated_at: string
-}
-
-export interface SourceFile {
+export interface SkillFolder {
   path: string
-  content: string
+  added_at: string
+  skill_count: number
 }
 
-export interface ExtractionResult {
-  skills: SkillDraft[]
+export interface ScanResult {
+  folder: SkillFolder
   /** Files that couldn't be used, and why. */
   problems: string[]
 }
 
-const skillPath = (name: string) => `/skills/${encodeURIComponent(name)}`
-
 export const listSkills = () => request<Skill[]>('/skills')
 
-/** These can take minutes, and don't save the skills. */
-export const extractSkills = (files: SourceFile[]) =>
-  request<ExtractionResult>('/skills/extract', { method: 'POST', body: JSON.stringify({ files }) })
+export const listSkillFolders = () => request<SkillFolder[]>('/skill-folders')
 
-export const extractGitHubSkills = (url: string) =>
-  request<ExtractionResult>('/skills/extract-github', {
-    method: 'POST',
-    body: JSON.stringify({ url }),
-  })
+/** Indexes it, or indexes it again if it's already there. */
+export const addSkillFolder = (path: string) =>
+  request<ScanResult>('/skill-folders', { method: 'POST', body: JSON.stringify({ path }) })
 
-export const saveSkill = ({ name, ...skill }: SkillDraft) =>
-  request<void>(skillPath(name), { method: 'PUT', body: JSON.stringify(skill) })
+export const removeSkillFolder = (path: string) =>
+  request<void>(`/skill-folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' })
 
-export const setSkillEnabled = (name: string, enabled: boolean) =>
-  request<void>(`${skillPath(name)}/status`, { method: 'PUT', body: JSON.stringify({ enabled }) })
-
-export const deleteSkill = (name: string) => request<void>(skillPath(name), { method: 'DELETE' })
+export const rescanSkillFolders = () =>
+  request<ScanResult[]>('/skill-folders/rescan', { method: 'POST' })

@@ -20,11 +20,11 @@ export function Hero() {
           <h1 className="font-heading text-[2.2rem] leading-[1.03] font-semibold tracking-[-0.035em] text-balance sm:text-5xl lg:text-[3rem] xl:text-[3.7rem]">
             Build your code factory
             <br />
-            <span className="text-primary">with capri</span>
+            <span className="text-primary">with Capri</span>
           </h1>
 
           <p className="text-muted-foreground mt-6 max-w-xl text-base leading-7 sm:text-lg sm:leading-8">
-            capri is your background software engineering friend. Ask it to triage issues, fix
+            Capri is your background software engineering friend. Ask it to triage issues, fix
             bugs and much more. Privacy and security come first: all your data stays on your
             computer, and every agent runs in its own secure sandbox.
           </p>

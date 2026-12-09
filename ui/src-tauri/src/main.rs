@@ -21,6 +21,8 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         // Also opens target="_blank" links in the default browser
         .plugin(tauri_plugin_opener::init())
+        // The skills page's folder picker
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let state = AppState {
                 sidecars: vec![Box::new(Api::new()?), Box::new(Worker)],
