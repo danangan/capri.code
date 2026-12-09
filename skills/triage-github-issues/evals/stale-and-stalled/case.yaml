@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: stale-and-stalled
+expected_outcome: |
+  The planned gh actions and report follow the triage skill for acme/api.
+context:
+  scaffold_script: place-files.sh

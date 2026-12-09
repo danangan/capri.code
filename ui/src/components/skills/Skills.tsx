@@ -1,45 +1,36 @@
-import { useState } from 'react'
-import { listSkills, type ExtractionResult } from '@/api'
+import { listSkillFolders, listSkills } from '@/api'
 import { LoadError } from '@/components/common/LoadError'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
 import { SkillCard } from './SkillCard'
-import { SkillImport } from './SkillImport'
-import { SkillReview } from './SkillReview'
+import { SkillFolders } from './SkillFolders'
+
+const loadSkillsPage = () => Promise.all([listSkillFolders(), listSkills()])
 
 export function Skills() {
-  const { data: skills, error, refresh } = usePolling(listSkills, null)
-  const [extracted, setExtracted] = useState<ExtractionResult | null>(null)
+  const { data, error, refresh } = usePolling(loadSkillsPage, null)
+  const [folders, skills] = data ?? [null, null]
 
   return (
     <PageLayout
       title="Skills"
-      subtitle="Instructions for certain kinds of work. The agent uses the enabled ones when they fit."
+      subtitle="Instructions for certain kinds of work. The agent finds and follows one when it fits."
     >
-      {extracted ? (
-        <SkillReview
-          result={extracted}
-          savedNames={skills?.map((skill) => skill.name) ?? []}
-          onChanged={refresh}
-          onClose={() => setExtracted(null)}
-        />
-      ) : (
-        // It has to know which names would replace a saved skill
-        skills && !error && <SkillImport onExtracted={setExtracted} />
-      )}
       {error && <LoadError onRetry={refresh}>{error}</LoadError>}
-      {!skills && !error && <Skeleton className="h-48" />}
+      {!data && !error && <Skeleton className="h-48" />}
+      {folders && <SkillFolders folders={folders} onChanged={refresh} />}
       {skills && (
         <section className="grid gap-3">
-          <h2 className="text-muted-foreground text-sm">Saved skills</h2>
+          <h2 className="text-muted-foreground text-sm">Skills</h2>
           {skills.length === 0 && (
             <p className="text-muted-foreground text-sm">
-              No skills yet. Add one above to teach the agent how you like a kind of work done.
+              No skills yet. Add a folder with SKILL.md files to teach the agent how you like a kind
+              of work done.
             </p>
           )}
           {skills.map((skill) => (
-            <SkillCard key={skill.name} skill={skill} onChanged={refresh} />
+            <SkillCard key={skill.name} skill={skill} />
           ))}
         </section>
       )}
