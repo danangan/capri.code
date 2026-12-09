@@ -1,8 +1,7 @@
 // OpenAI-compatible stub. The user's message picks the scenario: [calc], [code], [slow],
 // [fail], [api], [skill] or a plain reply. A chat title request gets the first line of the
-// chat's first message, so the chat keeps the title it started with. To extract skills, it
-// makes one for each "Stub skill: <name>" line in the file. It never calls tools that run
-// commands, so it never calls authenticated_curl, which needs the sandbox.
+// chat's first message, so the chat keeps the title it started with. It never calls tools
+// that run commands, so it never calls authenticated_curl, which needs the sandbox.
 import http from 'node:http'
 
 const MODELS = ['verify-model', 'verify-model-2']
@@ -30,20 +29,6 @@ const callTool = (name, args) => ({
   ],
 })
 
-function extractSkills(prompt) {
-  const names = [...prompt.matchAll(/Stub skill: ([\w-]+)/g)].map((match) => match[1])
-  return {
-    scenario: 'extract',
-    ...callTool('ExtractedSkills', {
-      skills: names.map((name) => ({
-        name,
-        description: `Use it for ${name}`,
-        content: `# ${name}\n\nInstructions from the stub`,
-      })),
-    }),
-  }
-}
-
 const text = (content) =>
   typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('')
 
@@ -55,15 +40,14 @@ function answer(messages, toolNames) {
   const lastUser = messages.findLastIndex((m) => m.role === 'user')
   const prompt = JSON.stringify(messages[lastUser]?.content ?? '')
   const tool = messages.slice(lastUser + 1).find((m) => m.role === 'tool')
-  if (toolNames.includes('ExtractedSkills')) return extractSkills(prompt)
   if (prompt.includes('[skill]')) {
     if (!toolNames.includes('find_skills')) return { scenario: 'skill', content: 'Stub reply: no skills' }
     // The first reply searches, the second loads what it found, the third reports it
     const found = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'find_skills')
-    const loaded = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'load_skill')
+    const loaded = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'load_skills')
     if (loaded) return { scenario: 'skill', content: `Stub reply: ${loaded.content}` }
-    if (found) return { scenario: 'skill', ...callTool('load_skill', { name: 'review-code' }) }
-    return { scenario: 'skill', ...callTool('find_skills', { query: 'review' }) }
+    if (found) return { scenario: 'skill', ...callTool('load_skills', { skill_name: 'review-code' }) }
+    return { scenario: 'skill', ...callTool('find_skills', { search: 'review' }) }
   }
   if (prompt.includes('[fail]')) return { scenario: 'fail' }
   if (prompt.includes('[slow]')) return { scenario: 'slow', content: 'Stub reply: slow' }

@@ -1,20 +1,18 @@
 package skills
 
-import "strings"
+import (
+	"os"
+	"path/filepath"
+)
 
-type SkillNotFoundError struct{}
-
-func (e *SkillNotFoundError) Error() string { return "skill not found" }
-
-// SkillService has saved skills, and finding new ones
-// in files.
+// SkillService indexes the skills in the folders the user picked. Only the names,
+// descriptions and locations are stored: the agent reads a skill's file when it loads it.
 type SkillService struct {
-	Store     *SkillStore
-	Extractor *SkillExtractor
+	Store *SkillStore
 }
 
-func NewSkillService(store *SkillStore, extractor *SkillExtractor) *SkillService {
-	return &SkillService{Store: store, Extractor: extractor}
+func NewSkillService(store *SkillStore) *SkillService {
+	return &SkillService{Store: store}
 }
 
 // ListSkills is sorted by name.
@@ -22,68 +20,87 @@ func (s *SkillService) ListSkills() ([]Skill, error) {
 	return s.Store.ListSkills()
 }
 
-// ExtractFromFiles doesn't save them, so that the user can review them first.
-func (s *SkillService) ExtractFromFiles(files []SourceFile) (ExtractionResult, error) {
-	if s.Extractor == nil {
-		return ExtractionResult{Skills: []SkillDraft{}, Problems: []string{}}, &SkillImportError{Message: "The LLM server isn't configured"}
-	}
-	return s.Extractor.Extract(files)
+func (s *SkillService) ListFolders() ([]SkillFolder, error) {
+	return s.Store.ListFolders()
 }
 
-// ExtractFromGithub doesn't save them, so that the user can review them first.
-func (s *SkillService) ExtractFromGithub(url string) (ExtractionResult, error) {
-	files, problems, err := FetchFiles(url)
-	if err != nil {
-		return ExtractionResult{}, err
+// AddFolder indexes it. Adding one that's there already indexes it again.
+func (s *SkillService) AddFolder(path string) (ScanResult, error) {
+	if !filepath.IsAbs(path) {
+		return ScanResult{}, &InvalidFolderError{Message: "Give the folder's full path"}
 	}
-	if len(files) == 0 {
-		message := "There are no files there"
-		if len(problems) > 0 {
-			message = joinLimited(problems, 3, "; ")
+	path = filepath.Clean(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		return ScanResult{}, &InvalidFolderError{Message: "The folder can't be opened: " + err.Error()}
+	}
+	if !info.IsDir() {
+		return ScanResult{}, &InvalidFolderError{Message: "That's a file, not a folder"}
+	}
+	if err := s.Store.AddFolder(path); err != nil {
+		return ScanResult{}, err
+	}
+	return s.index(path)
+}
+
+func (s *SkillService) RemoveFolder(path string) error {
+	removed, err := s.Store.RemoveFolder(path)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return &FolderNotFoundError{}
+	}
+	return nil
+}
+
+// Rescan indexes every folder again, in the order they were added, so the first one
+// keeps a name two folders use.
+func (s *SkillService) Rescan() ([]ScanResult, error) {
+	folders, err := s.Store.ListFolders()
+	if err != nil {
+		return nil, err
+	}
+	results := make([]ScanResult, 0, len(folders))
+	for _, folder := range folders {
+		// Clear every folder first, so a name only moves to a later folder if the
+		// earlier one dropped it
+		if _, err := s.Store.ReplaceFolderSkills(folder.Path, nil); err != nil {
+			return nil, err
 		}
-		return ExtractionResult{}, &SkillImportError{Message: message}
 	}
-	if s.Extractor == nil {
-		return ExtractionResult{}, &SkillImportError{Message: "The LLM server isn't configured"}
+	for _, folder := range folders {
+		result, err := s.index(folder.Path)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, result)
 	}
-	result, err := s.Extractor.Extract(files)
+	return results, nil
+}
+
+func (s *SkillService) index(path string) (ScanResult, error) {
+	var found []Skill
+	var problems []string
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		problems = []string{path + ": the folder is gone or can't be opened"}
+	} else {
+		found, problems = scanFolder(path)
+	}
+	taken, err := s.Store.ReplaceFolderSkills(path, found)
 	if err != nil {
-		return ExtractionResult{}, err
+		return ScanResult{}, err
 	}
-	result.Problems = append(problems, result.Problems...)
-	return result, nil
-}
-
-// Save replaces the one with the same name, but not whether it's enabled.
-func (s *SkillService) Save(name string, skill SkillUpdate) error {
-	return s.Store.Save(name, skill)
-}
-
-func (s *SkillService) SetEnabled(name string, enabled bool) error {
-	changed, err := s.Store.SetEnabled(name, enabled)
+	folder, err := s.Store.GetFolder(path)
 	if err != nil {
-		return err
+		return ScanResult{}, err
 	}
-	if !changed {
-		return &SkillNotFoundError{}
+	if folder == nil {
+		return ScanResult{}, &FolderNotFoundError{}
 	}
-	return nil
-}
-
-func (s *SkillService) Delete(name string) error {
-	deleted, err := s.Store.Delete(name)
-	if err != nil {
-		return err
+	problems = append(problems, taken...)
+	if problems == nil {
+		problems = []string{}
 	}
-	if !deleted {
-		return &SkillNotFoundError{}
-	}
-	return nil
-}
-
-func joinLimited(items []string, max int, separator string) string {
-	if len(items) > max {
-		items = items[:max]
-	}
-	return strings.Join(items, separator)
+	return ScanResult{Folder: *folder, Problems: problems}, nil
 }

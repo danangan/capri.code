@@ -40,7 +40,7 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Interrupted work](./interruptions.md): runs that continue after the worker restarts, and chat replies cut off by the API restarting.
 - [Search the history](./search-history.md): searching and filtering chats and tasks, and task titles.
 - [Bulk delete](./bulk-delete.md): selecting and deleting several chats or tasks, and keeping ones that are running.
-- [Skills](./skills.md): finding skills in files, reviewing, saving and replacing them, and using them. **GitHub can't be reached.**
+- [Skills](./skills.md): adding, rescanning and removing skill folders, and using their skills.
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
 - [Settings](./settings.md): LLM server, saved keys, a GitHub token and the sandbox warning.

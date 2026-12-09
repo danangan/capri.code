@@ -64,13 +64,13 @@ export function SkillFolders({ folders, onChanged }: Props) {
           right away. Add or remove a SKILL.md, and rescan.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-5">
+      <CardContent className="grid gap-5 [&>*]:min-w-0">
         <form className="grid gap-2" onSubmit={submit}>
           <Label htmlFor="skill-folder">Folder</Label>
           <div className="flex flex-wrap gap-2">
             <Input
               id="skill-folder"
-              className="min-w-0 flex-1 font-mono"
+              className="min-w-0 flex-1 basis-64 font-mono"
               value={path}
               placeholder="/Users/you/skills"
               maxLength={4096}
@@ -89,7 +89,7 @@ export function SkillFolders({ folders, onChanged }: Props) {
 
         {error && <ErrorAlert className="break-words">{error}</ErrorAlert>}
         {problems.length > 0 && (
-          <ErrorAlert className="break-words">
+          <ErrorAlert className="break-all">
             <p>Some files were left out:</p>
             <ul className="mt-1 list-disc pl-5">
               {problems.map((problem) => (

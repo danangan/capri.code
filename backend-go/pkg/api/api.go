@@ -81,10 +81,13 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		contextWindows.Get, configuration.Debug,
 	)
 
-	skillExtractor := skills.NewSkillExtractor(
-		userConfigStore.GetLLM, llmClient.GetDefaultModel, contextWindows.Get,
-	)
-	skillService := skills.NewSkillService(skillStore, skillExtractor)
+	skillService := skills.NewSkillService(skillStore)
+	// Skill files may have changed while the app was closed
+	go func() {
+		if _, err := skillService.Rescan(); err != nil {
+			log.Printf("Could not index the skill folders: %v", err)
+		}
+	}()
 
 	taskStore, err := tasks.NewTaskStore(database)
 	if err != nil {

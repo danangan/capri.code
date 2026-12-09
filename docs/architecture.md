@@ -40,7 +40,7 @@ flowchart TB
 | Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent. Secrets encrypted at rest. |
 | API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
 | Secrets | [pkg/agent_secret](../backend-go/pkg/agent_secret) | Values saved under `Settings → Secrets`, each named like an environment variable, with an encrypted value. Only added and changed here; nothing hands them to the sandbox yet. |
-| Skills | [pkg/skills](../backend-go/pkg/skills) | Saved instruction files, extracted from text or a GitHub source, found by the agent with `find_skills` and shown to it on demand with `load_skill`. |
+| Skills | [pkg/skills](../backend-go/pkg/skills) | Indexes the `SKILL.md` files in folders the user picks. The agent lists, searches and reads them with `list_all_skills`, `find_skills` and `load_skills`. |
 | Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
 | Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
 
@@ -70,7 +70,8 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |
 | `/secrets` | list, create, change, delete |
-| `/skills` | list, extract from text, extract from GitHub, update, enable/disable, delete |
+| `/skills` | list |
+| `/skill-folders` | list, add (and index), remove, rescan all |
 | `/models`, `/repos` | LLM model list, GitHub repository list |
 
 ## Database models
@@ -94,7 +95,7 @@ erDiagram
   CHATS ||--o{ CHAT_MESSAGES : "has"
 ```
 
-Standalone tables: `user_config`, `api_integrations`, `skills`, `system_data`.
+Standalone tables: `user_config`, `api_integrations`, `skill_folders`, `skills`, `system_data`.
 
 ### tasks
 
@@ -145,11 +146,13 @@ The encryption key is derived from a random salt in `system_data` plus `capri-go
 
 The agent gets two tools while there's at least one: `discover_api_integrations` lists names, descriptions and base URLs, and `authenticated_curl` builds a `curl` command from the API's name, a path, a method, headers and a body, adds `Authorization: Bearer <secret>`, and runs it in the sandbox. It refuses URLs on another origin or outside the base path, `..` segments, and an `Authorization` header of the agent's own, and replaces the secret in the output.
 
-### skills
+### skill_folders and skills
 
-`name`, `description`, `content`, `source` (file or URL), `enabled`, `updated_at`.
+`skill_folders` has the folders the user added: `path`, `added_at`. `skills` indexes the `SKILL.md` files found in them: unique `name`, `description`, `location` (the file's path) and `folder`. The instructions stay in the files.
 
-The agent gets two tools while at least one is enabled: `find_skills` searches the names and descriptions, and says so when nothing matches, and `load_skill` returns a skill's instructions, in parts that fit the context window. Neither uses the sandbox. The system prompt says to search before starting, without every skill's description in it.
+[scanner.go](../backend-go/pkg/skills/scanner.go) walks a folder up to 6 levels and 20,000 entries, skipping hidden folders, `node_modules`, `vendor`, `target`, `dist` and `build`. It reads each `SKILL.md`'s front matter: `name` (or the folder's name) and `description`. Files without them are reported, not indexed. A name two folders share stays with the folder added first. Adding a folder indexes it, the API rescans every folder when it starts, and the Skills page has a rescan button.
+
+The agent gets three tools while there's at least one skill: `list_all_skills`, `find_skills`, which matches every word of the search in the names and descriptions, and `load_skills`, which reads the file without its front matter, in parts that fit the context window, and lists the other files in the skill's folder. With a `file`, `load_skills` reads one of those instead ([skill_files.go](../backend-go/pkg/skills/skill_files.go)): a text file of up to 1 MB, inside the skill's folder after resolving symbolic links, and not in a hidden folder. None uses the sandbox, so the agent can read a skill's scripts but not run them. The skill list is taken when the agent is made, but `load_skills` reads the file when called, so edits show at once. The system prompt says to search before starting, without every skill's description in it.
 
 ### system_data
 

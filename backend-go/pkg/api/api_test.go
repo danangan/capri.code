@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +41,7 @@ func newTestApp(t *testing.T) (*client, config.Config) {
 		AllowedHosts:      []string{"127.0.0.1", "localhost"},
 		CORSOriginRegex:   `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`,
 		GitHubAuthorName:  "Capri",
-		GitHubAuthorEmail: "capri@users.noreply.github.com",
+		GitHubAuthorEmail: "capri-codefactory@users.noreply.github.com",
 	}
 	app, err := CreateApp(configuration, testToken)
 	if err != nil {
@@ -202,31 +203,53 @@ func TestChatFailureIsStreamedAndSaved(t *testing.T) {
 	}
 }
 
-func TestSkillsAndExtraction(t *testing.T) {
-	c, _ := newTestApp(t)
-	c.mustStatus(http.MethodPut, "/skills/review-code", map[string]any{
-		"description": "Review code", "content": "# Review\n\nLook closely.", "source": "test",
-	}, http.StatusNoContent)
-	var list []map[string]any
-	c.decode(http.MethodGet, "/skills", http.StatusOK, &list)
-	if len(list) != 1 || list[0]["name"] != "review-code" {
-		t.Fatalf("skills = %+v", list)
+func addSkillFolder(t *testing.T, c *client) string {
+	t.Helper()
+	folder := t.TempDir()
+	dir := filepath.Join(folder, "review")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
 	}
-
-	data := c.mustStatus(http.MethodPost, "/skills/extract", map[string]any{
-		"files": []map[string]string{{"path": "AGENTS.md", "content": "Stub skill: alpha"}},
-	}, http.StatusOK)
+	skill := "---\nname: review-code\ndescription: Use it for review-code\n---\n# Review\n\nLook closely."
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(skill), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var result struct {
-		Skills []struct {
-			Name string `json:"name"`
-		} `json:"skills"`
+		Folder struct {
+			Path       string `json:"path"`
+			SkillCount int    `json:"skill_count"`
+		} `json:"folder"`
 		Problems []string `json:"problems"`
 	}
+	data := c.mustStatus(http.MethodPost, "/skill-folders", map[string]any{"path": folder}, http.StatusOK)
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Skills) != 1 || result.Skills[0].Name != "alpha" {
-		t.Fatalf("extraction = %+v", result)
+	if result.Folder.Path != folder || result.Folder.SkillCount != 1 || len(result.Problems) != 0 {
+		t.Fatalf("added folder = %+v", result)
+	}
+	return folder
+}
+
+func TestSkillFolders(t *testing.T) {
+	c, _ := newTestApp(t)
+	// An empty list, not null, so the page shows the form
+	if data := c.mustStatus(http.MethodGet, "/skill-folders", nil, http.StatusOK); strings.TrimSpace(string(data)) != "[]" {
+		t.Fatalf("no folders = %s", data)
+	}
+	folder := addSkillFolder(t, c)
+	var list []map[string]any
+	c.decode(http.MethodGet, "/skills", http.StatusOK, &list)
+	if len(list) != 1 || list[0]["name"] != "review-code" || list[0]["folder"] != folder {
+		t.Fatalf("skills = %+v", list)
+	}
+	c.mustStatus(http.MethodPost, "/skill-folders", map[string]any{"path": "relative"}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPost, "/skill-folders/rescan", nil, http.StatusOK)
+	c.mustStatus(http.MethodDelete, "/skill-folders?path="+url.QueryEscape(folder), nil, http.StatusNoContent)
+	c.mustStatus(http.MethodDelete, "/skill-folders?path="+url.QueryEscape(folder), nil, http.StatusNotFound)
+	c.decode(http.MethodGet, "/skills", http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("skills after removing the folder = %+v", list)
 	}
 }
 
@@ -234,15 +257,13 @@ func TestSkillsAndExtraction(t *testing.T) {
 // description.
 func TestChatFindsAndLoadsASkill(t *testing.T) {
 	c, _ := newTestApp(t)
-	c.mustStatus(http.MethodPut, "/skills/review-code", map[string]any{
-		"description": "Use it for review-code", "content": "# Review\n\nLook closely.", "source": "test",
-	}, http.StatusNoContent)
+	addSkillFolder(t, c)
 	data := c.mustStatus(http.MethodPost, "/chats", map[string]any{
 		"message": "Review this [skill]", "model": "test-model",
 	}, http.StatusOK)
 	stream := string(data)
 	for _, want := range []string{
-		`"step":"find_skills review"`, `"step":"load_skill review-code"`,
+		`"step":"find_skills review"`, `"step":"load_skills review-code"`,
 		"Stub reply: Skill: review-code", "Look closely.",
 	} {
 		if !strings.Contains(stream, want) {
@@ -441,8 +462,7 @@ func toolCall(id, name, arguments string) map[string]any {
 }
 
 // fakeLLM is an OpenAI-compatible server: a plain reply, a calculator tool call for
-// [calc], find_skills then load_skill for [skill], skill extraction for ExtractedSkills,
-// and titles.
+// [calc], find_skills then load_skills for [skill], and titles.
 func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	if request.Method == http.MethodGet && request.URL.Path == "/v1/models" {
 		w.Header().Set("Content-Type", "application/json")
@@ -493,7 +513,7 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		switch message.Name {
 		case "find_skills":
 			found = text(message.Content)
-		case "load_skill":
+		case "load_skills":
 			loaded = text(message.Content)
 		}
 	}
@@ -511,24 +531,15 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	}
 	if strings.HasPrefix(text(body.Messages[0].Content), "You write titles for chats.") {
 		message["content"] = "A title"
-	} else if len(body.Tools) > 0 && body.Tools[0].Function.Name == "ExtractedSkills" {
-		message = map[string]any{"role": "assistant", "content": nil, "tool_calls": []map[string]any{{
-			"id": "call_extract", "type": "function",
-			"function": map[string]any{
-				"name":      "ExtractedSkills",
-				"arguments": `{"skills":[{"name":"alpha","description":"Use it","content":"# alpha"}]}`,
-			},
-		}}}
-		finish = "tool_calls"
 	} else if strings.Contains(prompt, "[skill]") && !toolNames["find_skills"] {
 		message["content"] = "Stub reply: no skills"
 	} else if strings.Contains(prompt, "[skill]") && loaded != "" {
 		message["content"] = "Stub reply: " + loaded
 	} else if strings.Contains(prompt, "[skill]") && found != "" {
-		message = toolCall("call_load", "load_skill", `{"name":"review-code"}`)
+		message = toolCall("call_load", "load_skills", `{"skill_name":"review-code"}`)
 		finish = "tool_calls"
 	} else if strings.Contains(prompt, "[skill]") {
-		message = toolCall("call_find", "find_skills", `{"query":"review"}`)
+		message = toolCall("call_find", "find_skills", `{"search":"review"}`)
 		finish = "tool_calls"
 	} else if strings.Contains(prompt, "[calc]") && !hasTool {
 		message = toolCall("call_1", "calculator", `{"expression":"6*7"}`)

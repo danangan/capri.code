@@ -1,43 +1,36 @@
-// Package skills stores skills and finds new ones in files.
+// Package skills indexes the skills in the folders the user picks. A skill is a
+// SKILL.md file whose front matter has its name and description.
 package skills
 
-const (
-	MaxFiles     = 100
-	MaxFileChars = 200000
-)
-
-type SkillContent struct {
-	Description string `json:"description"`
-	Content     string `json:"content"`
-}
-
-type SkillUpdate struct {
-	SkillContent
-	Source string `json:"source"`
-}
-
-// SkillDraft is a skill that hasn't been saved.
-type SkillDraft struct {
-	SkillUpdate
-	Name string `json:"name"`
-}
-
 type Skill struct {
-	SkillDraft
-	Enabled   bool   `json:"enabled"`
-	UpdatedAt string `json:"updated_at"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// The SKILL.md file's absolute path.
+	Location string `json:"location"`
+	// The folder it was found in.
+	Folder string `json:"folder"`
 }
 
-type SourceFile struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
+type SkillFolder struct {
+	Path       string `json:"path"`
+	AddedAt    string `json:"added_at"`
+	SkillCount int    `json:"skill_count"`
 }
 
-type ExtractionResult struct {
-	Skills   []SkillDraft `json:"skills"`
-	Problems []string     `json:"problems"`
+// ScanResult is a folder after indexing it, with the files that couldn't be used.
+type ScanResult struct {
+	Folder   SkillFolder `json:"folder"`
+	Problems []string    `json:"problems"`
 }
 
-type SkillImportError struct{ Message string }
+type SkillNotFoundError struct{}
 
-func (e *SkillImportError) Error() string { return e.Message }
+func (e *SkillNotFoundError) Error() string { return "skill not found" }
+
+type FolderNotFoundError struct{}
+
+func (e *FolderNotFoundError) Error() string { return "skill folder not found" }
+
+type InvalidFolderError struct{ Message string }
+
+func (e *InvalidFolderError) Error() string { return e.Message }

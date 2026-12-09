@@ -1,6 +1,10 @@
 package skills
 
 import (
+	"context"
+	"fmt"
+
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/danangan/capri/backend-go/pkg/db"
@@ -24,56 +28,80 @@ func (s *SkillStore) ListSkills() ([]Skill, error) {
 	if err := s.DB.Order("name").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	skills := make([]Skill, 0, len(rows))
+	list := make([]Skill, 0, len(rows))
 	for _, row := range rows {
-		skills = append(skills, Skill{
-			SkillDraft: SkillDraft{
-				SkillUpdate: SkillUpdate{
-					SkillContent: SkillContent{Description: row.Description, Content: row.Content},
-					Source:       row.Source,
-				},
-				Name: row.Name,
-			},
-			Enabled:   row.Enabled,
-			UpdatedAt: row.UpdatedAt,
-		})
+		list = append(list, Skill{Name: row.Name, Description: row.Description, Location: row.Location, Folder: row.Folder})
 	}
-	return skills, nil
+	return list, nil
 }
 
-func (s *SkillStore) ListEnabled() ([]Skill, error) {
-	all, err := s.ListSkills()
+// ListFolders is in the order they were added.
+func (s *SkillStore) ListFolders() ([]SkillFolder, error) {
+	folders := []SkillFolder{}
+	err := s.DB.Raw(`SELECT f.path, f.added_at,
+		(SELECT COUNT(*) FROM skills WHERE skills.folder = f.path) AS skill_count
+		FROM skill_folders f ORDER BY f.added_at, f.path`).Scan(&folders).Error
+	return folders, err
+}
+
+func (s *SkillStore) GetFolder(path string) (*SkillFolder, error) {
+	folders, err := s.ListFolders()
 	if err != nil {
 		return nil, err
 	}
-	enabled := make([]Skill, 0, len(all))
-	for _, skill := range all {
-		if skill.Enabled {
-			enabled = append(enabled, skill)
+	for _, folder := range folders {
+		if folder.Path == path {
+			return &folder, nil
 		}
 	}
-	return enabled, nil
+	return nil, nil
 }
 
-// Save replaces the one with the same name, if there is one, but doesn't change whether
-// it's enabled.
-func (s *SkillStore) Save(name string, skill SkillUpdate) error {
-	row := SkillRow{
-		Name: name, Description: skill.Description, Content: skill.Content,
-		Source: skill.Source, Enabled: true, UpdatedAt: db.Now(),
-	}
-	return s.DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoUpdates: clause.AssignmentColumns([]string{"description", "content", "source", "updated_at"}),
-	}).Create(&row).Error
+// AddFolder does nothing if it's already there.
+func (s *SkillStore) AddFolder(path string) error {
+	return s.DB.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&SkillFolderRow{Path: path, AddedAt: db.Now()}).Error
 }
 
-func (s *SkillStore) SetEnabled(name string, enabled bool) (bool, error) {
-	result := s.DB.Model(&SkillRow{}).Where("name = ?", name).Update("enabled", enabled)
-	return result.RowsAffected > 0, result.Error
+// RemoveFolder removes its skills too.
+func (s *SkillStore) RemoveFolder(path string) (bool, error) {
+	removed := false
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		if err := tx.Delete(&SkillRow{}, "folder = ?", path).Error; err != nil {
+			return err
+		}
+		result := tx.Delete(&SkillFolderRow{}, "path = ?", path)
+		removed = result.RowsAffected > 0
+		return result.Error
+	})
+	return removed, err
 }
 
-func (s *SkillStore) Delete(name string) (bool, error) {
-	result := s.DB.Delete(&SkillRow{}, "name = ?", name)
-	return result.RowsAffected > 0, result.Error
+// ReplaceFolderSkills makes found the folder's skills. A name another folder already
+// has stays with that folder, and is returned as a problem.
+func (s *SkillStore) ReplaceFolderSkills(folder string, found []Skill) ([]string, error) {
+	var problems []string
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		problems = nil
+		if err := tx.Delete(&SkillRow{}, "folder = ?", folder).Error; err != nil {
+			return err
+		}
+		for _, skill := range found {
+			var other SkillRow
+			taken, err := db.Found(&other, tx.Take(&other, "name = ?", skill.Name).Error)
+			if err != nil {
+				return err
+			}
+			if taken != nil {
+				problems = append(problems, fmt.Sprintf("%s: %s is already the name of %s", skill.Location, skill.Name, other.Location))
+				continue
+			}
+			row := SkillRow{Name: skill.Name, Description: skill.Description, Location: skill.Location, Folder: folder}
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return problems, err
 }

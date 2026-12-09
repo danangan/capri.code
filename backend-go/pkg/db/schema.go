@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0007_agent_secrets"
+const Head = "0008_skill_folders"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -157,6 +157,21 @@ var migrations = []migration{
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+	}},
+	// Skills now live in folders the user picks, so saved ones are dropped
+	{"0008_skill_folders", []string{
+		`DROP TABLE IF EXISTS skills`,
+		`CREATE TABLE skill_folders (
+			path TEXT PRIMARY KEY,
+			added_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE skills (
+			name TEXT PRIMARY KEY,
+			description TEXT NOT NULL,
+			location TEXT NOT NULL,
+			folder TEXT NOT NULL
+		)`,
+		`CREATE INDEX skills_folder ON skills (folder)`,
 	}},
 }
 

@@ -3,6 +3,8 @@ package tools
 import (
 	"context"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -146,41 +148,34 @@ func TestNonPushGitCommandsWorkWithoutARepo(t *testing.T) {
 }
 
 func TestSkillToolsAreBound(t *testing.T) {
-	skillList := []skills.Skill{
-		{SkillDraft: skills.SkillDraft{Name: "review-code", SkillUpdate: skills.SkillUpdate{
-			SkillContent: skills.SkillContent{Description: "Review a change", Content: "# Review"},
-		}}},
+	location := filepath.Join(t.TempDir(), "SKILL.md")
+	if err := os.WriteFile(location, []byte("---\nname: review-code\ndescription: Review a change\n---\n# Review"), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	skillList := []skills.Skill{{Name: "review-code", Description: "Review a change", Location: location}}
 	created := CreateTools(nil, 1024, nil, skillList)
 	byName := map[string]agent.ToolBinding{}
 	for _, tool := range created {
 		byName[tool.Definition.Function.Name] = tool
 	}
-	find, ok := byName["find_skills"]
-	if !ok {
-		t.Fatal("find_skills isn't there")
+	for _, name := range []string{"list_all_skills", "find_skills", "load_skills"} {
+		if _, ok := byName[name]; !ok {
+			t.Fatalf("%s isn't there", name)
+		}
 	}
-	load, ok := byName["load_skill"]
-	if !ok {
-		t.Fatal("load_skill isn't there")
+	listed, err := byName["list_all_skills"].Run(context.Background(), nil, map[string]any{})
+	if err != nil || !strings.Contains(listed, "review-code: Review a change") {
+		t.Fatalf("list_all_skills = %q, %v", listed, err)
 	}
-	if _, ok := byName["use_skill"]; ok {
-		t.Fatal("use_skill is still there")
-	}
-	found, err := find.Run(context.Background(), nil, map[string]any{"query": "review"})
+	found, err := byName["find_skills"].Run(context.Background(), nil, map[string]any{"search": "review"})
 	if err != nil || !strings.Contains(found, "review-code") {
 		t.Fatalf("find_skills = %q, %v", found, err)
 	}
-	got, err := load.Run(context.Background(), nil, map[string]any{"name": "review-code"})
-	if err != nil || !strings.Contains(got, "# Review") {
-		t.Fatalf("load_skill = %q, %v", got, err)
+	got, err := byName["load_skills"].Run(context.Background(), nil, map[string]any{"skill_name": "review-code"})
+	if err != nil || !strings.Contains(got, "# Review") || strings.Contains(got, "description:") {
+		t.Fatalf("load_skills = %q, %v", got, err)
 	}
-	// Without a part, it starts at the first
-	got, err = load.Run(context.Background(), nil, map[string]any{"name": "review-code", "part": float64(1)})
-	if err != nil || !strings.Contains(got, "# Review") {
-		t.Fatalf("load_skill with a part = %q, %v", got, err)
-	}
-	if len(CreateTools(nil, 1024, nil, nil)) != len(created)-2 {
+	if len(CreateTools(nil, 1024, nil, nil)) != len(created)-3 {
 		t.Fatal("the skill tools are there without skills")
 	}
 }

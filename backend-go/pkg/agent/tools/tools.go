@@ -28,9 +28,7 @@ func CreateTools(
 	}
 	tools = append(tools, CreateAPITools(integrations)...)
 	if len(skillList) > 0 {
-		find := &skills.FindSkillsTool{Skills: skillList}
-		load := &skills.LoadSkillTool{Skills: skillList, MaxChars: contextWindow / 4}
-		tools = append(tools, SkillToolBindings(find, load)...)
+		tools = append(tools, SkillToolBindings(&skills.SkillTools{Skills: skillList, MaxChars: contextWindow / 4})...)
 	}
 	return tools
 }

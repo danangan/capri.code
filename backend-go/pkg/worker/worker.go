@@ -240,7 +240,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	if err != nil {
 		return nil, err
 	}
-	skillList, err := skillStore.ListEnabled()
+	skillList, err := skillStore.ListSkills()
 	if err != nil {
 		return nil, err
 	}

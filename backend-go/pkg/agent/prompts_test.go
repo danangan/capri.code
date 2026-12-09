@@ -8,12 +8,7 @@ import (
 )
 
 func testSkillList() []skills.Skill {
-	return []skills.Skill{{SkillDraft: skills.SkillDraft{
-		Name: "review-code",
-		SkillUpdate: skills.SkillUpdate{
-			SkillContent: skills.SkillContent{Description: "Use it for review-code"},
-		},
-	}}}
+	return []skills.Skill{{Name: "review-code", Description: "Use it for review-code"}}
 }
 
 // The agent searches for a skill itself, so the prompt says the tools exist, and doesn't
@@ -23,7 +18,7 @@ func TestJoinPromptsDoesntListSkills(t *testing.T) {
 	if strings.Contains(got, "review-code") {
 		t.Fatalf("the prompt names a skill:\n%s", got)
 	}
-	for _, want := range []string{"find_skills", "load_skill"} {
+	for _, want := range []string{"list_all_skills", "find_skills", "load_skills"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("the prompt doesn't mention %s:\n%s", want, got)
 		}

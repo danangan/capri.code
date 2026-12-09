@@ -64,7 +64,7 @@ v select "Status" "Failed"     # Exact labels of the list and option
 v press Enter
 v wait "Stub reply: ok" 30     # Not case-sensitive, and matches part of the text
 v snapshot                     # Shows roles and names
-v fail DELETE /skills/a 3      # The page's next request to it fails after 3 seconds
+v fail GET /skills 3           # The page's next request to it fails after 3 seconds
 v delay GET /skills 3          # Its next one is sent after 3 seconds
 v respond GET /repos '[...]'   # Its next one gets this JSON with status 200
 v restart worker 15            # SIGTERM, migrate, then start it after 15 seconds, as an app update does
@@ -79,8 +79,7 @@ Text in the user's message or the task's instruction chooses the stub's response
 | `[calc]` | Calls the real calculator, then replies `Stub reply: calculator returned 42` |
 | `[code]` | Replies with Markdown that has a code block and a link, starting with `Stub reply: code` |
 | `[api]` | Calls `discover_api_integrations` and replies `Stub reply: APIs …` with what it returned, or `Stub reply: no API integrations` if the agent doesn't have the tool |
-| `[skill]` | Searches with `find_skills`, gets `review-code` with `load_skill`, then replies with its instructions, or with `Stub reply: no skills` if no skill is enabled |
-| `Stub skill: <name>` in a file that skills are extracted from | Returns a skill with that name, for each one |
+| `[skill]` | Searches with `find_skills`, gets `review-code` with `load_skills`, then replies with its instructions, or with `Stub reply: no skills` if there are no skills |
 | `[slow]` | Waits 2 minutes, then replies `Stub reply: slow` |
 | `[fail]` | Returns an error: `Stub LLM failure` |
 | A chat's title request, after its first successful reply | Replies with the first line of the chat's first message, so the title stays the same. It's logged as `title` |

@@ -335,7 +335,7 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		if err != nil {
 			return nil, err
 		}
-		skillList, err := s.SkillStore.ListEnabled()
+		skillList, err := s.SkillStore.ListSkills()
 		if err != nil {
 			return nil, err
 		}

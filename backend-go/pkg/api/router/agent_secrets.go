@@ -126,3 +126,7 @@ func writeAgentSecretError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusInternalServerError, err.Error())
 	}
 }
+
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
+}

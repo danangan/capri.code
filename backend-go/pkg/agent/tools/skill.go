@@ -8,18 +8,24 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
-// SkillToolBindings wrap the skills package's tools: find_skills to search the user's
-// saved skills, and load_skill to read one's instructions.
-func SkillToolBindings(find *skills.FindSkillsTool, load *skills.LoadSkillTool) []agent.ToolBinding {
+// SkillToolBindings wrap the skills package's tools: list_all_skills, find_skills and
+// load_skills.
+func SkillToolBindings(skillTools *skills.SkillTools) []agent.ToolBinding {
 	return []agent.ToolBinding{
 		{
-			Definition: find.Definition(),
+			Definition: skillTools.ListDefinition(),
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
-				return find.Run(stringArg(args, "query")), nil
+				return skillTools.ListAll(), nil
 			},
 		},
 		{
-			Definition: load.Definition(),
+			Definition: skillTools.FindDefinition(),
+			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
+				return skillTools.Find(stringArg(args, "search")), nil
+			},
+		},
+		{
+			Definition: skillTools.LoadDefinition(),
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
 				part := 1
 				if value, ok := args["part"]; ok {
@@ -30,7 +36,7 @@ func SkillToolBindings(find *skills.FindSkillsTool, load *skills.LoadSkillTool) 
 						part = typed
 					}
 				}
-				return load.Run(fmt.Sprint(args["name"]), part), nil
+				return skillTools.Load(fmt.Sprint(args["skill_name"]), stringArg(args, "file"), part), nil
 			},
 		},
 	}
