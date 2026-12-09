@@ -61,7 +61,7 @@ impl Sidecar for Worker {
             (install_binary(app)?, vec!["worker", "start"], config_dir)
         };
 
-        let log_dir = app.path().app_log_dir()?;
+        let log_dir = utils::data_dir(app)?.join("logs");
         fs::create_dir_all(&log_dir)?;
         logs::create(&log_dir, NAME)?;
         let log = log_dir.join(format!("{NAME}.log"));
@@ -108,7 +108,9 @@ impl Sidecar for Worker {
 }
 
 fn label(app: &AppHandle) -> String {
-    format!("{}.{NAME}", app.config().identifier)
+    // Its own label, so the dev agent can't replace the installed app's worker
+    let suffix = if tauri::is_dev() { "-dev" } else { "" };
+    format!("{}.{NAME}{suffix}", app.config().identifier)
 }
 
 fn plist_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
@@ -211,6 +213,7 @@ fn environment(app: &AppHandle) -> Result<Dictionary, Box<dyn Error>> {
     };
     env.insert("PATH".into(), path.into());
     env.insert("PYTHONUNBUFFERED".into(), "1".into());
+    env.insert("CAPRI_DATA_DIR".into(), path_value(&utils::data_dir(app)?));
     for name in ["CAPRI_ENV_FILE", "DATABASE_PATH"] {
         if let Ok(value) = env::var(name) {
             env.insert(name.into(), value.into());

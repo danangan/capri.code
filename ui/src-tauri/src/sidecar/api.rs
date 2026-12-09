@@ -65,7 +65,7 @@ impl Sidecar for Api {
             .env("PORT", self.port.to_string())
             .env(TOKEN_ENV, &self.token);
 
-        utils::log_to_file(&app.path().app_log_dir()?, NAME, &mut command)?;
+        utils::log_to_file(&utils::data_dir(app)?.join("logs"), NAME, &mut command)?;
 
         utils::run_command(
             NAME,

@@ -106,9 +106,9 @@
       "discard_sandbox"
     ],
     "core/sandbox/lima.py": [
-      "VM_PREFIX",
+      "vm_prefix",
       "VM_ID_LENGTH",
-      "WORKSPACE_DIR",
+      "workspace_root",
       "DISCARD_TIMEOUT_SECONDS",
       "LimaSandboxProvider"
     ],
@@ -117,7 +117,6 @@
     ],
     "core/sandbox/cleanup.py": [
       "WORKSPACE_PATTERN",
-      "VM_PATTERN",
       "Sandbox.delete",
       "find_sandboxes",
       "find_keys_in_use",

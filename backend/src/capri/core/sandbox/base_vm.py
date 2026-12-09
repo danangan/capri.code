@@ -8,15 +8,23 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+from ..config import Config
 from .limactl import limactl
 
 logger = logging.getLogger(__name__)
 
 TEMPLATE = Path(__file__).with_name("base.yaml")
-LOCK_FILE = ".capri/sandbox-base.lock"
-PREFIX = "capri-base"
-BUILDING = f"{PREFIX}-building"
 DELETE_TIMEOUT_SECONDS = 120
+
+
+def prefix() -> str:
+    """Namespaced like the data dir, so dev and prod build and keep their own base VM."""
+    return f"{Config().data_dir.name.lstrip('.')}-base"
+
+
+def building() -> str:
+    return f"{prefix()}-building"
+
 
 CHECK = (
     "set -e; test -e /etc/capri-sandbox; gcc --version; git --version;"
@@ -26,7 +34,7 @@ CHECK = (
 
 
 def _name() -> str:
-    return f"{PREFIX}-{hashlib.sha256(TEMPLATE.read_bytes()).hexdigest()[:8]}"
+    return f"{prefix()}-{hashlib.sha256(TEMPLATE.read_bytes()).hexdigest()[:8]}"
 
 
 def _delete(name: str):
@@ -37,7 +45,7 @@ def _delete(name: str):
 def _lock(wait: bool) -> Generator[None]:
     """The OS releases it if the process dies. Raises BlockingIOError if it's locked
     and `wait` is false."""
-    path = Path.home() / LOCK_FILE
+    path = Config().data_dir / "sandbox-base.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w") as file:
         fcntl.flock(file, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
@@ -46,20 +54,20 @@ def _lock(wait: bool) -> Generator[None]:
 
 def _build(name: str):
     logger.info("Building the sandbox base VM, which takes a few minutes")
-    _delete(BUILDING)
+    _delete(building())
     try:
-        limactl("create", "--tty=false", f"--name={BUILDING}", str(TEMPLATE))
-        limactl("start", "--tty=false", "--timeout=30m", BUILDING)
+        limactl("create", "--tty=false", f"--name={building()}", str(TEMPLATE))
+        limactl("start", "--tty=false", "--timeout=30m", building())
         # Lima can start a VM whose provisioning failed
         limactl(
-            *("shell", "--workdir=/", BUILDING),
+            *("shell", "--workdir=/", building()),
             *("sudo", "--set-home", "bash", "-lc", CHECK),
         )
         # Only a stopped VM can be renamed or cloned
-        limactl("stop", BUILDING)
-        limactl("rename", "--tty=false", BUILDING, name)
+        limactl("stop", building())
+        limactl("rename", "--tty=false", building(), name)
     except BaseException:
-        _delete(BUILDING)
+        _delete(building())
         raise
     logger.info("Built %s", name)
 
@@ -74,7 +82,7 @@ def get_base_vm() -> str:
         if name not in names:
             _build(name)
             for old in names:
-                if old.startswith(f"{PREFIX}-") and old != BUILDING:
+                if old.startswith(f"{prefix()}-") and old != building():
                     _delete(old)
     return name
 
@@ -84,6 +92,6 @@ def discard_unfinished_build():
     running."""
     try:
         with _lock(wait=False):
-            _delete(BUILDING)
+            _delete(building())
     except BlockingIOError:
         pass  # Another process is building it

@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .lima import WORKSPACE_DIR
+from .lima import workspace_root
 
 # The worker's other variables include API keys, since DeepEval loads .env into them
 ENV_NAMES = (
@@ -42,7 +42,7 @@ a cloned repository only when the work needs it.
 </no_sandbox>"""
 
     def __init__(self, root: Path | None = None):
-        self._root = root or Path.home() / WORKSPACE_DIR
+        self._root = root or workspace_root()
 
     def _env(self) -> dict[str, str]:
         env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}

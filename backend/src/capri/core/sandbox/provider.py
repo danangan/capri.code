@@ -1,9 +1,8 @@
 import shutil
-from pathlib import Path
 
 from ..agent.context import SandboxProviderProtocol
 from ..settings.store import UserConfigStore
-from .lima import WORKSPACE_DIR, LimaSandboxProvider
+from .lima import LimaSandboxProvider, workspace_root
 from .workspace import WorkspaceSandboxProvider
 
 
@@ -27,4 +26,4 @@ def delete_sandbox(id: str):
     a deleted chat. Unlike stop, which keeps the folder for the next reply or run.
     The VM goes first, so a failure leaves the folder for cleanup-sandboxes."""
     discard_sandbox(id)
-    shutil.rmtree(Path.home() / WORKSPACE_DIR / id, ignore_errors=True)
+    shutil.rmtree(workspace_root() / id, ignore_errors=True)

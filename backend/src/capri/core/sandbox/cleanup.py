@@ -17,13 +17,12 @@ from ..chats.db_models import Chat
 from ..config import Config
 from ..db.engine import DatabaseKeyError, create_sqlite_engine
 from ..tasks.db_models import UNFINISHED, Run
-from .lima import VM_ID_LENGTH, VM_PREFIX, WORKSPACE_DIR
+from .lima import VM_ID_LENGTH, vm_prefix, workspace_root
 
 # Run and chat ids are UUIDs: the app's have dashes, the evals' don't
 WORKSPACE_PATTERN = re.compile(
     r"[0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 )
-VM_PATTERN = re.compile(rf"{re.escape(VM_PREFIX)}-([0-9a-f-]{{{VM_ID_LENGTH}}})")
 
 
 @dataclass
@@ -58,6 +57,7 @@ class Sandbox:
 def find_sandboxes(workspace_root: Path) -> dict[str, Sandbox]:
     """Groups each VM with its workspace by the id prefix they share."""
     sandboxes: dict[str, Sandbox] = {}
+    vm_pattern = re.compile(rf"{re.escape(vm_prefix())}-([0-9a-f-]{{{VM_ID_LENGTH}}})")
 
     # Workspaces first: one created after this scan is left for the next run, whereas
     # listing VMs first could make a new sandbox's workspace look like it has no VM.
@@ -76,7 +76,7 @@ def find_sandboxes(workspace_root: Path) -> dict[str, Sandbox]:
     ).stdout
     for line in output.splitlines():
         vm = json.loads(line)
-        if match := VM_PATTERN.fullmatch(vm["name"]):
+        if match := vm_pattern.fullmatch(vm["name"]):
             sandbox = sandboxes.setdefault(match[1], Sandbox())
             sandbox.vm_name = vm["name"]
             sandbox.vm_dir = Path(vm["dir"])
@@ -118,7 +118,7 @@ def main():
     if not shutil.which("limactl"):
         sys.exit("limactl is required")
 
-    sandboxes = find_sandboxes(Path.home() / WORKSPACE_DIR)
+    sandboxes = find_sandboxes(workspace_root())
     database_path = Config().database_path
     try:
         # After finding the sandboxes, so it includes every chat and run they're for

@@ -2,7 +2,7 @@ import subprocess
 import sys
 
 import pytest
-from shared import APP_DATA_DIR
+from shared import APP_DATA_DIRS
 
 from capri.core.chats.store import ChatStore
 from capri.core.config import Config
@@ -26,7 +26,7 @@ def settings(monkeypatch):
 
 def test_config_uses_the_test_database(settings, test_database_path):
     assert Config().database_path == test_database_path
-    assert not test_database_path.is_relative_to(APP_DATA_DIR)
+    assert not any(test_database_path.is_relative_to(d) for d in APP_DATA_DIRS)
 
 
 def test_subprocesses_use_the_test_database(settings, test_database_path):
@@ -37,12 +37,13 @@ def test_subprocesses_use_the_test_database(settings, test_database_path):
     assert result.stdout.strip() == str(test_database_path)
 
 
+@pytest.mark.parametrize("app_data_dir", sorted(APP_DATA_DIRS))
 @pytest.mark.parametrize(
     "open_store", [TaskStore, ChatStore, SystemDataStore, open_user_config_store]
 )
-def test_tests_cannot_open_the_app_database(open_store):
-    path = APP_DATA_DIR / "isolation-test" / ".." / "isolation-test.db"
+def test_tests_cannot_open_the_app_database(open_store, app_data_dir):
+    path = app_data_dir / "isolation-test" / ".." / "isolation-test.db"
     with pytest.raises(RuntimeError, match="app's database"):
         open_store(path)
-    assert not (APP_DATA_DIR / "isolation-test").exists()
-    assert not (APP_DATA_DIR / "isolation-test.db").exists()
+    assert not (app_data_dir / "isolation-test").exists()
+    assert not (app_data_dir / "isolation-test.db").exists()

@@ -118,6 +118,13 @@ fn signal(pid: i32, signal: i32) -> bool {
     unsafe { libc::kill(pid, signal) == 0 }
 }
 
+/// Where the backend keeps its data: ~/.capri-dev in development, so it never touches
+/// the installed app's ~/.capri. Logs go in its `logs` folder.
+pub fn data_dir(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
+    let name = if tauri::is_dev() { ".capri-dev" } else { ".capri" };
+    Ok(app.path().home_dir()?.join(name))
+}
+
 /// Runs `main.py` with `args`: from source with uv in development, or the backend
 /// bundled with the built app.
 pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dyn Error>> {
@@ -142,7 +149,10 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
         }
         command
     };
-    command.args(args).env("PYTHONUNBUFFERED", "1");
+    command
+        .args(args)
+        .env("PYTHONUNBUFFERED", "1")
+        .env("CAPRI_DATA_DIR", data_dir(app)?);
     Ok(command)
 }
 

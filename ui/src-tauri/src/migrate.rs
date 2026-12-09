@@ -3,7 +3,7 @@
 
 use std::{error::Error, process::Stdio};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::sidecar::utils;
 
@@ -13,7 +13,7 @@ const NAME: &str = "migrate";
 /// finishes or changes nothing.
 pub fn run(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let mut command = utils::backend_command(app, &["db", "migrate"])?;
-    utils::log_to_file(&app.path().app_log_dir()?, NAME, &mut command)?;
+    utils::log_to_file(&utils::data_dir(app)?.join("logs"), NAME, &mut command)?;
     let status = command.stdin(Stdio::null()).status()?;
     if !status.success() {
         return Err(format!("{NAME} failed ({status}), see {NAME}.log").into());

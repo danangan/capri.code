@@ -2,16 +2,25 @@ import pathlib
 import shutil
 import subprocess
 
+from ..config import Config
 from .base_vm import discard_unfinished_build, get_base_vm
 from .limactl import limactl
 
-WORKSPACE_DIR = ".capri/sandbox"
 # A fixed guest path, so the agent never sees the host username
 GUEST_WORKSPACE_DIR = "/Users/capri/.capri/sandbox"
-VM_PREFIX = "capri-sandbox"
 # Lima's socket path (~/.lima/<name>/ssh.sock.<16 chars>) must stay under 104 chars on macOS
 VM_ID_LENGTH = 12
 DISCARD_TIMEOUT_SECONDS = 120
+
+
+def workspace_root() -> pathlib.Path:
+    return Config().data_dir / "sandbox"
+
+
+def vm_prefix() -> str:
+    """Namespaced like the data dir, so dev and prod VMs never match each other's
+    cleanup or discard."""
+    return f"{Config().data_dir.name.lstrip('.')}-sandbox"
 
 
 class LimaSandboxProvider:
@@ -24,20 +33,24 @@ class LimaSandboxProvider:
 
     def __init__(
         self,
-        workspace_dir=WORKSPACE_DIR,
-        vm_instance_prefix=VM_PREFIX,
+        workspace_dir: pathlib.Path | str | None = None,
+        vm_instance_prefix: str | None = None,
     ):
         if not shutil.which("limactl"):
             raise RuntimeError("Lima is not installed in your system")
 
-        self._workspace_dir = workspace_dir
-        self._vm_instance_prefix = vm_instance_prefix
+        self._workspace_dir = (
+            pathlib.Path(workspace_dir)
+            if workspace_dir is not None
+            else workspace_root()
+        )
+        self._vm_instance_prefix = vm_instance_prefix or vm_prefix()
 
     def _name(self, id: str):
         return f"{self._vm_instance_prefix}-{id[:VM_ID_LENGTH]}"
 
     def _workspace(self, id: str) -> pathlib.Path:
-        return pathlib.Path.home() / self._workspace_dir / id
+        return self._workspace_dir / id
 
     def _guest_workspace(self, id: str) -> str:
         return f"{GUEST_WORKSPACE_DIR}/{id}"

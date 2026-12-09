@@ -13,7 +13,11 @@ from capri.core.worker import worker
 
 DEFAULT_MODEL = "default-model"
 API_TOKEN = "test-token"
-APP_DATA_DIR = Config.model_fields["database_path"].default.parent
+# The installed app's, the dev app's, and CAPRI_DATA_DIR's if it is set
+APP_DATA_DIRS = {
+    *(Path.home() / name / "data" for name in (".capri", ".capri-dev")),
+    Config().data_dir / "data",
+}
 
 
 def task_service(runs: RunStore) -> TaskService:

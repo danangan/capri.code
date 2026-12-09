@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import pytest
 from fastapi.testclient import TestClient
 from langchain.messages import AIMessage
-from shared import API_TOKEN, APP_DATA_DIR, DEFAULT_MODEL
+from shared import API_TOKEN, APP_DATA_DIRS, DEFAULT_MODEL
 
 from capri.core.agent.chat import Done, Step, Token
 from capri.core.api.api import _create_app as create_app
@@ -32,7 +32,7 @@ def test_database_path() -> Generator[Path]:
     open_store = BaseStore.__init__
 
     def open_test_store(self, path: Path, *args, **kwargs):
-        if path.resolve().is_relative_to(APP_DATA_DIR.resolve()):
+        if any(path.resolve().is_relative_to(d.resolve()) for d in APP_DATA_DIRS):
             raise RuntimeError(f"Tests can't open the app's database: {path}")
         open_store(self, path, *args, **kwargs)
 

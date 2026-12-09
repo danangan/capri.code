@@ -43,6 +43,10 @@ flowchart TB
 | Security | [core/security](../backend/src/capri/core/security) | Fernet encryption, secret redaction, private file permissions. |
 | Entry points | [app.py](../backend/src/capri/app.py), [worker.py](../backend/src/capri/worker.py), [db.py](../backend/src/capri/db.py), [main.py](../backend/src/capri/main.py) | `api start`, `worker start` and `db migrate`. `create()` in [core/agent/chat.py](../backend/src/capri/core/agent/chat.py) and [core/agent/task.py](../backend/src/capri/core/agent/task.py) builds each agent. |
 
+### Data namespace
+
+Everything capri stores lives under one root, the `data_dir` setting in [core/config.py](../backend/src/capri/core/config.py): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's launchd agent ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log` and `migrate.log` to `<root>/logs`, and the dev worker's launchd label ends in `-dev` so it can't replace the installed app's agent.
+
 ### Process and concurrency model
 
 - The API and worker are separate processes sharing one SQLite file.
@@ -69,7 +73,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 ## Database models
 
-One SQLite database at `~/.capri/data/capri.db`, accessed with the [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/). Each domain package (such as `core/chats`) has its tables in `db_models.py` and its store in `store.py`, which subclasses [`BaseStore`](../backend/src/capri/core/db/store.py). Its `service.py` uses the store with the types in `dto.py`. A router in `core/api/router/` validates requests with its own API models, converts them with `to_dto()`, and only calls the service. Fields are repeated in each layer on purpose. [core/db/metadata.py](../backend/src/capri/core/db/metadata.py) lists every table for Alembic:
+One SQLite database at `~/.capri/data/capri.db` (`~/.capri-dev` in development, see [Data namespace](#data-namespace)), accessed with the [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/). Each domain package (such as `core/chats`) has its tables in `db_models.py` and its store in `store.py`, which subclasses [`BaseStore`](../backend/src/capri/core/db/store.py). Its `service.py` uses the store with the types in `dto.py`. A router in `core/api/router/` validates requests with its own API models, converts them with `to_dto()`, and only calls the service. Fields are repeated in each layer on purpose. [core/db/metadata.py](../backend/src/capri/core/db/metadata.py) lists every table for Alembic:
 
 - A new connection per session (`NullPool`), so API threads don't share one ([engine.py](../backend/src/capri/core/db/engine.py)).
 - `_session()` begins with `BEGIN`. `_transaction()` begins with `BEGIN IMMEDIATE`, for anything that reads before it writes: a deferred transaction that has read fails at once, instead of waiting, if the other process is writing.
@@ -128,7 +132,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 A single row (`id = 1`) holding JSON for `llm`, `github`, `sandbox`, and `agent` (the default model). Secret fields (`llm.api_key`, `github.api_token`) are Fernet-encrypted. If a secret can't be decrypted, or a section no longer validates (such as a saved GitHub App), that whole section is dropped from the returned config so the user can re-enter it.
 
-The Fernet key is derived from a random salt in `system_data` plus `~/.capri/data/capri.key`. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
+The Fernet key is derived from a random salt in `system_data` plus `capri.key` next to the database. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
 
 ### api_integrations
 
@@ -191,8 +195,8 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 [core/sandbox/lima.py](../backend/src/capri/core/sandbox/lima.py)
 
-- Workspace: `~/.capri/sandbox/<id>` on the host, mounted at `/Users/capri/.capri/sandbox/<id>` in the guest, so the agent never sees the host username.
-- VM name: `capri-sandbox-<first 12 chars of id>`. The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
+- Workspace: `<data dir>/sandbox/<id>` on the host, mounted at `/Users/capri/.capri/sandbox/<id>` in the guest, so the agent never sees the host username.
+- VM name: `<namespace>-sandbox-<first 12 chars of id>`, the namespace being the data dir's name without its dot (`capri`, or `capri-dev` in development). The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
 - `create`: `limactl clone --mount-only=<workspace>:w --set=.mounts[0].mountPoint=<guest-workspace> <base-vm> <name>`, then `limactl start`. Only the workspace is mounted, writable.
 - `run_command`: `limactl shell --workdir=<guest-workspace> <name> sudo --set-home bash -lc <command>`, captured with `subprocess.run`. Commands run as root.
 - `stop`: `limactl stop`, then always `limactl delete --force`.
@@ -202,18 +206,18 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 [core/sandbox/base_vm.py](../backend/src/capri/core/sandbox/base_vm.py), [base.yaml](../backend/src/capri/core/sandbox/base.yaml)
 
-- The base VM name is `capri-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
-- Built once under an `flock` on `~/.capri/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
-- Build steps: create `capri-base-building`, start with a 30-minute timeout, run a check script (gcc, git, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
-- After a successful build, older `capri-base-*` VMs are deleted.
+- The base VM name is `<namespace>-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
+- Built once under an `flock` on `<data dir>/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
+- Build steps: create `<namespace>-base-building`, start with a 30-minute timeout, run a check script (gcc, git, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
+- After a successful build, older base VMs of the same namespace are deleted.
 - The template uses Debian 13 with `mounts: []` so Lima doesn't mount the home folder. Provisioning installs build tools, Python, Go, Node.js, and Rust, and writes `/etc/capri-sandbox` as a done marker so it doesn't reinstall on every boot.
-- `discard_unfinished_build()` deletes a leftover `capri-base-building` if the process that was building it was killed.
+- `discard_unfinished_build()` deletes a leftover `<namespace>-base-building` if the process that was building it was killed.
 
 ### Workspace provider (sandbox off)
 
 [core/sandbox/workspace.py](../backend/src/capri/core/sandbox/workspace.py)
 
-Gives each id a folder under `~/.capri/sandbox` and runs `bash -lc` directly as the current user. The environment is trimmed to `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, locale, and `TERM`, plus:
+Gives each id a folder under `<data dir>/sandbox` and runs `bash -lc` directly as the current user. The environment is trimmed to `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, locale, and `TERM`, plus:
 
 - `PATH` with the backend's virtualenv removed, so tasks can't change the backend's packages.
 - `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, and `GIT_CEILING_DIRECTORIES` pointing at the sandbox root.

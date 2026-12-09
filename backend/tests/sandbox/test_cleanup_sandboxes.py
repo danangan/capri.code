@@ -10,7 +10,7 @@ from shared import start_next_run, task_service
 
 from capri.core.chats.store import ChatStore
 from capri.core.sandbox import cleanup
-from capri.core.sandbox.lima import VM_PREFIX, WORKSPACE_DIR
+from capri.core.sandbox.lima import vm_prefix, workspace_root
 from capri.core.tasks.dto import RunStatus, TaskDTO
 from capri.core.tasks.run_store import RunStore
 from capri.core.tasks.task_store import TaskStore
@@ -21,7 +21,7 @@ RECENT = 2
 
 class Host:
     def __init__(self, home: Path):
-        self.workspaces = home / WORKSPACE_DIR
+        self.workspaces = workspace_root()
         self.workspaces.mkdir(parents=True)
         self.lima = home / ".lima"
         self.lima.mkdir()
@@ -67,8 +67,8 @@ class Host:
 
 @pytest.fixture
 def host(tmp_path, monkeypatch):
-    host = Host(tmp_path)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    host = Host(tmp_path)
     env = {
         "DATABASE_PATH": str(host.database),
         "LLM_MODEL": "model",
@@ -89,7 +89,7 @@ def run(monkeypatch, *args: str):
 
 
 def vm_name(task_id: str) -> str:
-    return f"{VM_PREFIX}-{task_id[:12]}"
+    return f"{vm_prefix()}-{task_id[:12]}"
 
 
 API_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -187,7 +187,7 @@ def test_ignores_anything_not_named_like_a_sandbox(host, monkeypatch, tmp_path):
     target.mkdir()
     link = host.workspaces / EVAL_ID
     link.symlink_to(target)
-    for name in ("default", f"{VM_PREFIX}-mine", f"my-{vm_name(API_ID)}"):
+    for name in ("default", f"{vm_prefix()}-mine", f"my-{vm_name(API_ID)}"):
         host.add_vm(name)
     run(monkeypatch, "--delete")
     assert host.deleted == []

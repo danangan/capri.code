@@ -143,13 +143,13 @@ def test_changed_template_replaces_only_the_old_base(lima, tmp_path, monkeypatch
 
 
 def test_leftover_build_is_replaced(lima):
-    lima.add(base_vm.BUILDING, "Running")
+    lima.add(base_vm.building(), "Running")
     name = base_vm.get_base_vm()
     assert lima.vms() == {name: "Stopped"}
 
 
 def test_discard_deletes_a_leftover_build_but_not_an_active_one(lima):
-    lima.add(base_vm.BUILDING, "Running")
+    lima.add(base_vm.building(), "Running")
     script = (
         "from capri.core.sandbox import base_vm\n"
         "with base_vm._lock(wait=True):\n"
@@ -164,7 +164,7 @@ def test_discard_deletes_a_leftover_build_but_not_an_active_one(lima):
     ) as builder:
         assert builder.stdout and builder.stdout.readline() == "locked\n"
         LimaSandboxProvider().discard("run")
-        assert base_vm.BUILDING in lima.vms()
+        assert base_vm.building() in lima.vms()
         # Like cancelling a run, which kills it
         builder.kill()
 
