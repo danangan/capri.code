@@ -36,20 +36,24 @@ CODE = {"baseline": ({}, True)}
 FINDINGS = {
     "late-command": ({"LateCommand": "TRUE"}, False),
 }
+# Found, but not accepted or fixed: the check fails while they happen
+BUGS = {
+    "api-crash": ({"ApiCrash": "TRUE"}, False),
+}
 BROKEN = {
     name.replace("_", "-"): ({"Variant": f'"{name}"'}, False)
     for name in (
         "no_lock",
-        "no_reply_lock",
         "no_startup_discard",
-        "end_before_startup_discard",
+        "recover_before_discard",
+        "list_running_only",
         "kill_worker_only",
         "save_before_stop",
         "no_delete_if_stop_fails",
         "delete_running",
         "stop_while_creating",
         "create_after_close",
-        "replies_list_running_only",
+        "no_close_on_shutdown",
     )
 }
 
@@ -58,6 +62,13 @@ KNOWN_CRASHES = {
     "late command: run": "late-command",
     "late command: reply": "late-command",
 }
+
+
+def known_bug(name: str) -> str | None:
+    """Where the real code leaves a VM because of a bug in BUGS"""
+    if name == "API killed during a reply: no crash" or ": api " in name:
+        return "api-crash"
+    return None
 
 
 def symbols(code: str) -> dict[str, str]:
@@ -156,7 +167,7 @@ def check_model() -> bool:
     jar = get_tlc()
     ok = True
     for title, checks in (
-        ("Current code, without the known findings", CODE),
+        ("Current code, without the known findings and bugs", CODE),
         ("Known findings (should fail)", FINDINGS),
         ("Broken versions (should fail)", BROKEN),
     ):
@@ -166,6 +177,14 @@ def check_model() -> bool:
             as_expected = holds is expected
             ok &= as_expected
             print(f"  {'ok        ' if as_expected else 'UNEXPECTED'} {name}: {detail}")
+    print("\nBugs (fail the check until they're fixed or accepted)")
+    for name, (changes, _) in BUGS.items():
+        holds, detail = run_tlc(jar, name, changes)
+        ok &= holds is True
+        label = (
+            "fixed     " if holds else "BUG       " if holds is False else "UNEXPECTED"
+        )
+        print(f"  {label} {name}: {detail}")
     return ok
 
 
@@ -191,8 +210,9 @@ def check_code(source: Path) -> bool:
     left = report["left"]
     print(f"  Stopped it at {len(report['points'])} points")
     for name in left:
-        finding = KNOWN_CRASHES.get(name)
-        print(f"  {f'known ({finding})' if finding else 'NEW'}: VM left by {name}")
+        finding, bug = KNOWN_CRASHES.get(name), known_bug(name)
+        label = f"known ({finding})" if finding else f"BUG ({bug})" if bug else "NEW"
+        print(f"  {label}: VM left by {name}")
     fixed = [name for name in KNOWN_CRASHES if name not in left]
     for name in fixed:
         print(f"  CHANGED: no VM left by {name}, or it's no longer tested")
@@ -224,7 +244,7 @@ def main():
     code_ok = check_code(source)
 
     if not (model_ok and code_ok):
-        print("\nFAILED: something changed besides the known findings")
+        print("\nFAILED: a known bug still happens, or something else changed")
         sys.exit(1)
     if changed:
         print("\nREVIEW NEEDED: the model may not describe the changed code")
