@@ -85,7 +85,12 @@ export function startFakeLLM(log) {
     const auth = req.headers.authorization
     if (req.method === 'GET' && req.url === '/v1/models') {
       log({ path: req.url, auth })
-      return send(200, { object: 'list', data: MODELS.map((id) => ({ id, object: 'model' })) })
+      return send(200, { object: 'list', data: MODELS.map((id, i) => ({
+          id,
+          object: 'model',
+          // Like vLLM, for the first model only, so both cases can be checked
+          ...(i === 0 && { max_model_len: 32768 }),
+        })) })
     }
     if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
       log({ path: req.url, unsupported: true })

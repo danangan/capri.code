@@ -77,7 +77,6 @@ function backendEnv(port) {
     HOST: '127.0.0.1',
     PORT: String(port),
     DEBUG: 'false',
-    LLM_CONTEXT_WINDOW: '32768',
     GH_AUTHOR_NAME: 'verify',
     GH_AUTHOR_EMAIL: 'verify@example.invalid',
     // Nothing listens there, so clients that use a proxy can't reach the internet

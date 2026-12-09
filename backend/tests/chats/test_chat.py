@@ -79,7 +79,7 @@ def chat_service(
         None,  # ty: ignore[invalid-argument-type]
         api_integration_service,
         skill_store,
-        context_window=32_768,
+        get_context_window=lambda _model: 32_768,
     )
     service.use = lambda *new: agents.extend(new) or service  # ty: ignore[unresolved-attribute]
     service.created = created  # ty: ignore[unresolved-attribute]
@@ -337,6 +337,27 @@ def test_changing_the_llm_server_rebuilds_the_agent(chat_service, user_config_st
     send(chat_service, chat_id, "New key")
     assert second.closed
     assert len(third.calls) == 1
+
+
+def test_the_agent_gets_its_models_window_and_is_rebuilt_when_it_changes(
+    chat_service, monkeypatch
+):
+    windows = {"model-a": 65_536}
+    built = []
+
+    def create_agent(*settings, config, **kwargs):
+        built.append(config.context_window)
+        return FakeAgent()
+
+    monkeypatch.setattr(service_module, "ChatAgent", create_agent)
+    chat_service._get_context_window = lambda model: windows[model]
+    chat_id = create(chat_service)["id"]
+
+    send(chat_service, chat_id, "First")
+    send(chat_service, chat_id, "Same window")
+    windows["model-a"] = 8_192
+    send(chat_service, chat_id, "New window")
+    assert built == [65_536, 8_192]
 
 
 def test_expired_agents_are_retired_in_the_background(chat_service, monkeypatch):

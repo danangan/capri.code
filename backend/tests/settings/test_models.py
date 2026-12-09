@@ -71,7 +71,10 @@ def test_the_saved_default_model_is_the_default(client):
         client.put("/config/agent", json={"default_model": "model-b"}).status_code
         == 204
     )
-    assert client.get("/config").json()["agent"] == {"default_model": "model-b"}
+    assert client.get("/config").json()["agent"] == {
+        "default_model": "model-b",
+        "context_windows": {},
+    }
     assert client.get("/models").json()["default"] == "model-b"
 
     assert (

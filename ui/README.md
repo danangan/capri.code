@@ -44,7 +44,7 @@ See [landing-page/README.md](landing-page/README.md) for the section outline and
 
 ## Chat
 
-Each chat keeps its messages, tool results and files. Long chats are summarized to fit `LLM_CONTEXT_WINDOW`. The repository is optional; without one, the agent has no GitHub tools. With one, it's told to only commit, push or open pull requests when you ask, but nothing enforces that.
+Each chat keeps its messages, tool results and files. Long chats are summarized to fit the model's context window. The repository is optional; without one, the agent has no GitHub tools. With one, it's told to only commit, push or open pull requests when you ask, but nothing enforces that.
 
 Replies run in the API, at the same time as tasks and as each other. Quitting the app stops a reply, which then fails. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. Each reply and the task can have a VM running at the same time, so several busy chats use more memory.
 
@@ -58,11 +58,15 @@ Skills are instructions for certain kinds of work. They're added from text files
 
 The agent always gets the names and descriptions of the enabled skills, and gets a skill's instructions when it needs them. Skills can ask it to run commands, so only add ones from people you trust, and read them first.
 
-A GitHub repository is downloaded once and read in memory. It can have up to 100 files with skills, 50 MB to download, and 500 MB unpacked. Branches with a slash in their name aren't supported. Files that are too long for `LLM_CONTEXT_WINDOW` are skipped.
+A GitHub repository is downloaded once and read in memory. It can have up to 100 files with skills, 50 MB to download, and 500 MB unpacked. Branches with a slash in their name aren't supported. Files that are too long for the default model's context window are skipped.
 
 ## Settings
 
 Set up the LLM server, GitHub token and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+
+### Context windows
+
+Each chat and task uses its model's context window ([context_window.py](../backend/src/capri/core/context_window.py)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 32,768 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
 
 ### Secrets and variables
 

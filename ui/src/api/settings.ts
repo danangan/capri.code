@@ -32,6 +32,15 @@ export interface SandboxConfig {
 export interface AgentConfig {
   /** Preselected for new chats and tasks while the LLM server lists it */
   default_model: string | null
+  /** Tokens, by model ID. Takes the place of what the LLM server reports. */
+  context_windows: Record<string, number>
+}
+
+export interface ContextWindows {
+  /** What the LLM server reports, in tokens. The key "*" applies to every model. */
+  detected: Record<string, number>
+  /** For a model with neither a setting nor a reported window */
+  default: number
 }
 
 export interface UserConfig {
@@ -56,5 +65,7 @@ export const updateAgentConfig = (config: AgentConfig) =>
   request<void>('/config/agent', { method: 'PUT', body: JSON.stringify(config) })
 
 export const listModels = () => request<ModelList>('/models')
+
+export const getContextWindows = () => request<ContextWindows>('/models/context-windows')
 
 export const listRepos = () => request<Repository[]>('/repos')

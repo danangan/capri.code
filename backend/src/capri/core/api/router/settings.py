@@ -1,8 +1,9 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PositiveInt, StringConstraints
 
+from ...context_window import DEFAULT_CONTEXT_WINDOW, ContextWindowResolver
 from ...llm import (
     LLMClient,
     LLMNotConfiguredError,
@@ -42,15 +43,32 @@ class SandboxConfig(BaseModel):
         return dto.SandboxConfig(enabled=self.enabled)
 
 
+ModelId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class AgentConfig(BaseModel):
     default_model: str | None = Field(
         default=None,
         min_length=1,
         description="Preselected for new chats and tasks while the LLM server lists it",
     )
+    context_windows: dict[ModelId, PositiveInt] = Field(
+        default_factory=dict,
+        description="Tokens, by model ID. Takes the place of what the LLM server reports.",
+    )
 
     def to_dto(self) -> dto.AgentConfig:
-        return dto.AgentConfig(default_model=self.default_model)
+        return dto.AgentConfig(
+            default_model=self.default_model, context_windows=self.context_windows
+        )
+
+
+class ContextWindows(BaseModel):
+    """What the LLM server reports, in tokens. The key "*" applies to every model.
+    `default` is used for a model with neither a setting nor a reported window."""
+
+    detected: dict[str, int]
+    default: int
 
 
 class UserConfigPublic(BaseModel):
@@ -115,7 +133,9 @@ def create_config_router(settings_service: SettingsService) -> APIRouter:
     return router
 
 
-def create_model_router(llm_client: LLMClient) -> APIRouter:
+def create_model_router(
+    llm_client: LLMClient, context_windows: ContextWindowResolver
+) -> APIRouter:
     router = APIRouter(prefix="/models")
 
     @router.get("")
@@ -138,6 +158,12 @@ def create_model_router(llm_client: LLMClient) -> APIRouter:
         return ModelList(
             default=pick_default_model(models, llm_client.get_preferred_model()),
             models=models,
+        )
+
+    @router.get("/context-windows")
+    def get_context_windows() -> ContextWindows:
+        return ContextWindows(
+            detected=context_windows.detected(), default=DEFAULT_CONTEXT_WINDOW
         )
 
     return router

@@ -57,13 +57,11 @@ class SkillExtractor:
         self,
         get_llm_config: Callable[[], LLMConfig],
         get_model: Callable[[], str],
-        context_window: int,
+        get_context_window: Callable[[str], int],
     ):
         self._get_llm_config = get_llm_config
         self._get_model = get_model
-        # The reply can be as long as the file, so each gets less than half of the
-        # window, at 2 chars/token
-        self._max_chars = context_window * 2 * 2 // 5
+        self._get_context_window = get_context_window
 
     def extract(self, files: list[SourceFile]) -> ExtractionResult:
         """Raises SkillImportError if none of the files could be used."""
@@ -71,9 +69,13 @@ class SkillExtractor:
             llm = self._get_llm_config()
         except NotConfiguredError as e:
             raise SkillImportError(str(e)) from e
+        model_id = self._get_model()
+        # The reply can be as long as the file, so each gets less than half of the
+        # window, at 2 chars/token
+        max_chars = self._get_context_window(model_id) * 2 * 2 // 5
         model = init_chat_model(
             model_provider="openai",
-            model=self._get_model(),
+            model=model_id,
             base_url=llm.api_url,
             api_key=llm.api_key.get_secret_value(),
             timeout=TIMEOUT_SECONDS,
@@ -84,10 +86,10 @@ class SkillExtractor:
             """Returns why if it couldn't be used."""
             if not file.content.strip():
                 return "it's empty"
-            if len(file.content) > self._max_chars:
+            if len(file.content) > max_chars:
                 return (
                     f"it's too long for the model ({len(file.content):,} characters,"
-                    f" and the limit is {self._max_chars:,})"
+                    f" and the limit is {max_chars:,})"
                 )
             text = f'<file path="{file.path}">\n{redact(file.content)}\n</file>'
             try:

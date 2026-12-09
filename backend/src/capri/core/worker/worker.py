@@ -12,6 +12,7 @@ from ..agent.task import TaskAgent
 from ..api_integration.service import ApiIntegrationService
 from ..api_integration.store import ApiIntegrationStore
 from ..config import Config
+from ..context_window import ContextWindowResolver
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
 from ..sandbox.provider import create_sandbox_provider, discard_sandbox
@@ -133,7 +134,10 @@ class Worker:
             run.repos,
             run.instruction,
             llm_config=user_config_store.get_llm(),
-            context_window=config.llm_context_window,
+            context_window=ContextWindowResolver(
+                user_config_store.get_llm,
+                lambda: user_config_store.get().agent.context_windows,
+            ).get(run.model),
             git_helper=GitHubHelper(
                 user_config_store.get_github,
                 config.gh_author_name,

@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { listModels, updateAgentConfig, type AgentConfig } from '@/api'
+import { getContextWindows, listModels, updateAgentConfig, type AgentConfig } from '@/api'
 import { RemoteSelect } from '@/components/common/RemoteSelect'
 import { usePolling } from '@/hooks/usePolling'
+import { validTokens } from '@/lib/settings'
+import { ContextWindowFields, type ContextWindowRow } from './ContextWindowFields'
 import { SettingsCard } from './SettingsCard'
 
 interface Props {
@@ -12,12 +14,24 @@ interface Props {
 
 export function AgentSettings({ saved, llmConfigured, onSaved }: Props) {
   const [model, setModel] = useState(saved.default_model ?? '')
+  const [windows, setWindows] = useState<ContextWindowRow[]>(() =>
+    Object.entries(saved.context_windows).map(([name, tokens]) => ({
+      model: name,
+      tokens: String(tokens),
+    })),
+  )
   const { data: models, error, refresh } = usePolling(listModels, null)
+  const detected = usePolling(getContextWindows, null)
   const listed = models?.models ?? []
   const names = model && !listed.includes(model) ? [model, ...listed] : listed
 
   async function save() {
-    await updateAgentConfig({ default_model: model || null })
+    const invalid = windows.find((row) => !validTokens(row.tokens))
+    if (invalid) throw new Error(`Enter a whole number of tokens for ${invalid.model}`)
+    await updateAgentConfig({
+      default_model: model || null,
+      context_windows: Object.fromEntries(windows.map((row) => [row.model, Number(row.tokens)])),
+    })
     await onSaved()
   }
 
@@ -26,7 +40,7 @@ export function AgentSettings({ saved, llmConfigured, onSaved }: Props) {
       title="Agent"
       description="The model new chats and tasks start with. While the LLM server doesn't list it, they start with its first model."
       onSave={save}
-      unsavedKey={model}
+      unsavedKey={JSON.stringify([model, windows])}
       disabled={!llmConfigured}
     >
       {!llmConfigured && (
@@ -46,6 +60,16 @@ export function AgentSettings({ saved, llmConfigured, onSaved }: Props) {
         error={llmConfigured ? (error ?? models?.error ?? null) : null}
         onRetry={refresh}
       />
+      {llmConfigured && (
+        <ContextWindowFields
+          rows={windows}
+          onChange={setWindows}
+          models={listed}
+          windows={detected.data}
+          error={detected.error}
+          onRetry={detected.refresh}
+        />
+      )}
     </SettingsCard>
   )
 }

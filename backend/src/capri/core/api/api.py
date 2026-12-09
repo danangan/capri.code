@@ -13,6 +13,7 @@ from ..api_integration.store import ApiIntegrationStore
 from ..chats.service import ChatService
 from ..chats.store import ChatStore
 from ..config import Config
+from ..context_window import ContextWindowResolver
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
 from ..llm import LLMClient
@@ -67,13 +68,17 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     github = GitHubHelper(
         user_config_store.get_github, config.gh_author_name, config.gh_author_email
     )
+    context_windows = ContextWindowResolver(
+        user_config_store.get_llm,
+        lambda: user_config_store.get().agent.context_windows,
+    )
     chat_service = ChatService(
         ChatStore(database),
         user_config_store,
         github,
         api_integration_service,
         skill_store,
-        config.llm_context_window,
+        context_windows.get,
         config.debug,
     )
 
@@ -100,14 +105,14 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     skill_extractor = SkillExtractor(
         user_config_store.get_llm,
         llm_client.get_default_model,
-        config.llm_context_window,
+        context_windows.get,
     )
     router.include_router(
         create_skill_router(SkillService(skill_store, skill_extractor))
     )
     task_service = TaskService(TaskStore(database), RunStore(database))
     router.include_router(create_task_router(task_service))
-    router.include_router(create_model_router(llm_client))
+    router.include_router(create_model_router(llm_client, context_windows))
     router.include_router(create_repository_router(github))
 
     # Last, since it copies the router's routes

@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from pydantic import PositiveInt, field_validator
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(
@@ -12,9 +12,8 @@ ENV_FILE = Path(
 class Config(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
-    # The LLM server and GitHub account are set in the app, see UserConfigStore
-    # Must not exceed the context size the LLM server runs with
-    llm_context_window: PositiveInt = 32_768
+    # The LLM server, GitHub account and context windows are set in the app, see
+    # UserConfigStore and ContextWindowResolver
 
     gh_author_name: str
     gh_author_email: str

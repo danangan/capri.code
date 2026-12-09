@@ -4,7 +4,7 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import closing
 from dataclasses import dataclass, field
 
@@ -67,11 +67,11 @@ class ChatService:
         git_helper: GitHelperProtocol,
         api_integration_service: ApiIntegrationService,
         skill_store: SkillStore,
-        context_window: int,
+        get_context_window: Callable[[str], int],
         debug: bool = False,
     ):
         self._chat_store = chat_store
-        self._context_window = context_window
+        self._get_context_window = get_context_window
         self._debug = debug
         self._user_config_store = user_config_store
         self._git_helper = git_helper
@@ -147,7 +147,8 @@ class ChatService:
         integrations changed in between apply after that."""
         llm = self._user_config_store.get_llm()
 
-        checksum = self._checksum(context, llm)
+        context_window = self._get_context_window(context.model)
+        checksum = self._checksum(context, llm, context_window)
 
         with self._lock:
             expired = self._pop_expired()
@@ -170,7 +171,7 @@ class ChatService:
                 context.base_branch,
                 context.model,
                 config=ChatAgentConfig(
-                    context_window=self._context_window,
+                    context_window=context_window,
                     api_url=llm.api_url,
                     api_key=llm.api_key.get_secret_value(),
                     debug=self._debug,
@@ -358,7 +359,7 @@ class ChatService:
         return [cached.agent] if cached else []
 
     @staticmethod
-    def _checksum(context: ChatContext, llm: LLMConfig) -> str:
+    def _checksum(context: ChatContext, llm: LLMConfig, context_window: int) -> str:
         key_hash = hashlib.sha256(llm.api_key.get_secret_value().encode()).hexdigest()
         parts = [
             context.chat_id,
@@ -367,6 +368,7 @@ class ChatService:
             key_hash,
             *context.repos,
             context.base_branch or "",
+            str(context_window),
         ]
         return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 

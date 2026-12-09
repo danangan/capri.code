@@ -170,7 +170,9 @@ def extract(monkeypatch):
         monkeypatch.setattr(
             extractor_module, "init_chat_model", lambda **kwargs: Model()
         )
-        extractor = SkillExtractor(lambda: LLM, lambda: "model", context_window)
+        extractor = SkillExtractor(
+            lambda: LLM, lambda: "model", lambda _model: context_window
+        )
         sources = [SourceFile(path=p, content=c) for p, c in files.items()]
         return extractor.extract(sources), sent
 
@@ -238,7 +240,7 @@ def test_extraction_needs_an_llm_server():
     def get_config():
         raise NotConfiguredError("Set up the LLM server in Settings")
 
-    extractor = SkillExtractor(get_config, lambda: "model", 1_000)
+    extractor = SkillExtractor(get_config, lambda: "model", lambda _model: 1_000)
     with pytest.raises(SkillImportError, match="Set up the LLM server"):
         extractor.extract([SourceFile(path="a.md", content="a")])
 

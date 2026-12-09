@@ -4,6 +4,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     Field,
+    PositiveInt,
     SecretStr,
     StringConstraints,
 )
@@ -59,6 +60,8 @@ class SandboxConfig(BaseModel):
 class AgentConfig(BaseModel):
     default_model: str | None = None
     """Preselected for new chats and tasks while the LLM server lists it."""
+    context_windows: dict[str, PositiveInt] = {}
+    """By model ID. Takes the place of what the LLM server reports."""
 
 
 class UserConfig(BaseModel):
