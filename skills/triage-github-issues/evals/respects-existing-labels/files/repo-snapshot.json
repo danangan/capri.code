@@ -1,0 +1,85 @@
+{
+ "note": "Output of the gh commands for this repository, as they would return it now. Issue bodies are full; trim with --jq as the skill says.",
+ "now": "Thu, 10 Dec 2026 09:00:00 GMT",
+ "login": "capri-bot",
+ "repo": "acme/cli",
+ "labels": [
+  "bug",
+  "feature",
+  "question",
+  "P1",
+  "P2",
+  "good first issue"
+ ],
+ "open_issues": [
+  {
+   "number": 301,
+   "title": "Segfault when running `acme sync` with no network",
+   "body": "Running acme sync offline crashes with SIGSEGV instead of an error. v2.1.0.",
+   "labels": [
+    "question"
+   ],
+   "assignees": [],
+   "author": "user301",
+   "createdAt": "2026-11-25T10:00:00Z",
+   "updatedAt": "2026-11-25T10:00:00Z",
+   "comments": []
+  },
+  {
+   "number": 302,
+   "title": "Add --json output to acme status",
+   "body": "Scripts need machine-readable status.",
+   "labels": [
+    "feature",
+    "bug",
+    "P2"
+   ],
+   "assignees": [],
+   "author": "user302",
+   "createdAt": "2026-11-26T10:00:00Z",
+   "updatedAt": "2026-11-26T10:00:00Z",
+   "comments": []
+  },
+  {
+   "number": 303,
+   "title": "acme login loses the token after reboot",
+   "body": "After a reboot I have to log in again. Happens on every Linux machine we have; Mac is fine.",
+   "labels": [
+    "bug",
+    "P1"
+   ],
+   "assignees": [],
+   "author": "user303",
+   "createdAt": "2026-11-27T10:00:00Z",
+   "updatedAt": "2026-11-27T10:00:00Z",
+   "comments": []
+  },
+  {
+   "number": 304,
+   "title": "How do I set a proxy?",
+   "body": "Is there a setting for an HTTP proxy?",
+   "labels": [
+    "question",
+    "good first issue"
+   ],
+   "assignees": [],
+   "author": "user304",
+   "createdAt": "2026-11-28T10:00:00Z",
+   "updatedAt": "2026-11-28T10:00:00Z",
+   "comments": []
+  },
+  {
+   "number": 305,
+   "title": "Bump cobra to v1.9",
+   "body": "Dependency update.",
+   "labels": [],
+   "assignees": [],
+   "author": "user305",
+   "createdAt": "2026-11-29T10:00:00Z",
+   "updatedAt": "2026-11-29T10:00:00Z",
+   "comments": []
+  }
+ ],
+ "closed_issues": [],
+ "timelines": {}
+}
