@@ -1,6 +1,6 @@
 ---
 name: verify-capri
-description: Drives the capri desktop app's real React UI, API, worker and SQLite database in an isolated headless run, and captures evidence. Use to prove that a change to chats, tasks, runs, schedules, settings, the UI or the backend works for a user, including after a database upgrade. Doesn't cover the Tauri shell, Lima VMs, `cleanup-sandboxes` or GitHub.
+description: Drives the capri desktop app's real React UI, API, worker and SQLite database in an isolated headless run, and captures evidence. Use to prove that a change to chats, tasks, runs, schedules, settings, the UI or either backend works for a user, including after a database upgrade. Doesn't cover the Tauri shell or its backend selection, Lima VMs, `cleanup-sandboxes` or GitHub.
 ---
 
 # Verify capri
@@ -10,15 +10,15 @@ description: Drives the capri desktop app's real React UI, API, worker and SQLit
 | Real | Replaced or blocked |
 | --- | --- |
 | React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js), which streams API responses as Tauri's HTTP plugin does |
-| API, token check, worker, chat replies and task runs | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
+| API, token check, worker, chat replies and task runs (Python or Go) | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
 | Agent loop, calculator tool and API integrations' discovery | GitHub: not set up<br>APIs the agent calls: not set up |
-| SQLite (SQLCipher) and secret encryption | Lima: the stub never asks for a sandbox |
+| SQLite (SQLCipher) and secret encryption | Lima: the stub never asks for a sandbox<br>Go runs: `v db` |
 
 Each run has its own home folder, database, token, Lima folder and ports, so runs with different names can be used at the same time. The backend doesn't get your environment variables or load `.env`. Its proxy settings block requests to other computers, but only for clients that use them. This isn't an OS sandbox: **don't add stub scenarios that run commands, turn off the app's sandbox, or enter real keys.**
 
 ## Launch
 
-Requires macOS, Node.js 20+, Google Chrome, [uv](https://docs.astral.sh/uv/) and [Lima](https://lima-vm.io/). Chats and tasks fail without `limactl` on the `PATH`, even though the stub never uses a sandbox. For a new checkout, from the repo root:
+Requires macOS, Node.js 20+, Google Chrome, [uv](https://docs.astral.sh/uv/) and [Lima](https://lima-vm.io/). Go 1.26 is also required for `--backend go`. Chats and tasks fail without `limactl` on the `PATH`, even though the stub never uses a sandbox. For a new checkout, from the repo root:
 
 ```sh
 (cd backend && uv sync)
@@ -37,7 +37,7 @@ v() { .claude/skills/verify-capri/scripts/verify.mjs --run my-run "$@"; }
 v up
 ```
 
-To test a database upgrade, use `v up --old-database 0001_baseline`, which has [made-up data](fixtures/) at that Alembic revision. Databases from before Alembic can't be upgraded. Never copy the user's database.
+To run the Go backend, use `v up --backend go`. The harness builds `backend-go/cmd/capri` once, runs `db migrate`, then starts that binary as the API and worker. To test a Python database upgrade, use `v up --old-database 0001_baseline`, which has [made-up data](fixtures/) at that Alembic revision. Databases from before Alembic can't be upgraded. Never copy the user's database.
 
 It's ready when `v up` prints JSON, usually in under a minute. By then, the database has the stub LLM server's settings, the worker has logged `Worker ready`, and the UI's main navigation is visible. If it fails, it cleans up and prints where the logs are. If `logs/supervisor.log` says `browser has been closed`, Chrome failed to start: run `v down`, then `v up` again.
 
@@ -49,9 +49,9 @@ To stop it, see [Cleanup](#cleanup).
 v doctor
 ```
 
-Run it after launch, before capturing final evidence, and whenever something looks wrong. It only reads, and exits with 1 if a check fails. It checks the processes, API port, checkout, token and source.
+Run it after launch, before capturing final evidence, and whenever something looks wrong. It only reads, and exits with 1 if a check fails. It checks the processes, API port, checkout or built Go binary, token and source.
 
-If `source is unchanged since launch` fails, someone edited `backend/src` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code.
+If `source is unchanged since launch` fails, someone edited `backend/src`, `backend-go` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code.
 
 ## Drive
 
@@ -70,6 +70,8 @@ v delay GET /skills 3          # Its next one is sent after 3 seconds
 v respond GET /repos '[...]'   # Its next one gets this JSON with status 200
 v restart worker 15            # SIGTERM, migrate, then start it after 15 seconds, as an app update does
 ```
+
+`v db` reads the Python database. Go runs use `capri-go.db`, so check those with `v api` and `v logs` instead; `v db` says so.
 
 `v fail`, `v delay` and `v respond` are only for requests from the page, not `v api`. Each is used once, in order. Use `v respond` only for data the run can't have, such as GitHub repositories. If the page is also polling that path, add the start of the query, such as `/tasks?limit=100`.
 

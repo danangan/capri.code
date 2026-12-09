@@ -1,0 +1,54 @@
+package tasks
+
+import (
+	"testing"
+	"time"
+)
+
+func TestCheckCron(t *testing.T) {
+	valid := []string{"* * * * *", "*/5 * * * *", "30 9 * * 1-5", "0 0 1 * *"}
+	for _, cron := range valid {
+		if _, err := CheckCron(cron); err != nil {
+			t.Errorf("%q was rejected: %v", cron, err)
+		}
+	}
+	invalid := []string{"*/61 * * * *", "* * * 1 *", "60 * * * *", "* * * *", "0 0 0 0 0"}
+	for _, cron := range invalid {
+		if _, err := CheckCron(cron); err == nil {
+			t.Errorf("%q was accepted", cron)
+		}
+	}
+}
+
+func TestNextRunUsesTheTimezone(t *testing.T) {
+	after := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	next, err := NextRun("30 9 * * *", "Asia/Jakarta", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 09:30 in Jakarta is 02:30 UTC
+	want := time.Date(2026, 1, 1, 2, 30, 0, 0, time.UTC)
+	if !next.Equal(want) {
+		t.Fatalf("next = %s, want %s", next, want)
+	}
+}
+
+func TestNextRunSkipsUnmatchedDays(t *testing.T) {
+	after := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) // Thursday
+	next, err := NextRun("0 12 * * 1", "UTC", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Weekday() != time.Monday {
+		t.Fatalf("next = %s (%s)", next, next.Weekday())
+	}
+}
+
+func TestCheckTimezone(t *testing.T) {
+	if _, err := CheckTimezone("Europe/Berlin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckTimezone("Mars/Olympus"); err == nil {
+		t.Fatal("an unknown time zone was accepted")
+	}
+}

@@ -23,10 +23,9 @@ use super::{utils, Sidecar};
 use crate::logs;
 
 const NAME: &str = "worker";
-const BINARY: &str = "capri-backend";
 /// The app's version from package.json, set by build.rs. Empty if the backend hasn't been
 /// packaged, such as in development.
-const VERSION: &str = env!("BACKEND_VERSION");
+const VERSION: &str = utils::BACKEND_VERSION;
 /// How long launchd waits for it to stop before killing it, such as when logging out.
 const EXIT_TIMEOUT_SECS: u64 = 10;
 /// It kills itself on SIGTERM, so this is only for a stuck worker.
@@ -51,10 +50,21 @@ impl Sidecar for Worker {
         kill(&label(app))?;
 
         let (program, args, working_dir) = if tauri::is_dev() {
-            let backend =
-                Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend")).canonicalize()?;
-            let args = ["run", "python", "-m", "capri.main", "worker", "start"];
-            (find_in_path("uv")?, args.to_vec(), backend)
+            match utils::backend(app) {
+                utils::Backend::Python => {
+                    let backend = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"))
+                        .canonicalize()?;
+                    let args = ["run", "python", "-m", "capri.main", "worker", "start"];
+                    (find_in_path("uv")?, args.to_vec(), backend)
+                }
+                utils::Backend::Go => {
+                    let backend =
+                        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go"))
+                            .canonicalize()?;
+                    let args = ["run", "./cmd/capri", "worker", "start"];
+                    (find_in_path("go")?, args.to_vec(), backend)
+                }
+            }
         } else {
             let config_dir = app.path().app_config_dir()?;
             fs::create_dir_all(&config_dir)?;
@@ -120,12 +130,17 @@ fn plist_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
 
 /// The packaged backend for this version, which the agent runs.
 fn binary_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
+    let name = format!(
+        "{}{}",
+        utils::backend(app).binary_stem(),
+        env::consts::EXE_SUFFIX
+    );
     Ok(app
         .path()
         .app_data_dir()?
         .join("backend")
         .join(VERSION)
-        .join(BINARY))
+        .join(name))
 }
 
 /// Whether the agent runs this app's backend. Never in development, since the checkout
@@ -184,7 +199,7 @@ fn install_binary(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
     let version_dir = binary.parent().ok_or("no version folder")?;
     fs::create_dir_all(version_dir)?;
     let temp = version_dir.join("new");
-    fs::copy(bundled_binary()?, &temp)?;
+    fs::copy(bundled_binary(app)?, &temp)?;
     fs::rename(temp, &binary)?;
 
     let backend_dir = version_dir.parent().ok_or("no backend folder")?;
@@ -197,8 +212,12 @@ fn install_binary(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
     Ok(binary)
 }
 
-fn bundled_binary() -> io::Result<PathBuf> {
-    let name = format!("{BINARY}{}", env::consts::EXE_SUFFIX);
+fn bundled_binary(app: &AppHandle) -> io::Result<PathBuf> {
+    let name = format!(
+        "{}{}",
+        utils::backend(app).binary_stem(),
+        env::consts::EXE_SUFFIX
+    );
     Ok(tauri::utils::platform::current_exe()?.with_file_name(name))
 }
 
@@ -214,6 +233,7 @@ fn environment(app: &AppHandle) -> Result<Dictionary, Box<dyn Error>> {
     env.insert("PATH".into(), path.into());
     env.insert("PYTHONUNBUFFERED".into(), "1".into());
     env.insert("CAPRI_DATA_DIR".into(), path_value(&utils::data_dir(app)?));
+    env.insert("CAPRI_VERSION".into(), VERSION.into());
     for name in ["CAPRI_ENV_FILE", "DATABASE_PATH"] {
         if let Ok(value) = env::var(name) {
             env.insert(name.into(), value.into());

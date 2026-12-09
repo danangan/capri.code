@@ -28,3 +28,6 @@ wheels/
 
 # Agent worktrees
 .claude/worktrees/
+
+# The Go backend's built binary
+/backend-go/capri-go

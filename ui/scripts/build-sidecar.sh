@@ -25,3 +25,7 @@ uv run pyinstaller --noconfirm --onefile \
   --distpath "$OUTPUT" \
   src/capri/main.py
 cp build/VERSION "$OUTPUT/VERSION"
+
+# The Go backend, when CAPRI_BACKEND=go
+(cd "$UI/../backend-go" && CGO_ENABLED=1 go build -trimpath \
+  -o "$OUTPUT/capri-backend-go-$TARGET" ./cmd/capri)

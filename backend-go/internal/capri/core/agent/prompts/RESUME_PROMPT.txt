@@ -1,0 +1,1 @@
+[The worker stopped during this run and has started again. Continue the task from where you were. Your sandbox was replaced, so cloned repositories, changed files and installed tools are gone. What you pushed or sent to other services is still there, so check it before doing it again.]

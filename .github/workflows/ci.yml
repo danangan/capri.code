@@ -46,6 +46,24 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
+  backend-go:
+    name: Go backend vet and tests
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: backend-go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          go: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests
+        run: go test ./...
+
   ui:
     name: UI lint, type check and build
     runs-on: ubuntu-latest
@@ -70,7 +88,7 @@ jobs:
 
   bundle:
     name: Bundle the desktop app
-    needs: [backend, ui]
+    needs: [backend, backend-go, ui]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,13 +97,14 @@ jobs:
           node: true
           uv: true
           rust: true
+          go: true
 
       - name: Install backend dependencies
         working-directory: backend
         run: uv sync --locked
 
-      # beforeBuildCommand builds the frontend and the PyInstaller sidecar. Only the
-      # .app: the release makes the installers from it.
+      # beforeBuildCommand builds the frontend, the PyInstaller sidecar and the Go
+      # sidecar. Only the .app: the release makes the installers from it.
       - name: Build the app
         working-directory: ui
         run: pnpm tauri build --bundles app

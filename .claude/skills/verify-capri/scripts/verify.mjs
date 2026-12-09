@@ -3,18 +3,21 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { control, fingerprint, PYTHON, REPO, runPaths, SKILL } from './common.mjs'
+import { control, fingerprint, GO, GO_SOURCE, PYTHON, REPO, runPaths, SKILL } from './common.mjs'
 
 const USAGE = `usage: verify [--run <name>] <command>
 
-  up [--old-database <revision>]  Start an isolated app and open its UI. With the option,
-                                  its made-up data is from that database version.
+  up [--backend <python|go>] [--old-database <revision>]
+                                  Start an isolated app and open its UI. The backend
+                                  defaults to python. --old-database is Python only and
+                                  starts with made-up data from that database version.
   doctor                          Check the run without changing anything
   down                            Stop the run and keep its evidence
 
   goto <#/route>                  Open a route
   reload                          Reload the page
   click <role> <name>             Click by ARIA role and exact name
+  click-nav <role> <name>         The same, within the main navigation
   click-text <text>               Click the visible text, such as a section to open
   open <text>                     Click the link in the main area that contains text
   fill <label> <value>            Fill in a field by its exact label
@@ -40,7 +43,7 @@ const USAGE = `usage: verify [--run <name>] <command>
                                   long before starting it (default: 0).
   logs <api|worker|llm|browser|supervisor>`
 
-const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-text', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api', 'restart']
+const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-nav', 'click-text', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api', 'restart']
 const LOGS = ['api', 'worker', 'llm', 'browser', 'supervisor']
 const UP_MS = 240_000
 const DOWN_MS = 30_000
@@ -81,7 +84,7 @@ function ownProcesses() {
   }
   return pids.filter((pid) => {
     const ps = spawnSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' })
-    return /-m capri\.sidecar (api|worker|run)\b/.test(ps.stdout)
+    return /(?:-m capri\.sidecar|\/capri-go) (api|worker)\b/.test(ps.stdout)
   })
 }
 
@@ -89,15 +92,34 @@ function ownProcesses() {
 const OLD_DATABASES = ['0001_baseline']
 
 async function up() {
-  const [option, version] = args
-  if (option && (option !== '--old-database' || !OLD_DATABASES.includes(version) || args.length > 2)) {
-    throw new Error(`up only accepts --old-database ${OLD_DATABASES.join(', ')}`)
+  let backend = 'python'
+  let version
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--backend') {
+      backend = args[++i]
+      if (!['python', 'go'].includes(backend)) throw new Error('--backend must be python or go')
+    } else if (args[i] === '--old-database') {
+      version = args[++i]
+      if (!OLD_DATABASES.includes(version)) throw new Error(`--old-database must be ${OLD_DATABASES.join(', ')}`)
+    } else {
+      throw new Error(`up only accepts --backend python|go and --old-database ${OLD_DATABASES.join(', ')}`)
+    }
   }
-  for (const [file, fix] of [
-    [PYTHON, 'cd backend && uv sync'],
+  if (version && backend === 'go') throw new Error('--old-database is for the Python backend only')
+  const prerequisites = [
     [path.join(REPO, 'ui/node_modules/vite'), 'cd ui && pnpm install --frozen-lockfile'],
     [path.join(SKILL, 'node_modules/playwright-core'), `cd ${path.relative(REPO, SKILL)} && npm ci --ignore-scripts`],
-  ]) {
+  ]
+  if (backend === 'python') prerequisites.push([PYTHON, 'cd backend && uv sync'])
+  else {
+    prerequisites.push([GO_SOURCE, 'check out backend-go'])
+    try {
+      execFileSync(GO, ['version'], { stdio: 'ignore' })
+    } catch {
+      throw new Error('Missing Go. Install it from https://go.dev/dl/')
+    }
+  }
+  for (const [file, fix] of prerequisites) {
     if (!existsSync(file)) throw new Error(`Missing ${file}. From the repo root, run: ${fix}`)
   }
   try {
@@ -111,14 +133,25 @@ async function up() {
   if (version) createOldDatabase(version)
   const artifacts = path.join(SKILL, 'artifacts', `${run}-${new Date().toISOString().replace(/[:.]/g, '-')}`)
   mkdirSync(artifacts, { recursive: true })
+  // Built once, so restarts and doctor use the same binary the run started with
+  let goBin = ''
+  if (backend === 'go') {
+    goBin = paths.goBin
+    try {
+      execFileSync(GO, ['build', '-trimpath', '-o', goBin, './cmd/capri'], { cwd: GO_SOURCE, stdio: 'inherit' })
+    } catch (e) {
+      rmSync(paths.dir, { recursive: true, force: true })
+      throw new Error(`Could not build the Go backend: ${e.message}`)
+    }
+  }
 
   const log = openSync(path.join(paths.logs, 'supervisor.log'), 'a')
   const child = spawn(
     process.execPath,
-    [path.join(SKILL, 'scripts/supervisor.mjs'), run, artifacts],
+    [path.join(SKILL, 'scripts/supervisor.mjs'), run, artifacts, backend, goBin],
     { cwd: paths.dir, detached: true, stdio: ['ignore', log, log] },
   )
-  writeFileSync(path.join(paths.dir, 'launch.json'), JSON.stringify({ pid: child.pid, artifacts }))
+  writeFileSync(path.join(paths.dir, 'launch.json'), JSON.stringify({ pid: child.pid, artifacts, backend, goBin }))
   const deadline = Date.now() + UP_MS
   while (!existsSync(paths.state) && child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
     await sleep(250)
@@ -145,10 +178,14 @@ conn.close()`
 async function doctor() {
   if (!existsSync(paths.state)) throw new Error(`Run "${run}" isn't up`)
   const status = await control(paths.socket, { command: 'ping' })
-  const imported = execFileSync(PYTHON, ['-B', '-c', 'import capri; print(capri.__file__)'], {
-    cwd: paths.dir,
-    encoding: 'utf8',
-  }).trim()
+  const launched = launch()
+  const backend = launched.backend ?? 'python'
+  const imported = backend === 'python'
+    ? execFileSync(PYTHON, ['-B', '-c', 'import capri; print(capri.__file__)'], {
+        cwd: paths.dir,
+        encoding: 'utf8',
+      }).trim()
+    : ''
   const listener = execFileSync(
     'lsof',
     ['-nP', '-t', '-sTCP:LISTEN', `-iTCP:${new URL(status.apiUrl).port}`],
@@ -156,17 +193,20 @@ async function doctor() {
   ).trim()
   const request = async (headers) => (await fetch(`${status.apiUrl}/config`, { headers })).status
   const token = readFileSync(paths.token, 'utf8').trim()
-  const current = fingerprint()
+  const current = fingerprint(backend)
+  const fromCheckout = backend === 'python'
+    ? imported.startsWith(path.join(REPO, 'backend/src/'))
+    : Boolean(launched.goBin) && existsSync(launched.goBin) && launched.goBin.startsWith(paths.dir)
   const checks = {
-    'supervisor is ours': status.pid === launch().pid && isSupervisor(status.pid),
+    'supervisor is ours': status.pid === launched.pid && isSupervisor(status.pid),
     'API and worker are running': ['api', 'worker'].every((role) => status.children[role]?.running),
     'API port is ours': listener === String(status.children.api?.pid),
-    'backend is from this checkout': imported.startsWith(path.join(REPO, 'backend/src/')),
+    [backend === 'python' ? 'backend is from this checkout' : 'backend is the built Go binary']: fromCheckout,
     'source is unchanged since launch': current === status.source,
     'UI responds': (await fetch(status.uiUrl)).ok,
     'API accepts our token': (await request({ Authorization: `Bearer ${token}` })) === 200,
     'API rejects requests without a token': (await request({})) === 401,
-    'run database exists': existsSync(paths.db),
+    'run database exists': existsSync(backend === 'go' ? paths.goDb : paths.db),
   }
   for (const [name, ok] of Object.entries(checks)) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`)
   console.log(`source ${status.source} (now ${current})\nartifacts ${status.artifacts}`)
@@ -210,6 +250,9 @@ function backupPath() {
 
 function db(sql, source) {
   if (!sql) throw new Error('Enter a query')
+  if ((launch().backend ?? 'python') === 'go') {
+    throw new Error('v db supports the Python backend only. Check the Go run with v api or v logs.')
+  }
   if (source && source !== 'backup') throw new Error('The only other database is backup')
   const file = source ? backupPath() : paths.db
   // Backups have the database's key

@@ -12,6 +12,7 @@ A user can add skills from files or a public GitHub repository. The LLM finds th
 - `skill-use` gives the agent each enabled skill's name and description, and its instructions when it calls `use_skill`, in chats and tasks.
 - `skill-disable` and `skill-delete` stop the agent from using one, from the next reply or run. A disabled one can be enabled again, and replacing it keeps it disabled.
 - `skill-github` finds skills in a public repository, folder or file.
+- **Every UI step needs the `skills` flag on. It's off in `feature.json`, so the UI clicks are unreachable here.** The `v api` and `v db` commands in the steps still work.
 
 ## How to get to it (user POV)
 
@@ -50,6 +51,7 @@ Steps:
 ## Gotchas
 
 - These steps don't cover the three reasons, the limits on files, or what the agent gets in a task after disabling a skill or after deleting one.
+- An already-used chat keeps the skills it started with until its cached agent expires (an hour). A new chat or run sees enable, disable, replace and delete changes.
 - A skill's instructions that were already used stay in that chat's history. Removing secrets found in the files isn't covered here.
 - `Review` is also in the titles of earlier chats, which are in the sidebar. To check for a review, wait for `Discard`, or for its title with the number of skills.
 - The stub finds skills with a pattern. It can't show how well a real model finds them, whether it keeps all of their instructions, or whether it ignores instructions in a file.

@@ -41,4 +41,5 @@ Steps:
 - `v up` saves the stub LLM server's settings after the upgrade, so this doesn't prove that saved settings and secrets are kept.
 - Databases from before Alembic are refused, not upgraded. `test_upgrade.py` covers that, failed upgrades, simultaneous upgrades and the API refusing to start until `main db migrate` has run.
 - Going back to an older version with the backup isn't covered.
+- This uses the Python backend and its `capri.db`. The Go backend has its own `capri-go.db` and no Alembic revisions; it doesn't upgrade this database.
 - Deleting the VM of `old-run-3` isn't covered, since it never had one.

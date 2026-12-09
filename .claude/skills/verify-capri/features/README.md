@@ -5,7 +5,7 @@ Read this before driving the app, then follow the matching feature file.
 ## Baseline preconditions
 
 - Define `v` as shown in [SKILL.md](../SKILL.md#launch), with your own run name.
-- Use a new run for each feature file: `v up` (or the command in its preconditions), then `v doctor` with every check `ok`.
+- Use a new run for each feature file: `v up` (or `v up --backend go` for [Backend](./backend.md)), then `v doctor` with every check `ok`.
 - Unless the file says otherwise, the run has no chats or tasks. It has the stub LLM server's settings but no GitHub settings, and its sandbox setting is on.
 - Never drive a run you didn't start.
 - [feature.json](../../../../feature.json) at the repo root hides features in the UI only; the API still serves them. Skills are hidden now. Report steps that need a hidden feature as unreachable, naming its flag. Don't change the file to reach them.
@@ -33,7 +33,7 @@ Only describe user paths, stable handles, required state, commands and proof, no
 ## Features
 
 - [Chat](./chat.md): new chats, follow-up messages, tool steps, failures, history and deletion.
-- [Create a task](./create-task.md): one-time and scheduled tasks with a system prompt, a timeout, one or more repositories, and choosing a model. **Choosing a repository needs GitHub, so that step fails.**
+- [Create a task](./create-task.md): one-time and scheduled tasks with a system prompt, a timeout, one or more repositories, and choosing a model. The repository list is stubbed.
 - [Manage tasks](./manage-tasks.md): the task page, history, results, logs, run filters, failures, editing, cancelling, retrying, schedules and deletion.
 - [API integrations](./api-integrations.md): adding APIs with an encrypted bearer token, the agent discovering them, duplicate names and deleting them.
 - [Interrupted work](./interruptions.md): runs that continue after the worker restarts, and chat replies cut off by the API restarting.
@@ -44,3 +44,4 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
 - [Settings](./settings.md): LLM server, saved secrets, a GitHub token and the sandbox warning.
+- [Backend (Go)](./backend.md): the Go API, worker, chats, tasks, secrets and restarts. **The Tauri backend selector itself isn't driven.**

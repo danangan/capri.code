@@ -5,7 +5,7 @@ When the worker or API stops, as it does when the app updates, a user's task run
 ## Sub-features
 
 - `interrupt-run` shows a run as `Interrupted` while the worker is stopped, with `Cancel` still offered.
-- `interrupt-resume` continues the same run when the worker starts again, and finishes it.
+- `interrupt-resume` continues the same run when the worker starts again, and finishes it. After four interruptions the run fails instead.
 - `interrupt-chat` saves a reply in progress as interrupted when the API stops.
 - `interrupt-chat-retry` sends the interrupted reply's message again.
 
@@ -28,6 +28,8 @@ Steps:
 ## Gotchas
 
 - `v restart` blocks until the process is back. Run it in the background to see the state in between.
-- The worker kills itself with SIGKILL after marking the run, so `v restart worker` reports `SIGKILL`.
+- Cancelling an interrupted run sets it to `cancelling`; it becomes `cancelled` when the worker next starts, not immediately.
+- The worker fails a run after its fourth interruption instead of continuing it again.
+- The Python worker kills itself with SIGKILL after marking the run, so its `v restart worker` reports `SIGKILL`. The Go backend cancels the run's context and exits normally.
 - The API waits up to 5 seconds for open streams, then cancels them. The reply is saved as interrupted before that.
 - A `[slow]` retry takes 2 minutes. Stopping it waits for that too.

@@ -1,7 +1,7 @@
 // Owns everything one run starts. `verify up` starts it, so don't run it directly.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import net from 'node:net'
@@ -12,7 +12,7 @@ import { chromium } from 'playwright-core'
 import { fingerprint, PYTHON, REPO, runPaths, SKILL } from './common.mjs'
 import { startFakeLLM } from './fake-llm.mjs'
 
-const [run, artifacts] = process.argv.slice(2)
+const [run, artifacts, backend = 'python', goBin = ''] = process.argv.slice(2)
 const paths = runPaths(run)
 const UI = path.join(REPO, 'ui')
 const READY_MS = 90_000
@@ -69,7 +69,9 @@ function backendEnv(port) {
     HOME: paths.home,
     TMPDIR: path.join(paths.dir, 'tmp'),
     LIMA_HOME: path.join(paths.home, '.lima'),
+    // The Go backend ignores DATABASE_PATH and uses its own database
     DATABASE_PATH: paths.db,
+    CAPRI_GO_DATABASE_PATH: paths.goDb,
     CAPRI_ENV_FILE: path.join(paths.dir, 'empty.env'),
     // DeepEval would also load .env
     DEEPEVAL_DISABLE_DOTENV: '1',
@@ -89,19 +91,26 @@ function backendEnv(port) {
 }
 
 // As the app does before it starts the API and worker
+function backendCommand(role) {
+  return backend === 'go' ? [goBin, [role, 'start']] : [PYTHON, ['-m', 'capri.main', role, 'start']]
+}
+
 function migrate(env) {
   const log = openSync(path.join(paths.logs, 'migrate.log'), 'a')
-  const result = spawnSync(PYTHON, ['-m', 'capri.main', 'db', 'migrate'], {
-    cwd: paths.dir,
-    env,
-    stdio: ['ignore', log, log],
-  })
+  const result = backend === 'go'
+    ? spawnSync(goBin, ['db', 'migrate'], { cwd: paths.dir, env, stdio: ['ignore', log, log] })
+    : spawnSync(PYTHON, ['-m', 'capri.main', 'db', 'migrate'], {
+        cwd: paths.dir,
+        env,
+        stdio: ['ignore', log, log],
+      })
   if (result.status !== 0) throw new Error('migrate failed, see migrate.log')
 }
 
 function startBackend(role, env) {
   const log = openSync(path.join(paths.logs, `${role}.log`), 'a')
-  const child = spawn(PYTHON, ['-m', 'capri.main', role, 'start'], {
+  const [program, args] = backendCommand(role)
+  const child = spawn(program, args, {
     cwd: paths.dir,
     env,
     stdio: ['ignore', log, log],
@@ -305,6 +314,11 @@ function createCommands(page, apiUrl, state) {
       await page.getByRole(role, { name, exact: true }).click()
       return page.url()
     },
+    // For links that also exist in the page, such as New chat on an empty history
+    'click-nav': async (role, name) => {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole(role, { name, exact: true }).click()
+      return page.url()
+    },
     // Summaries don't have a role that can be used to find them
     'click-text': async (text) => {
       await page.getByText(text, { exact: true }).filter({ visible: true }).click()
@@ -392,7 +406,8 @@ async function serve(commands) {
 }
 
 async function main() {
-  const source = fingerprint()
+  if (backend === 'go' && (!goBin || !existsSync(goBin))) throw new Error('The Go backend binary is missing')
+  const source = fingerprint(backend)
   const llm = await startFakeLLM(logTo('llm'))
   cleanups.push(async () => {
     llm.closeAllConnections()
@@ -424,7 +439,7 @@ async function main() {
   const uiUrl = `http://127.0.0.1:${uiPort}`
   await startUI(uiPort)
   const page = await openPage(uiUrl, apiUrl)
-  const state = { run, pid: process.pid, artifacts, source, apiUrl, uiUrl, llmUrl }
+  const state = { run, pid: process.pid, artifacts, source, backend, apiUrl, uiUrl, llmUrl }
   await serve({ ...createCommands(page, apiUrl, state), restart: (role, pause) => restart(role, env, apiUrl, pause) })
   writeFileSync(paths.state, JSON.stringify(state, null, 2))
 }

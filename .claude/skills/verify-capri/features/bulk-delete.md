@@ -1,6 +1,6 @@
 # Bulk delete
 
-A user can select several chats or tasks in the history, on one page or all of them, and delete them together. Tasks that are running or cancelling, and chats with a reply that is running or cancelling, are kept. A chat whose reply is still pending is deleted.
+A user can select several chats or tasks in the history, on one page or all of them, and delete them together. Tasks that are running, cancelling or interrupted, and chats with a reply that is running, are kept.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ A user can select several chats or tasks in the history, on one page or all of t
 - `bulk-delete` deletes only what's selected.
 - `bulk-wait` disables the checkboxes and buttons while it's selecting every result, but the search and filters stay usable and clear the selection if changed.
 - `bulk-failed` only keeps what wasn't deleted selected if a delete fails.
-- `bulk-running` keeps tasks that are running or cancelling, and chats whose reply is running or cancelling, and says so. A pending reply is deleted.
+- `bulk-running` keeps tasks that are running, cancelling or interrupted, and chats whose reply is running, and says so.
 
 ## How to get to it (user POV)
 
@@ -24,7 +24,7 @@ A user can select several chats or tasks in the history, on one page or all of t
 Preconditions:
 
 - A new run, as described in the [baseline](./README.md#baseline-preconditions).
-- Tasks are created with the app's API, because they have a repository, and [choosing one needs GitHub](./create-task.md). Each `POST` must return status 202.
+- Tasks are created with the app's API, because they have a repository. A task `POST` returns 202.
 
 Steps:
 
@@ -49,4 +49,5 @@ Steps:
 - Use `Select <title>` for the checkboxes. If there's no title, it's the instruction.
 - New items show up within 5 seconds, when the list refreshes.
 - The stub's `[slow]` reply takes 2 minutes. Finish that step before then.
-- `test_bulk_delete.py` covers chats with a reply in progress, but only in the API. Their message and selection in the UI aren't covered. Failing to select every result isn't covered.
+- `test_bulk_delete.py` covers a running task in the API, but not a chat with a reply in progress. The UI selection of a kept chat and failing to select every result aren't covered.
+- An interrupted task is kept like a running one.

@@ -3,6 +3,8 @@
 How the desktop app, API, worker, agent, database, and sandbox fit together.
 For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend/README.md](../backend/README.md).
 
+The app runs the Go rewrite of the API and worker in [backend-go](../backend-go/README.md), which has the same components, HTTP API and database tables as the Python [backend](../backend/README.md). The Tauri shell runs the Python one instead when `CAPRI_BACKEND=python` (or the app's data folder has a `backend` file containing `python`). The paths below are the Python ones; [backend-go/README.md](../backend-go/README.md#layout) maps them to Go packages. Each backend keeps its own encrypted database.
+
 ## Components
 
 ```mermaid

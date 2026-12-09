@@ -8,12 +8,12 @@ A user can chat with the agent, see the tools it used and any failures, copy or 
 - `chat-model` uses the model chosen under the new chat's message box, and shows it under the chat's message box, on the right, next to `Chat options`.
 - `chat-tool` shows a reply and its tool steps.
 - `chat-title` names the chat with the LLM after its first reply.
-- `chat-copy` copies a reply.
+- `chat-copy` copies a successful reply.
 - `chat-follow-up` sends another message in the same chat.
 - `chat-fail` shows why a reply failed.
 - `chat-retry` sends the last message again after a failed reply.
-- `chat-busy` shows that a reply is running, and blocks sending and deleting until it ends.
-- `chat-stop` stops a running reply, which is saved as stopped.
+- `chat-busy` shows that a reply is running, and blocks sending and deleting on the chat page until it ends.
+- `chat-stop` stops a running reply, which shows `The reply was stopped` and is saved as `failed`.
 - `chat-rename` renames a chat from `Chat options`.
 - `chat-history` reopens a saved chat.
 - `chat-delete` deletes a chat from `Chat options`, after confirmation.
@@ -51,11 +51,11 @@ Steps:
 ## Gotchas
 
 - During a reply, `Stop` replaces `Send`. After `Stop`, sending stays disabled until the stopped reply is saved.
-- `Delete` in `Chat options` is disabled while this page is showing a running reply. After a reload mid-reply it's enabled, and the API refuses with 409 "Wait for the current reply to finish".
+- `Delete` in `Chat options` is disabled while this page is showing a running reply. After a reload mid-reply it's enabled, and the API refuses with 409 "Wait for the current reply to finish". The recent chats' `Options` menu doesn't disable it, so deleting from there relies on the API's 409.
 - A reply's messages are only saved when it ends, so `v db` shows nothing for it until then.
 - The confirmation's `Delete` button has the same name as the menu item that opens it. Wait for the question before choosing it.
 - The stub only answers `[slow]` after 2 minutes. Wait for it before renaming or deleting the chat.
 - The stub's title is the first line of the first message, so the title doesn't change. The `title` request in `v logs llm` shows that it was asked for.
-- `Copy` is on each reply. `Retry` is only on the last failed reply, so at most one is shown. While it's sent again, it says `Retrying…`, which `v wait "Retry"` also matches.
+- `Copy` is only on successful replies with content. A failed, stopped or interrupted reply has `Retry` instead. `Retry` is only on the last failed reply, so at most one is shown. While it's sent again, it says `Retrying…`, which `v wait "Retry"` also matches.
 - A repository can't be chosen under the message box, because GitHub isn't set up. Report that path as not verified.
 - A reply on the page doesn't prove that the tool ran. Also check its step and the two `calc` requests.

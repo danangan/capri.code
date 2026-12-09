@@ -4,7 +4,7 @@ A user can follow a task's progress, read its result and logs, see its details a
 
 ## Sub-features
 
-- `task-details` shows the title and status, a summary line (one-time or the schedule, and when it was updated), then `Run again` or `Retry`, `Cancel`, `Disable` or `Enable` for a scheduled task, `Edit` and `Task options`, which has `Copy task ID`, the ID, the created time and `Delete`. Then the instruction, repositories, model and schedule, then its runs: the latest one open and older ones as one-line rows. It fits a small window.
+- `task-details` shows the title and status, a summary line (one-time or the schedule, and when it was updated), then `Run again` or `Retry`, `Cancel`, `Disable` or `Enable` for a scheduled task, `Edit` and `Task options`, which has `Copy task ID`, the ID, the created time and `Delete`. Then the instruction, repositories, model, timeout and schedule, then its runs: the latest one open and older ones as one-line rows. It fits a small window.
 - `task-result` shows a successful run's result.
 - `task-activity` shows the latest action of a run that hasn't ended, how long it's been running, and its last update.
 - `task-status` shows each status with its own icon in the sidebar, which changes as soon as the task's page does.
@@ -15,8 +15,8 @@ A user can follow a task's progress, read its result and logs, see its details a
 - `task-cancel` stops a run after confirmation.
 - `task-cancel-pending` takes a task out of the queue. It goes back to its latest run's status, or is cancelled if it never ran.
 - `task-retry` puts a failed or cancelled task back in the queue. For a successful one, the button is `Run again`.
-- `edit-task` changes a task's title, instruction, model, repositories, system prompt and schedule in the create form. The next run uses them. `Save changes` is disabled until something changes, and `Cancel` keeps the task as it was.
-- `task-schedule` shows a task's schedule and next run.
+- `edit-task` changes a task's title, instruction, model, repositories, timeout, system prompt and schedule in the create form. The next run uses them. `Save changes` is disabled until something changes, and `Cancel` keeps the task as it was.
+- `task-schedule` shows a task's schedule and next run. The summary line also shows the next run for a scheduled task.
 - `task-disable` stops a scheduled task from running. It shows `Disabled` and `Enable`, and hides `Next run` and `Retry` or `Run again`. `Enable` schedules the next run from now.
 - `task-delete-failed` shows why a task couldn't be deleted. The confirmation can't be closed before then.
 - `task-delete` deletes a task, its runs and its logs after confirmation. It can't be deleted while it's running.
@@ -32,13 +32,13 @@ A user can follow a task's progress, read its result and logs, see its details a
 Preconditions:
 
 - A new run, as described in the [baseline](./README.md#baseline-preconditions).
-- Tasks are created with the app's API, because they have a repository, and [choosing one needs GitHub](./create-task.md). Each `POST` must return status 202.
+- Tasks are created with the app's API, because they have a repository. A task `POST` returns 202.
 
 Steps:
 
 - **Set up a successful task.** Run `v api POST /tasks '{"instruction":"Sum job [calc]","repos":["verify/example"],"model":"verify-model"}'`. The status is 202.
 - **See the result.** Open the task from the history. Run `v click link "Tasks"`, `v open "Sum job [calc]"`, `v wait "Stub reply: calculator returned 42" 90` and `v capture manage-tasks/result`. The run was successful and its result is shown.
-- **See the details.** Run `v wait "verify-model"`, `v wait "Run again"`, `v click button "Task options"`, `v wait "Copy task ID"`, `v capture manage-tasks/options`, `v press Escape`, `v snapshot`, `v capture manage-tasks/details`, `v resize 480 600`, `v capture manage-tasks/details-small` and `v resize 1200 800`. There's no page header or side panel. The heading is `Sum job [calc]` with `Success` beside it, then a summary line with `One-time` and `Updated`, with `Run again`, `Edit` and `Task options` on the right. Below are the instruction, `verify/example` and the model, then `Runs` with the latest run open. In the small window, nothing is wider than the window.
+- **See the details.** Run `v wait "verify-model"`, `v wait "Timeout"`, `v wait "Run again"`, `v click button "Task options"`, `v wait "Copy task ID"`, `v capture manage-tasks/options`, `v press Escape`, `v snapshot`, `v capture manage-tasks/details`, `v resize 480 600`, `v capture manage-tasks/details-small` and `v resize 1200 800`. There's no page header or side panel. The heading is `Sum job [calc]` with `Success` beside it, then a summary line with `One-time` and `Updated`, with `Run again`, `Edit` and `Task options` on the right. Below are the instruction, `verify/example`, the model and the timeout, then `Runs` with the latest run open. In the small window, nothing is wider than the window.
 - **Read the logs.** Choose `Logs`. Run `v click button "Logs"`, `v wait "Agent · calculator"`, `v capture manage-tasks/logs` and `v db "SELECT r.status, COUNT(*) AS logs FROM runs r JOIN logs l ON l.run_id = r.id GROUP BY r.id"`. The calculator call and its result are listed. The database has one successful run with five logs.
 - **Filter and sort the runs.** Run `v select "Status" "Success"`, `v wait "Newest first"`, `v click button "Sort by date, newest first"`, `v wait "Oldest first"`, `v capture manage-tasks/runs-filter`, `v select "Status" "Failed"`, `v wait "No runs match"`, `v select "Status" "All statuses"`, `v click button "Logs"` and `v wait "Agent · calculator"`. The run list filters by status, reverses the date order, and shows no match for a status the task doesn't have. With all statuses again, the run is listed again, with its tabs reset, so `Logs` is chosen again.
 - **Expand and collapse the logs.** Run `v click button "Collapse all"`, `v gone "6*7"`, `v capture manage-tasks/logs-collapsed`, `v click button "Expand all"`, `v wait "You are a senior software engineer working on a task"`, `v wait "6*7"`, `v capture manage-tasks/logs-expanded`, `v click button "Collapse all"` and `v gone "You are a senior software engineer working on a task"`. Every entry closes, opens, including the system prompt, and closes again.

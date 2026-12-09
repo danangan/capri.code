@@ -1,6 +1,6 @@
 # capri desktop app
 
-[Tauri](https://v2.tauri.app) app with a React frontend. The Python [backend](../backend) has one process for the API (on `127.0.0.1`, at a free port the app chooses each time it starts) and one for the worker, each restarted if it stops. The API runs with the app, and the worker as a [launchd agent](#sidecars) that keeps running after you quit. Only tested on Apple silicon Macs.
+[Tauri](https://v2.tauri.app) app with a React frontend. The Go [backend](../backend-go) has one process for the API (on `127.0.0.1`, at a free port the app chooses each time it starts) and one for the worker, each restarted if it stops. Set `CAPRI_BACKEND=python` in the app's environment or `.env`, or put `python` in the `backend` file in the app's data folder, to run the old Python [backend](../backend) instead. The API runs with the app, and the worker as a [launchd agent](#sidecars) that keeps running after you quit. Only tested on Apple silicon Macs.
 
 ## Development
 
@@ -13,7 +13,7 @@ pnpm run app:dev
 
 [run.sh](../run.sh) does the same, installing packages only if needed.
 
-This runs the backend from source with `uv`. Restart the app to apply backend changes. It keeps its data in `~/.capri-dev` and installs its own worker agent, so it can run next to the built app.
+This runs the backend from source with `go run` (or `uv` with `CAPRI_BACKEND=python`). Restart the app to apply backend changes. It keeps its data in `~/.capri-dev` and installs its own worker agent, so it can run next to the built app.
 
 ## Build
 
@@ -21,7 +21,7 @@ This runs the backend from source with `uv`. Restart the app to apply backend ch
 pnpm run app:build  # output: src-tauri/target/release/bundle
 ```
 
-This also packages the backend with PyInstaller, for the current platform only. To add a LangChain provider, include its package in [build-sidecar.sh](scripts/build-sidecar.sh).
+This also packages both backends, with PyInstaller and `go build`, for the current platform only. To add a LangChain provider, include its package in [build-sidecar.sh](scripts/build-sidecar.sh).
 
 To build and package the app as a macOS DMG and PKG, see [build](../build/README.md):
 
@@ -80,7 +80,7 @@ Integrations give the agent more tools. There are ones for Confluence, Context7,
 
 Each task's or chat's files are in `~/.capri/sandbox/<id>` (`~/.capri-dev/sandbox/<id>` in development). Deleting a chat deletes its folder and VM. By default, commands run as root in its own Lima VM, where that's the only shared folder, mounted at `/Users/capri/.capri/sandbox/<id>` so the agent doesn't see your macOS username. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
 
-VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
+VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml) (and its copy in [backend-go](../backend-go/internal/capri/core/sandbox/base.yaml)). The next sandbox then builds a new base VM and deletes the old one.
 
 With the sandbox off, commands don't get the backend's environment variables, and git doesn't use your git config. Your Bash login files (such as `~/.bash_profile`) still run, so anything they set is available. Task folders aren't deleted, and background processes can keep running after a task.
 
@@ -107,7 +107,7 @@ Each process has a file in [sidecar](src-tauri/src/sidecar/).
 - **API:** starts when the app opens, and stops when it quits. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
 - **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents` (`com.capri.desktop.worker-dev` in development), so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
 
-When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `uv` and is reinstalled each time the dev app opens; the built app's worker is left alone.
+When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `go run` (or `uv` for the Python backend) and is reinstalled each time the dev app opens; the built app's worker is left alone.
 
 Before deleting the app, remove the worker. Earlier versions also installed an `api` agent:
 
@@ -138,6 +138,11 @@ To run the API without the app, choose a token:
 export TOKEN=$(openssl rand -hex 32)
 uv run python -m capri.main db migrate
 CAPRI_API_TOKEN=$TOKEN uv run python -m capri.main api start
+
+# or the Go backend
+cd ../backend-go
+go run ./cmd/capri db migrate
+CAPRI_API_TOKEN=$TOKEN go run ./cmd/capri api start
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/tasks
 ```
 

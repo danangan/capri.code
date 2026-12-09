@@ -11,6 +11,9 @@ inputs:
   rust:
     description: Rust, with ui/src-tauri's build cache
     default: "false"
+  go:
+    description: Go, with the Go backend's build cache
+    default: "false"
 
 runs:
   using: composite
@@ -46,3 +49,9 @@ runs:
       uses: Swatinem/rust-cache@v2
       with:
         workspaces: ui/src-tauri -> target
+
+    - if: inputs.go == 'true'
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: backend-go/go.mod
+        cache-dependency-path: backend-go/go.sum

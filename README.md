@@ -35,7 +35,8 @@ Every task and chat gets its own little sandbox VM to play in. It only sees its 
 - [docs/development.md](docs/development.md) — running from source and building the app
 - [docs/architecture.md](docs/architecture.md) — how the pieces fit together
 - [ui/README.md](ui/README.md) — the desktop app
-- [backend/README.md](backend/README.md) — the API, worker and evals
+- [backend/README.md](backend/README.md) — the Python API, worker and evals
+- [backend-go/README.md](backend-go/README.md) — the Go API and worker that the app runs
 - [build/README.md](build/README.md) — packaging, signing and releases
 
 ## License

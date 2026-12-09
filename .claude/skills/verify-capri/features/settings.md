@@ -9,7 +9,7 @@ A user can set up the LLM server without its saved key being shown again, and is
 - `settings-url` requires the key again when the URL changes.
 - `settings-sandbox` warns about turning off the sandbox.
 - `settings-github` saves a GitHub token without showing it again.
-- `settings-agent` saves the default model that new chats and tasks start with.
+- `settings-agent` saves the default model that new chats and tasks start with while the LLM server lists it.
 
 ## How to get to it (user POV)
 
@@ -25,19 +25,19 @@ Preconditions:
 Steps:
 
 - **Open the settings.** Choose `General`. Run `v click link "General"` and `v wait "LLM server"`. The LLM server, Agent, GitHub and Sandbox sections are shown.
-- **Save a new key.** Enter a key and press Enter. Run `v fill "API key" "verify-key-2"`, `v capture settings/before`, `v press Enter`, `v wait "Saved"` and `v capture settings/saved`. `Saved` appears and the key field is empty.
+- **Save a new key.** Enter a key and press Enter. Run `v fill "API key" "verify-key-2"`, `v capture settings/before`, `v press Enter`, `v wait "Saved"` and `v capture settings/saved`. `Saved` appears and the key field shows the saved-key placeholder, not the key.
 - **Check the key is hidden.** Reload the page. Run `v reload`, `v wait "LLM server"`, `v capture settings/reloaded`, `v api GET /config` and `v db "SELECT config LIKE '%verify-key-2%' AS key_is_plaintext FROM user_config"`. The field only shows asterisks, the API doesn't return the key, and `key_is_plaintext` is 0.
 - **Use the new key.** Send a chat message. Run `v click link "New chat"`, `v fill "Message" "Check the key"`, `v click button "Send"`, `v wait "Stub reply: ok" 30`, `v capture settings/key-used` and `v logs llm`. The chat gets a reply. Its `/v1/chat/completions` request has `Bearer verify-key-2`.
-- **Change only the URL.** Enter another URL without a key and press Enter. Run `v click link "General"`, `v wait "LLM server"`, `v fill "API URL" "http://127.0.0.1:9/v1"`, `v press Enter`, `v capture settings/url-needs-key` and `v api GET /config`. The key field no longer has asterisks, and the API still has the original URL.
+- **Change only the URL.** Enter another URL without a key and press Enter. Run `v click link "General"`, `v wait "LLM server"`, `v fill "API URL" "http://127.0.0.1:9/v1"`, `v press Enter`, `v capture settings/url-needs-key` and `v api GET /config`. The key field no longer has the saved-key placeholder, and the API still has the original URL.
 - **See the sandbox warning.** Clear the checkbox, but don't save. Run `v click checkbox "Enable sandbox mode"`, `v wait "Without the sandbox, the agent runs directly on your computer"` and `v capture settings/sandbox-warning`. The warning is shown.
 - **Discard the change.** Reload the page. Run `v reload`, `v wait "LLM server"`, `v gone "Without the sandbox, the agent runs directly on your computer"`, `v capture settings/sandbox-on` and `v api GET /config`. The checkbox is selected again, and the API still has the sandbox on.
 - **Save a GitHub token.** Saving doesn't contact GitHub. Run `v fill "Personal access token" "verify-github-token"`, `v press Enter`, `v wait "Saved"`, `v capture settings/github-saved`, `v api GET /config`, `v db "SELECT config LIKE '%verify-github-token%' AS token_is_plaintext FROM user_config"`, `v reload`, `v wait "LLM server"` and `v capture settings/github-reloaded`. The API has `github` as `{}`, without the token, and `token_is_plaintext` is 0. After the reload, the field only shows asterisks.
-- **Choose the default model.** Do this before changing the URL, since the stub must list the models. Run `v click link "General"`, `v wait "Default model"`, `v click combobox "Default model"`, `v click option "verify-model-2"`, `v click button "Save Agent"`, `v wait "Saved"`, `v capture settings/agent-saved`, `v db "SELECT json_extract(config, '$.agent.default_model') AS model FROM user_config"`, `v click link "New chat"`, `v wait "verify-model-2 (default)" 15` and `v capture settings/agent-new-chat`. `model` is `verify-model-2`, and the new chat's Model shows `verify-model-2 (default)`. New task shows the same.
+- **Choose the default model.** The stub must still list the models, so do this before the URL change above. Run `v click link "General"`, `v wait "Default model"`, `v click combobox "Default model"`, `v click option "verify-model-2"`, `v click button "Save Agent"`, `v wait "Saved"`, `v capture settings/agent-saved`, `v db "SELECT json_extract(config, '$.agent.default_model') AS model FROM user_config"`, `v click link "New chat"`, `v wait "verify-model-2 (default)" 15` and `v capture settings/agent-new-chat`. `model` is `verify-model-2`, and the new chat's Model shows `verify-model-2 (default)`. New task shows the same.
 
 ## Gotchas
 
 - **Never save with the sandbox off.** Commands would then run directly on the user's computer.
 - Each `Save` button is named after its card, such as `Save Agent`. Pressing Enter in a field also saves its card.
-- The Agent card can't be saved until an LLM server is saved.
+- The Agent card can't be saved until an LLM server is saved. Its model is only preferred while the server lists it; otherwise the first listed model is used.
 - The browser blocks the save if a new URL has no key, so the app doesn't show an error. Screenshots may not include the browser's message. Check that the saved URL hasn't changed.
 - Only use the fake token above.

@@ -1,10 +1,10 @@
 # Search the history
 
-A user can find any chat or task by searching and filtering its history, not only the ones on the current page. Tasks can have a title, which is shown instead of the repository or instruction.
+A user can find any chat or task by searching and filtering its history, not only the ones on the current page. Tasks can have a title, which is shown instead of the repository or instruction; without one, the instruction's first line is shortened to 60 characters, or shown as `Untitled task` when empty.
 
 ## Sub-features
 
-- `search-task-title` shows a task's title in the history, sidebar and task page. Without one, they show the instruction's first line.
+- `search-task-title` shows a task's title in the history, sidebar and task page. Without one, they show the instruction's first line, shortened to 60 characters, or `Untitled task`.
 - `search-tasks` searches titles, instructions and repositories.
 - `search-task-filters` filters tasks by type and status, along with the search.
 - `search-chats` searches chats' titles and repositories.
@@ -21,7 +21,7 @@ A user can find any chat or task by searching and filtering its history, not onl
 Preconditions:
 
 - A new run, as described in the [baseline](./README.md#baseline-preconditions).
-- Tasks and chats with a repository are created with the app's API, because [choosing one in the forms needs GitHub](./create-task.md). Each `POST` must return status 202.
+- Tasks and chats with a repository are created with the app's API, because [choosing one in the form uses a stubbed list](./create-task.md). A task `POST` returns 202. A chat `POST` streams its first reply and returns 200.
 
 Steps:
 
@@ -34,7 +34,7 @@ Steps:
 - **Check that symbols aren't wildcards.** Run `v select "Type" "All types"`, `v select "Status" "All statuses"`, `v fill "Search tasks" ""`, `v wait "Page 1 of 2"`, `v fill "Search tasks" "%"` and `v wait "No matches."`. Nothing matches.
 - **Check the API.** Run `v api GET "/tasks?search=login&status=success&scheduled=false"` and `v logs browser`. The API returns one task. The log has the same search with the same filters.
 - **Use a task without a title or repository.** Its system prompt isn't searched. Run `v api POST /tasks '{"instruction":"Write notes","system_prompt":"Zebra rules","schedule":"0 9 15 * *","model":"verify-model"}'`, `v fill "Search tasks" ""`, `v wait "Page 1 of 2"`, `v fill "Search tasks" "zebra"`, `v wait "No matches."`, `v api GET "/tasks?search=zebra"`, `v fill "Search tasks" "NOTES"`, `v wait "Select all on this page"`, `v gone "No matches."`, `v capture search-history/no-repository`, `v open "Write notes"`, `v wait "System prompt"`, `v capture search-history/no-repository-page`, `v click link "Scheduled Write notes"` and `v wait "System prompt"`. The API finds nothing for `zebra`. The history, the page's heading and the sidebar show `Write notes`.
-- **Set up chats.** Run `v api POST /chats '{"message":"Explain Docker","model":"verify-model"}'` and `v api POST /chats '{"message":"Fix the build","repo":"verify/docker","model":"verify-model"}'`. Both statuses are 202.
+- **Set up chats.** Run `v api POST /chats '{"message":"Explain Docker","model":"verify-model"}'` and `v api POST /chats '{"message":"Fix the build","repo":"verify/docker","model":"verify-model"}'`. Each chat streams its first reply and returns 200.
 - **Search the chats.** Run `v click link "Chats"`, `v wait "verify/docker"`, `v fill "Search chats" "docker"`, `v wait "verify/docker"`, `v api GET "/chats?search=docker"` and `v capture search-history/chats`. Both chats are shown, one for its title and the other for its repository.
 - **Filter the chats.** Run `v select "Repository" "Without a repository"`, `v gone "verify/docker"`, `v wait "Explain Docker"`, `v capture search-history/chats-without`, `v select "Repository" "With a repository"`, `v wait "verify/docker"`, `v capture search-history/chats-with`, `v open "Fix the build"` and `v wait "Stub reply: ok" 30`. Each filter only shows its own chat, which can be opened.
 - **Use a small window.** Run `v resize 480 600`, `v click button "Menu"`, `v click link "Tasks"`, `v wait "Page 1 of 2"` and `v capture search-history/small`. The search and both filters are visible, and nothing is wider than the window.

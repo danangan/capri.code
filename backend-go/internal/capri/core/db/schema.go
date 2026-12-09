@@ -1,0 +1,310 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+)
+
+// Head is the newest schema revision, like Alembic's head.
+const Head = "0005_run_interruptions"
+
+var ErrOutdatedDatabase = errors.New("the database is from an older version")
+
+type State int
+
+const (
+	StateNew State = iota
+	StateCurrent
+	StateOutdated
+	StateUnknown // From a newer app, or broken
+)
+
+type migration struct {
+	revision   string
+	statements []string
+}
+
+var migrations = []migration{
+	{"0001_baseline", []string{
+		`CREATE TABLE IF NOT EXISTS system_data (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS user_config (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			config TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS skills (
+			name TEXT PRIMARY KEY,
+			description TEXT NOT NULL,
+			content TEXT NOT NULL,
+			source TEXT NOT NULL,
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+			updated_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS tasks (
+			id TEXT PRIMARY KEY,
+			title TEXT,
+			instruction TEXT NOT NULL,
+			system_prompt TEXT,
+			repo TEXT,
+			repos TEXT NOT NULL DEFAULT '[]',
+			base_branch TEXT,
+			model TEXT,
+			timeout_minutes INTEGER NOT NULL DEFAULT 15 CHECK (timeout_minutes > 0),
+			queued INTEGER NOT NULL CHECK (queued IN (0, 1)),
+			schedule TEXT,
+			timezone TEXT,
+			next_run_at TEXT,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS runs (
+			id TEXT PRIMARY KEY,
+			task_id TEXT NOT NULL,
+			status TEXT NOT NULL,
+			result TEXT,
+			started_at TEXT NOT NULL,
+			finished_at TEXT
+		)`,
+		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS runs_unfinished
+			ON runs (task_id) WHERE status IN ('running', 'cancelling')`,
+		`CREATE TABLE IF NOT EXISTS logs (
+			run_id TEXT NOT NULL,
+			log TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS logs_run_id ON logs (run_id)`,
+		`CREATE TABLE IF NOT EXISTS chats (
+			id TEXT PRIMARY KEY,
+			title TEXT NOT NULL,
+			repo TEXT,
+			repos TEXT NOT NULL DEFAULT '[]',
+			base_branch TEXT,
+			model TEXT NOT NULL,
+			history TEXT NOT NULL DEFAULT '[]',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS chat_messages (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			chat_id TEXT NOT NULL,
+			role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+			content TEXT NOT NULL,
+			status TEXT NOT NULL,
+			steps TEXT NOT NULL DEFAULT '[]',
+			in_history INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS chat_messages_chat_id ON chat_messages (chat_id)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS chat_messages_unfinished
+			ON chat_messages (chat_id) WHERE status IN ('pending', 'running', 'cancelling')`,
+	}},
+	{"0002_log_ids", []string{
+		`CREATE TABLE new_logs (id INTEGER PRIMARY KEY, run_id TEXT NOT NULL,
+			log TEXT NOT NULL)`,
+		`INSERT INTO new_logs (id, run_id, log) SELECT rowid, run_id, log FROM logs`,
+		`DROP TABLE logs`,
+		`ALTER TABLE new_logs RENAME TO logs`,
+		`CREATE INDEX logs_run_id ON logs (run_id)`,
+	}},
+	{"0003_task_disabled", []string{
+		`ALTER TABLE tasks ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0
+			CHECK (disabled IN (0, 1))`,
+	}},
+	{"0004_api_integrations", []string{
+		`DROP TABLE IF EXISTS integration_instances`,
+		`DROP TABLE IF EXISTS variables`,
+		`CREATE TABLE api_integrations (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL UNIQUE,
+			description TEXT NOT NULL,
+			auth_method TEXT NOT NULL CHECK (auth_method IN ('bearer_token')),
+			base_url TEXT NOT NULL,
+			secret TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+	}},
+	{"0005_run_interruptions", []string{
+		`ALTER TABLE runs ADD COLUMN history TEXT`,
+		`ALTER TABLE runs ADD COLUMN interruptions INTEGER NOT NULL DEFAULT 0`,
+		`DROP INDEX IF EXISTS runs_unfinished`,
+		`CREATE UNIQUE INDEX runs_unfinished ON runs (task_id)
+			WHERE status IN ('running', 'cancelling', 'interrupted')`,
+	}},
+}
+
+// GetState mirrors schema.get_state. The revision is in PRAGMA user_version.
+func GetState(engine *Engine) (State, error) {
+	var version int
+	if err := engine.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return StateUnknown, err
+	}
+	if version == 0 {
+		var tables int
+		if err := engine.DB.QueryRow(
+			`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+		).Scan(&tables); err != nil {
+			return StateUnknown, err
+		}
+		if tables == 0 {
+			return StateNew, nil
+		}
+		return StateUnknown, nil
+	}
+	if version == len(migrations) {
+		return StateCurrent, nil
+	}
+	if version > 0 && version < len(migrations) {
+		return StateOutdated, nil
+	}
+	return StateUnknown, nil
+}
+
+// OpenSchema creates the tables of a new DB. It raises ErrOutdatedDatabase if it has
+// another version: the API and worker upgrade it before they start.
+func OpenSchema(engine *Engine, path string) error {
+	if IsPlaintext(path) {
+		return fmt.Errorf("%s isn't encrypted. Restart the app, and make sure it's up to date", path)
+	}
+	return engine.WithTx(context.Background(), true, func(conn *sql.Conn) error {
+		state, err := getStateConn(conn)
+		if err != nil {
+			return err
+		}
+		if state == StateNew {
+			return migrateConn(conn, 0)
+		}
+		if state != StateCurrent {
+			return fmt.Errorf("%w: %s isn't at version %s. Restart the app, and make sure it's up to date", ErrOutdatedDatabase, path, Head)
+		}
+		return nil
+	})
+}
+
+func NeedsUpgrade(path string) (bool, error) {
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	if IsPlaintext(path) {
+		return true, nil
+	}
+	engine, err := Connect(path, true, "")
+	if err != nil {
+		return false, err
+	}
+	defer engine.Close()
+	state, err := GetState(engine)
+	if err != nil {
+		return false, err
+	}
+	return state == StateOutdated, nil
+}
+
+// Upgrade backs up the database, then upgrades it or changes nothing. No worker may be
+// running, since it and its run need the old tables.
+func Upgrade(path string) error {
+	if IsPlaintext(path) {
+		return fmt.Errorf("%s isn't encrypted, and this backend won't convert it", path)
+	}
+	engine, err := Connect(path, false, "")
+	if err != nil {
+		return err
+	}
+	defer engine.Close()
+	return engine.WithTx(context.Background(), true, func(conn *sql.Conn) error {
+		state, err := getStateConn(conn)
+		if err != nil {
+			return err
+		}
+		if state != StateOutdated {
+			return nil
+		}
+		if err := backUp(path); err != nil {
+			return err
+		}
+		var version int
+		if err := conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); err != nil {
+			return err
+		}
+		return migrateConn(conn, version)
+	})
+}
+
+func BackupPath(path string) string {
+	return path + ".before-" + Head
+}
+
+func getStateConn(conn *sql.Conn) (State, error) {
+	var version int
+	if err := conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); err != nil {
+		return StateUnknown, err
+	}
+	if version == 0 {
+		var tables int
+		if err := conn.QueryRowContext(context.Background(),
+			`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+		).Scan(&tables); err != nil {
+			return StateUnknown, err
+		}
+		if tables == 0 {
+			return StateNew, nil
+		}
+		return StateUnknown, nil
+	}
+	if version == len(migrations) {
+		return StateCurrent, nil
+	}
+	if version > 0 && version < len(migrations) {
+		return StateOutdated, nil
+	}
+	return StateUnknown, nil
+}
+
+func migrateConn(conn *sql.Conn, from int) error {
+	for i, migration := range migrations {
+		if i < from {
+			continue
+		}
+		for _, statement := range migration.statements {
+			if _, err := conn.ExecContext(context.Background(), statement); err != nil {
+				return fmt.Errorf("%s: %w", migration.revision, err)
+			}
+		}
+	}
+	_, err := conn.ExecContext(context.Background(), fmt.Sprintf("PRAGMA user_version = %d", len(migrations)))
+	return err
+}
+
+func backUp(path string) error {
+	source, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	target, err := os.CreateTemp(filepath.Dir(path), ".backup-*")
+	if err != nil {
+		return err
+	}
+	targetPath := target.Name()
+	defer os.Remove(targetPath)
+	if _, err := io.Copy(target, source); err != nil {
+		target.Close()
+		return err
+	}
+	if err := target.Close(); err != nil {
+		return err
+	}
+	return os.Rename(targetPath, BackupPath(path))
+}

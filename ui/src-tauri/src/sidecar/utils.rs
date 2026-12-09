@@ -22,6 +22,95 @@ use crate::logs;
 /// A run this long resets the count of failures.
 const RAN_LONG_ENOUGH: Duration = Duration::from_secs(60);
 
+/// The app's version from package.json, set by build.rs. Empty if the backend hasn't been
+/// packaged, such as in development.
+pub const BACKEND_VERSION: &str = env!("BACKEND_VERSION");
+
+/// Which backend to run. The app picks it with the CAPRI_BACKEND environment variable
+/// ("go" or "python"), or else a `backend` file in the data folder. Go is the default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backend {
+    Python,
+    Go,
+}
+
+impl Backend {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_lowercase().as_str() {
+            "go" | "golang" => Some(Self::Go),
+            "python" | "py" => Some(Self::Python),
+            _ => None,
+        }
+    }
+
+    /// The packaged binary's name, without the target triple or `.exe`.
+    pub fn binary_stem(self) -> &'static str {
+        match self {
+            Self::Python => "capri-backend",
+            Self::Go => "capri-backend-go",
+        }
+    }
+}
+
+/// The backend the app was configured to run. `CAPRI_BACKEND` wins, then the `backend`
+/// file in the data folder (for people who can't set the app's environment).
+pub fn backend(app: &AppHandle) -> Backend {
+    let from_env = env::var("CAPRI_BACKEND").ok();
+    let from_env_file = backend_env_file(app).and_then(|path| env_value(&path, "CAPRI_BACKEND"));
+    let from_file = data_dir(app)
+        .ok()
+        .and_then(|dir| fs::read_to_string(dir.join("backend")).ok());
+    choose(
+        from_env.as_deref(),
+        from_env_file.as_deref(),
+        from_file.as_deref(),
+    )
+}
+
+/// The app's `.env`, which can also set `CAPRI_BACKEND`. It's the same file the backends
+/// read (`CAPRI_ENV_FILE` in the built app).
+fn backend_env_file(app: &AppHandle) -> Option<PathBuf> {
+    if let Some(path) = env::var_os("CAPRI_ENV_FILE") {
+        return Some(PathBuf::from(path));
+    }
+    if tauri::is_dev() {
+        return Some(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../backend/.env"
+        )));
+    }
+    app.path().app_config_dir().ok().map(|dir| dir.join(".env"))
+}
+
+/// Reads one KEY=value line, ignoring `export`, comments and quotes.
+fn env_value(path: &Path, name: &str) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        let line = line.strip_prefix("export ").unwrap_or(line);
+        if let Some((key, value)) = line.split_once('=') {
+            if key.trim() == name {
+                let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+                return Some(value.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// The environment wins over the `.env` and backend file, in that order. A missing or
+/// unknown value falls through, and everything falls back to Go.
+fn choose(from_env: Option<&str>, from_env_file: Option<&str>, from_file: Option<&str>) -> Backend {
+    from_env
+        .and_then(Backend::parse)
+        .or_else(|| from_env_file.and_then(Backend::parse))
+        .or_else(|| from_file.and_then(Backend::parse))
+        .unwrap_or(Backend::Go)
+}
+
 /// Sends the command's output to `<name>.log` in `log_dir`.
 pub fn log_to_file(log_dir: &Path, name: &str, command: &mut Command) -> io::Result<()> {
     fs::create_dir_all(log_dir)?;
@@ -121,23 +210,24 @@ fn signal(pid: i32, signal: i32) -> bool {
 /// Where the backend keeps its data: ~/.capri-dev in development, so it never touches
 /// the installed app's ~/.capri. Logs go in its `logs` folder.
 pub fn data_dir(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
-    let name = if tauri::is_dev() { ".capri-dev" } else { ".capri" };
+    let name = if tauri::is_dev() {
+        ".capri-dev"
+    } else {
+        ".capri"
+    };
     Ok(app.path().home_dir()?.join(name))
 }
 
-/// Runs `main.py` with `args`: from source with uv in development, or the backend
-/// bundled with the built app.
+/// Runs `main.py` or the Go backend with `args`: from source with uv or go in
+/// development, or the backend bundled with the built app.
 pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dyn Error>> {
+    let selected = backend(app);
     let mut command = if tauri::is_dev() {
-        let mut command = Command::new("uv");
-        command
-            .args(["run", "python", "-m", "capri.main"])
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"));
-        command
+        dev_backend_command(selected)
     } else {
         let config_dir = app.path().app_config_dir()?;
         fs::create_dir_all(&config_dir)?;
-        let mut command = Command::new(binary_path()?);
+        let mut command = Command::new(binary_path(app)?);
         // Apps opened from Finder don't get the shell's PATH, which is needed to find
         // limactl
         let path = env::var("PATH").unwrap_or_default();
@@ -152,13 +242,35 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
     command
         .args(args)
         .env("PYTHONUNBUFFERED", "1")
+        .env("CAPRI_VERSION", BACKEND_VERSION)
         .env("CAPRI_DATA_DIR", data_dir(app)?);
     Ok(command)
 }
 
+/// Runs the backend from the checkout in development.
+fn dev_backend_command(selected: Backend) -> Command {
+    match selected {
+        Backend::Python => {
+            let mut command = Command::new("uv");
+            command
+                .args(["run", "python", "-m", "capri.main"])
+                .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"));
+            command
+        }
+        Backend::Go => {
+            let mut command = Command::new("go");
+            command
+                .args(["run", "./cmd/capri"])
+                // The Go backend reads CAPRI_VERSION, since `go run` has no VERSION file
+                .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go"));
+            command
+        }
+    }
+}
+
 /// The backend that's bundled with the built app.
-fn binary_path() -> io::Result<PathBuf> {
-    let name = format!("capri-backend{}", env::consts::EXE_SUFFIX);
+fn binary_path(app: &AppHandle) -> io::Result<PathBuf> {
+    let name = format!("{}{}", backend(app).binary_stem(), env::consts::EXE_SUFFIX);
     Ok(tauri::utils::platform::current_exe()?.with_file_name(name))
 }
 
@@ -189,6 +301,52 @@ mod tests {
         let elapsed = started.elapsed();
         assert!(elapsed >= Duration::from_millis(300), "{elapsed:?}");
         assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    }
+
+    #[test]
+    fn parses_the_backend_choice() {
+        assert_eq!(Backend::parse("go"), Some(Backend::Go));
+        assert_eq!(Backend::parse(" GO\n"), Some(Backend::Go));
+        assert_eq!(Backend::parse("golang"), Some(Backend::Go));
+        assert_eq!(Backend::parse("python"), Some(Backend::Python));
+        assert_eq!(Backend::parse("py"), Some(Backend::Python));
+        assert_eq!(Backend::parse("ruby"), None);
+        assert_eq!(Backend::Go.binary_stem(), "capri-backend-go");
+        assert_eq!(Backend::Python.binary_stem(), "capri-backend");
+        assert_eq!(choose(Some("go"), None, Some("python")), Backend::Go);
+        assert_eq!(choose(Some("python"), Some("go"), None), Backend::Python);
+        assert_eq!(choose(None, Some("go"), Some("python")), Backend::Go);
+        assert_eq!(choose(None, None, Some("go")), Backend::Go);
+        assert_eq!(choose(Some("nonsense"), Some("go"), None), Backend::Go);
+        assert_eq!(choose(None, Some("nonsense"), None), Backend::Go);
+        assert_eq!(choose(None, None, None), Backend::Go);
+        assert_eq!(choose(None, None, Some("python")), Backend::Python);
+    }
+
+    #[test]
+    fn reads_the_backend_from_an_env_file() {
+        let dir = env::temp_dir().join(format!("capri-backend-env-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(".env");
+        fs::write(&path, "# settings\nexport CAPRI_BACKEND = \"go\"\n").unwrap();
+        assert_eq!(env_value(&path, "CAPRI_BACKEND").as_deref(), Some("go"));
+        assert_eq!(env_value(&path, "OTHER"), None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn runs_the_selected_backend_from_the_checkout() {
+        let python = dev_backend_command(Backend::Python);
+        assert_eq!(python.get_program(), "uv");
+        assert!(python
+            .get_args()
+            .any(|arg| arg == "-m" || arg == "capri.main"));
+        assert!(python.get_current_dir().unwrap().ends_with("backend"));
+
+        let go = dev_backend_command(Backend::Go);
+        assert_eq!(go.get_program(), "go");
+        assert!(go.get_args().any(|arg| arg == "./cmd/capri"));
+        assert!(go.get_current_dir().unwrap().ends_with("backend-go"));
     }
 
     #[test]

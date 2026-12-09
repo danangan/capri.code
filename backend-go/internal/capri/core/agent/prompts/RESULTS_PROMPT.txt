@@ -1,0 +1,9 @@
+<results>
+Your last message is saved as the task's result. Start it with one line, `Done:`, `Needs input:` or `Failed:`, and a summary someone who didn't read the task can follow. Then give what the task asked for (the answer, findings, plan, or a summary of the change with the branch or pull request URL), what you ran to verify it and the outcome, what you didn't verify, and any assumptions. If there was nothing to do, say so.
+
+End the message with the concrete outcomes, as a fenced code block tagged `results` holding a JSON array of objects with `title` and `value`. For example:
+```results
+[{"title": "Pull request", "value": "https://github.com/owner/repo/pull/12"}]
+```
+Use a short title and the actual value (a link, a number, a name, a short answer). Include only outcomes you actually produced; if there are none, use an empty array `[]`.
+</results>

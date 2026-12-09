@@ -24,7 +24,7 @@ Steps:
 
 - **Follow the system.** Change the system's theme. Run `v click link "New chat"`, `v wait "verify-model (default)"`, `v system-theme dark`, `v capture theme/system-dark`, `v system-theme light` and `v capture theme/system-light`. The page changes both times, and `System theme` is selected.
 - **Choose dark.** Choose `Dark theme` while the system's theme is light. Run `v click button "Dark theme"` and `v capture theme/dark`. The page is dark, and `Dark theme` is selected.
-- **Show code in dark.** Send a message. Run `v fill "Message" "Show a function [code]"`, `v click button "Send"`, `v wait "Stub reply: code" 30` and `v capture theme/code-dark`. The code block is darker than the page and as wide as the message column, and the link is coral, not blue.
+- **Show code in dark.** Send a message. Run `v fill "Message" "Show a function [code]"`, `v click button "Send"`, `v wait "Stub reply: code" 30` and `v capture theme/code-dark`. The code block is darker than the page and as wide as the message column, and the link is brand pink, not blue.
 - **Keep the choice.** Reload the page. Run `v reload`, `v wait "Stub reply: code"` and `v capture theme/reloaded`. It's still dark.
 - **Choose light.** Choose `Light theme` while the system's theme is dark. Run `v system-theme dark`, `v click button "Light theme"` and `v capture theme/code-light`. The page is light, with a light code block. Nothing still has dark colors.
 - **Follow the system again.** Choose `System theme`. Run `v click button "System theme"` and `v capture theme/system-again`. The page is dark.
