@@ -28,6 +28,9 @@ export interface Task {
   disabled: boolean
   created_at: string
   updated_at: string
+  /** Of all its runs */
+  input_tokens: number
+  output_tokens: number
 }
 
 export interface Run {
@@ -40,6 +43,12 @@ export interface Run {
   results: { title: string; value: string }[]
   started_at: string
   finished_at: string | null
+  input_tokens: number
+  output_tokens: number
+  /** The conversation's size at the last model call, 0 if the LLM server didn't report it */
+  context_tokens: number
+  /** The task's model's */
+  context_window: number
 }
 
 export interface TaskRequest {

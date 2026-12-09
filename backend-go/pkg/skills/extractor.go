@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/security"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 const (

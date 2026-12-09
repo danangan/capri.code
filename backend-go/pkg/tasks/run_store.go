@@ -7,9 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
 // RunStore stores runs and their logs. TaskService decides when they start and end, and
@@ -47,7 +47,8 @@ func (s *RunStore) ListRuns(
 	status *RunStatus,
 	order string,
 ) (db.Page[RunSummary], error) {
-	query := s.DB.Model(&Run{}).Select("id", "status", "result", "started_at", "finished_at").
+	query := s.DB.Model(&Run{}).Select("id", "status", "result", "started_at", "finished_at",
+		"input_tokens", "output_tokens", "context_tokens").
 		Where("task_id = ?", taskID)
 	if status != nil {
 		query = query.Where("status = ?", *status)
@@ -137,6 +138,18 @@ func (s *RunStore) DeleteRun(runID string) error {
 		}
 		return tx.Delete(&Run{}, "id = ?", runID).Error
 	})
+}
+
+// AddUsage adds model calls' tokens. A context of 0 keeps the saved one.
+func (s *RunStore) AddUsage(runID string, inputTokens, outputTokens, contextTokens int) error {
+	values := map[string]any{
+		"input_tokens":  gorm.Expr("input_tokens + ?", inputTokens),
+		"output_tokens": gorm.Expr("output_tokens + ?", outputTokens),
+	}
+	if contextTokens > 0 {
+		values["context_tokens"] = contextTokens
+	}
+	return s.DB.Model(&Run{}).Where("id = ?", runID).Updates(values).Error
 }
 
 func (s *RunStore) IsCancelling(runID string) (bool, error) {

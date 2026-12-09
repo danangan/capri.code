@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
+	"github.com/danangan/capri/backend-go/pkg/sandbox"
 )
 
 const (

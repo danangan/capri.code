@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 // TaskAgent does a task in the background, with no one to ask. Its instructions can be
@@ -107,6 +107,11 @@ func createTaskPrompt(custom *string, repos []string, baseURLs map[string]string
 		}))
 	}
 	return parts
+}
+
+// Tokens is what the agent used since it was made, not since the run started.
+func (a *TaskAgent) Tokens() TokenUsage {
+	return a.agent.Tokens
 }
 
 // Start yields the whole system prompt, then each message as it's added. Stops at the

@@ -10,15 +10,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/agent/tools"
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
-	"github.com/danangrahma/capri-backend-go/pkg/security"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/agent/tools"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/sandbox"
+	"github.com/danangan/capri/backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 // How long a chat's agent, and its sandbox, are kept after it was last used
@@ -226,7 +226,11 @@ func (s *ChatService) stream(ctx context.Context, chatContext *ChatContext, repl
 		}
 	}
 
+	before := agentInstance.Tokens()
 	result, runErr := agentInstance.Reply(replyContext, messages, onToken, onStep, nil)
+	// Also when it failed, since the calls it made were still paid for
+	used := agentInstance.Tokens().Since(before)
+	s.addUsage(chatContext.ChatID, used.InputTokens, used.OutputTokens, used.ContextTokens)
 	if s.isSaved(reply) {
 		select {
 		case events <- interrupted:
@@ -365,7 +369,20 @@ func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool)
 }
 
 func (s *ChatService) GetChat(chatID string) (*Chat, error) {
-	return s.ChatStore.GetChat(chatID)
+	chat, err := s.ChatStore.GetChat(chatID)
+	if chat != nil && s.GetContextWindow != nil {
+		chat.ContextWindow = s.GetContextWindow(chat.Model)
+	}
+	return chat, err
+}
+
+func (s *ChatService) addUsage(chatID string, inputTokens, outputTokens, contextTokens int) {
+	if inputTokens == 0 && outputTokens == 0 && contextTokens == 0 {
+		return
+	}
+	if err := s.ChatStore.AddUsage(chatID, inputTokens, outputTokens, contextTokens); err != nil {
+		log.Printf("Could not save the token usage of chat %s: %v", chatID, err)
+	}
 }
 
 func (s *ChatService) UpdateModel(chatID, model string) (*Chat, error) {
@@ -373,7 +390,7 @@ func (s *ChatService) UpdateModel(chatID, model string) (*Chat, error) {
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.ChatStore.GetChat(chatID)
+	return s.GetChat(chatID)
 }
 
 func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (*Chat, error) {
@@ -381,7 +398,7 @@ func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (*Chat, error)
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.ChatStore.GetChat(chatID)
+	return s.GetChat(chatID)
 }
 
 func (s *ChatService) RenameChat(chatID, title string) (*Chat, error) {
@@ -389,7 +406,7 @@ func (s *ChatService) RenameChat(chatID, title string) (*Chat, error) {
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.ChatStore.GetChat(chatID)
+	return s.GetChat(chatID)
 }
 
 // DeleteChat returns false if the chat doesn't exist. It returns ChatBusyError during a
@@ -439,7 +456,8 @@ func (s *ChatService) fail(chatContext *ChatContext, message, errorText string, 
 }
 
 func (s *ChatService) writeTitle(chatAgent *agent.ChatAgent, chatContext *ChatContext, message, content string) {
-	title, err := chatAgent.WriteTitle(message, content)
+	title, usage, err := chatAgent.WriteTitle(message, content)
+	s.addUsage(chatContext.ChatID, usage.InputTokens, usage.OutputTokens, 0)
 	if err != nil {
 		log.Printf("Couldn't write a title for chat %s: %s", chatContext.ChatID, security.Redact(err.Error()))
 		return

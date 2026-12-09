@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/git"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/git"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 // AddCreds adds credentials to each `git` invocation in a (possibly chained) command,

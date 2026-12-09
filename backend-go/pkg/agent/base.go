@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
 // The agent loop, which chats and tasks share.
-
-const maxAgentSteps = 100
 
 type Agent struct {
 	Model         *llm.OpenAIChat
@@ -23,6 +21,8 @@ type Agent struct {
 	KeepFirst bool
 	Context   *AgentContext
 	Debug     bool
+	// Since the agent was made. One call at a time, so it needs no lock.
+	Tokens TokenUsage
 }
 
 func (a *Agent) toolDefinitions() []llm.Tool {
@@ -43,7 +43,8 @@ func (a *Agent) Run(
 	onStep func(string),
 	onMessages func([]llm.ChatMessage),
 ) ([]llm.ChatMessage, error) {
-	for step := 0; step < maxAgentSteps; step++ {
+	// No step limit: a task stops at its timeout, a chat when the user stops it.
+	for {
 		if err := ctx.Err(); err != nil {
 			return messages, err
 		}
@@ -59,6 +60,10 @@ func (a *Agent) Run(
 		}
 		answer.InputTokens = usage.InputTokens
 		answer.OutputTokens = usage.OutputTokens
+		a.Tokens.add(usage)
+		if usage.InputTokens > 0 {
+			a.Tokens.ContextTokens = usage.InputTokens + usage.OutputTokens
+		}
 		messages = append(messages, answer)
 		if onMessages != nil {
 			onMessages(messages)
@@ -80,7 +85,6 @@ func (a *Agent) Run(
 			}
 		}
 	}
-	return messages, fmt.Errorf("the agent took more than %d steps", maxAgentSteps)
 }
 
 func describeCall(call llm.ToolCall) string {
@@ -160,62 +164,4 @@ func estimateTokens(messages []llm.ChatMessage) int {
 		}
 	}
 	return characters / 2
-}
-
-func (a *Agent) summarizeIfNeeded(ctx context.Context, messages []llm.ChatMessage) []llm.ChatMessage {
-	if a.ContextWindow <= 0 || estimateTokens(messages)+len(a.SystemPrompt)/2 < a.ContextWindow/2 {
-		return messages
-	}
-	keepTokens := a.ContextWindow / 4
-	kept := 0
-	start := len(messages)
-	for start > 0 {
-		messageTokens := (len(messages[start-1].Content) + len(messages[start-1].Reasoning)) / 2
-		if kept+messageTokens > keepTokens {
-			break
-		}
-		kept += messageTokens
-		start--
-	}
-	from := 0
-	if a.KeepFirst && len(messages) > 0 {
-		from = 1
-	}
-	if start < from {
-		start = from
-	}
-	if start <= from {
-		return messages
-	}
-	summary := a.summarize(ctx, messages[from:start])
-	if summary == "" {
-		return messages
-	}
-	out := make([]llm.ChatMessage, 0, len(messages)-start+from+1)
-	out = append(out, messages[:from]...)
-	out = append(out, llm.ChatMessage{Role: "assistant", Name: "summary", Content: "[Summary of the earlier conversation]\n\n" + summary})
-	out = append(out, messages[start:]...)
-	return out
-}
-
-func (a *Agent) summarize(ctx context.Context, messages []llm.ChatMessage) string {
-	var transcript strings.Builder
-	for _, message := range messages {
-		fmt.Fprintf(&transcript, "%s: %s\n", message.Role, message.Content)
-		for _, call := range message.ToolCalls {
-			fmt.Fprintf(&transcript, "tool call %s(%s)\n", call.Name, call.Args)
-		}
-	}
-	if transcript.Len() > 200000 {
-		transcript = strings.Builder{}
-		transcript.WriteString(messages[len(messages)-1].Content)
-	}
-	answer, _, err := a.Model.Complete(ctx, []llm.ChatMessage{
-		{Role: "system", Content: "Summarize the conversation so far for an AI agent that continues it. Keep the user's goal, decisions, changed files, commands and their outcomes, and anything still unfinished. Be concise but complete. Don't add new instructions."},
-		{Role: "user", Content: transcript.String()},
-	}, nil, "")
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(answer.Content)
 }

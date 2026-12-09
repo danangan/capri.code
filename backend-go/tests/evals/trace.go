@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 const (

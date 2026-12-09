@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 const LLMTimeoutSeconds = 10

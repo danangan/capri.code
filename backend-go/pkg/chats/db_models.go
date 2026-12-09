@@ -3,7 +3,7 @@ package chats
 import (
 	"gorm.io/gorm"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 // Chat has its messages, which the API returns, and the agent's history, which it
@@ -16,9 +16,16 @@ type Chat struct {
 	BaseBranch *string           `json:"base_branch"`
 	Model      string            `json:"model"`
 	History    []llm.ChatMessage `json:"-" gorm:"serializer:json"`
-	CreatedAt  string            `json:"created_at"`
-	UpdatedAt  string            `json:"updated_at"`
-	Messages   []ChatMessage     `json:"messages" gorm:"foreignKey:ChatID"`
+	// Every model call of the chat's replies and title
+	InputTokens  int `json:"input_tokens"`
+	OutputTokens int `json:"output_tokens"`
+	// The conversation's size at the last call
+	ContextTokens int `json:"context_tokens"`
+	// The model's, which isn't stored
+	ContextWindow int           `json:"context_window" gorm:"-"`
+	CreatedAt     string        `json:"created_at"`
+	UpdatedAt     string        `json:"updated_at"`
+	Messages      []ChatMessage `json:"messages" gorm:"foreignKey:ChatID"`
 }
 
 func (Chat) TableName() string { return "chats" }

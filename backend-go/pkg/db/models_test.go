@@ -8,12 +8,12 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/chats"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
-	"github.com/danangrahma/capri-backend-go/pkg/tasks"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/chats"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
 // The schema comes from the migrations, not from the models, so this checks they agree:

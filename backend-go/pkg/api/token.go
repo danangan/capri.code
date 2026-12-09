@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api/router"
+	"github.com/danangan/capri/backend-go/pkg/api/router"
 )
 
 // The API's password. The desktop app creates a new one each time it starts, and gives

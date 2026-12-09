@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0005_run_interruptions"
+const Head = "0006_token_usage"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -139,6 +139,14 @@ var migrations = []migration{
 		`DROP INDEX IF EXISTS runs_unfinished`,
 		`CREATE UNIQUE INDEX runs_unfinished ON runs (task_id)
 			WHERE status IN ('running', 'cancelling', 'interrupted')`,
+	}},
+	{"0006_token_usage", []string{
+		`ALTER TABLE chats ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE chats ADD COLUMN output_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE chats ADD COLUMN context_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE runs ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE runs ADD COLUMN output_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE runs ADD COLUMN context_tokens INTEGER NOT NULL DEFAULT 0`,
 	}},
 }
 

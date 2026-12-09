@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/agent"
 )
 
 // The worker's other variables include API keys, so only these are passed on.

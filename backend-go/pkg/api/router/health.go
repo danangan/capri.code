@@ -3,7 +3,7 @@ package router
 import (
 	"net/http"
 
-	"github.com/danangrahma/capri-backend-go/pkg/version"
+	"github.com/danangan/capri/backend-go/pkg/version"
 )
 
 // CreateHealthRouter only says that it's running, so it doesn't need the token.

@@ -8,11 +8,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/agent/tools"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/agent/tools"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/sandbox"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 var (

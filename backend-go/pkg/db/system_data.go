@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"github.com/danangrahma/capri-backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
 const SaltBytes = 32

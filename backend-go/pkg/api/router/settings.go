@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 var apiURLPattern = regexp.MustCompile(`^https?://\S+$`)

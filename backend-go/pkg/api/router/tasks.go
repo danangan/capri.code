@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/tasks"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
 type taskBody struct {

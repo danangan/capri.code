@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/config"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/db"
 )
 
 // Run and chat ids are UUIDs: the app's have dashes, the evals' don't.

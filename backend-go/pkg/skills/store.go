@@ -3,7 +3,7 @@ package skills
 import (
 	"gorm.io/gorm/clause"
 
-	"github.com/danangrahma/capri-backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/db"
 )
 
 type SkillStore struct {

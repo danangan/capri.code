@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 // WriteTodos is LangChain's TodoListMiddleware tool: it keeps the plan the agent is

@@ -66,7 +66,7 @@ Set up the LLM server, GitHub token and sandbox on the app's Settings page. Chan
 
 ### Context windows
 
-Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 32,768 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
+Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 200,000 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
 
 ### Secrets and variables
 

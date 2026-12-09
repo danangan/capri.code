@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 // MaxMatches is how many skills find_skills names at once, so a broad search can't fill

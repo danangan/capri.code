@@ -1,7 +1,7 @@
 # capri architecture
 
 How the desktop app, API, worker, agent, database, and sandbox fit together.
-For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend-go/README.md](../backend-go/README.md).
+For the states chats and tasks move through, see [lifecycle.md](lifecycle.md). For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend-go/README.md](../backend-go/README.md).
 
 ## Components
 
@@ -65,7 +65,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | --- | --- |
 | `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs, logs |
 | `/runs` | logs by run, and a run's newest log for the activity tab |
-| `/chats` | create, list, get, rename, change model, send message, cancel, bulk delete, delete |
+| `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |
 | `/skills` | list, extract from text, extract from GitHub, update, enable/disable, delete |
@@ -115,7 +115,7 @@ A task has no stored status. It is derived at read time from its latest run: `qu
 
 ### runs
 
-One row per attempt. `status` is `running`, `success`, `failed`, `cancelling`, `cancelled`, or `interrupted`. A partial unique index allows only one unfinished (running, cancelling or interrupted) run per task. `history` is the agent's messages while it's unfinished, and `interruptions` counts how often the worker stopped during it. `result` is the agent's final message; the UI parses a fenced `results` JSON block from it for labelled outcomes and finds pull request URLs.
+One row per attempt. `status` is `running`, `success`, `failed`, `cancelling`, `cancelled`, or `interrupted`. A partial unique index allows only one unfinished (running, cancelling or interrupted) run per task. `history` is the agent's messages while it's unfinished, and `interruptions` counts how often the worker stopped during it. `input_tokens` and `output_tokens` add up every model call of the run, including summaries, and `context_tokens` is the conversation's size at the last one. A task's totals are summed from its runs when it's read. `result` is the agent's final message; the UI parses a fenced `results` JSON block from it for labelled outcomes and finds pull request URLs.
 
 ### logs
 
@@ -126,6 +126,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 [pkg/chats/db_models.go](../backend-go/pkg/chats/db_models.go)
 
 - `chats` holds the repo set, base branch, model, and a JSON `history` (the summarized message list).
+- `chats` also holds `input_tokens` and `output_tokens`, for every model call of its replies and title, and `context_tokens`, the conversation's size at the last one. The API adds the model's `context_window` to chats and runs.
 - `chat_messages` holds every message with `role`, `content`, `status`, a JSON `steps` list of tool calls, and `in_history`.
 - `POST /chats` and `POST /chats/{id}/messages` stream the reply in the request, and save the message and reply together when it ends. `PATCH /chats/{id}/model` and `/repos` change the chat's settings, and its agent is rebuilt with them at the next reply.
 - When a reply finishes, messages up to it are marked `in_history = 1` and the summarized history replaces the chat's `history`.
@@ -211,7 +212,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 - The base VM name is `<namespace>-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
 - Built once under an `flock` on `<data dir>/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
-- Build steps: create `<namespace>-base-building`, start with a 30-minute timeout, run a check script (gcc, git, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
+- Build steps: create `<namespace>-base-building`, start with a 30-minute timeout, run a check script (gcc, git, gh, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
 - After a successful build, older base VMs of the same namespace are deleted.
 - The template uses Debian 13 with `mounts: []` so Lima doesn't mount the home folder. Provisioning installs build tools, Python, Go, Node.js, and Rust, and writes `/etc/capri-sandbox` as a done marker so it doesn't reinstall on every boot.
 - `DiscardUnfinishedBuild()` deletes a leftover `<namespace>-base-building` if the process that was building it was killed.
@@ -233,6 +234,7 @@ There is no isolation: the agent can read and change anything the user can. The 
 - Git credentials are injected per command as an `http.https://github.com/.extraheader`, not written to disk.
 - `RefusedPush` in [git/command.go](../backend-go/pkg/git/command.go) parses a shell command into git invocations and refuses force-pushes, remote branch/tag deletion, pushes without a branch, and pushes to the base or default branch. Risky git config (`alias.*`, `remote.*`, `push.*`) is refused too.
 - `call_github_api` only allows `https://api.github.com`, so a prompt injection can't send the token elsewhere.
+- `run_gh_command` ([gh.go](../backend-go/pkg/agent/tools/gh.go)) runs `gh` with `GH_TOKEN` set for that one process, in an empty temporary folder with a new `GH_CONFIG_DIR` and no git config. Arguments aren't run through a shell. Only built-in commands are allowed, so aliases and extensions can't run with the token, and `--hostname`, `repo clone/fork/sync/delete`, `pr checkout` and `pr merge` are refused. As with git's credentials, commands run as root in the VM, so this keeps the token off disk and out of other commands, but an agent determined to replace the `gh` binary could still read it.
 - Tool results pass through `security.Redact` ([base.go](../backend-go/pkg/agent/base.go)), which replaces detected secrets before they reach the model, and the agent is told not to use the placeholder.
 
 ### Cleanup

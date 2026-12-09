@@ -1,7 +1,7 @@
 // Package chats stores chats and runs their replies.
 package chats
 
-import "github.com/danangrahma/capri-backend-go/pkg/llm"
+import "github.com/danangan/capri/backend-go/pkg/llm"
 
 const MaxTitleChars = 80
 

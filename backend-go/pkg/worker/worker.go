@@ -12,18 +12,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/agent/tools"
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/config"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/git"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
-	"github.com/danangrahma/capri-backend-go/pkg/security"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
-	"github.com/danangrahma/capri-backend-go/pkg/tasks"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/agent/tools"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/git"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/sandbox"
+	"github.com/danangan/capri/backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
 // How often it looks for due and pending tasks when it's idle
@@ -156,8 +156,12 @@ func (w *Worker) doRun(run *tasks.RunDTO) {
 			if ctx.Err() != nil {
 				return
 			}
+			var saved agent.TokenUsage
 			result, runErr = taskAgent.Start(ctx, isStopping,
-				func(history []llm.ChatMessage) { w.saveHistory(run.ID, history) },
+				func(history []llm.ChatMessage) {
+					w.saveHistory(run.ID, history)
+					w.saveUsage(run.ID, taskAgent, &saved)
+				},
 				func(entry map[string]any) {
 					w.addLog(run.ID, entry)
 					if content, ok := entry["content"].(string); ok {
@@ -165,6 +169,8 @@ func (w *Worker) doRun(run *tasks.RunDTO) {
 					}
 				},
 			)
+			// Such as a model call that failed after the last step
+			w.saveUsage(run.ID, taskAgent, &saved)
 		}
 	}
 
@@ -311,6 +317,21 @@ func (w *Worker) saveHistory(runID string, history []llm.ChatMessage) {
 		// Only needed if it's interrupted, so it shouldn't fail the run
 		log.Printf("Could not save the messages of run %s: %v", runID, err)
 	}
+}
+
+// saveUsage adds what the agent used since saved, so a continued run adds to it.
+func (w *Worker) saveUsage(runID string, taskAgent *agent.TaskAgent, saved *agent.TokenUsage) {
+	current := taskAgent.Tokens()
+	used := current.Since(*saved)
+	if used.InputTokens == 0 && used.OutputTokens == 0 && used.ContextTokens == saved.ContextTokens {
+		return
+	}
+	if err := w.TaskService.AddUsage(runID, used.InputTokens, used.OutputTokens, used.ContextTokens); err != nil {
+		// Only for display, so it shouldn't fail the run
+		log.Printf("Could not save the token usage of run %s: %v", runID, err)
+		return
+	}
+	*saved = current
 }
 
 func (w *Worker) addLog(runID string, entry map[string]any) {

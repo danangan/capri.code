@@ -3,7 +3,7 @@ package agent
 import (
 	"context"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 // ToolBinding is one tool the agent can call: its schema and its implementation.

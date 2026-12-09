@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/jackdanger/deepeval-go/models"
 	"github.com/jackdanger/deepeval-go/testcase"
 )

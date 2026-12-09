@@ -1,7 +1,7 @@
 // Package tasks stores tasks, their runs and schedules.
 package tasks
 
-import "github.com/danangrahma/capri-backend-go/pkg/llm"
+import "github.com/danangan/capri/backend-go/pkg/llm"
 
 const (
 	DefaultTimeoutMinutes = 15

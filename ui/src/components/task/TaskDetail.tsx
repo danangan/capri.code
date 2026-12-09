@@ -1,4 +1,4 @@
-import { CalendarClock, FolderGit2, Pencil, Sparkles, Timer } from 'lucide-react'
+import { CalendarClock, Coins, FolderGit2, Pencil, Sparkles, Timer } from 'lucide-react'
 import { useCallback, useEffect, type ReactNode } from 'react'
 import { getTask, isUnfinished, listModels, type Task } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { editTaskHref } from '@/hooks/useHashRoute'
 import { usePolling } from '@/hooks/usePolling'
 import { describeCron } from '@/lib/schedule'
+import { formatTokens } from '@/lib/tokens'
 import { taskTitle } from '@/lib/utils'
 import { CancelTaskButton } from './CancelTaskButton'
 import { DisabledBadge } from './DisabledBadge'
@@ -143,6 +144,14 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
         <Fact icon={<Timer />} label="Timeout">
           {task.timeout_minutes} {task.timeout_minutes === 1 ? 'minute' : 'minutes'}
         </Fact>
+        {(task.input_tokens > 0 || task.output_tokens > 0) && (
+          <Fact icon={<Coins />} label="Tokens used">
+            <span className="tabular-nums">
+              {formatTokens(task.input_tokens)} in · {formatTokens(task.output_tokens)} out
+            </span>
+            <span className="text-muted-foreground"> (all runs)</span>
+          </Fact>
+        )}
         {task.schedule && (
           <Fact icon={<CalendarClock />} label="Schedule">
             {describeCron(task.schedule)}

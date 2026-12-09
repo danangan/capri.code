@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/danangrahma/capri-backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/db"
 )
 
 // TaskStore stores tasks. RunStore runs the queued and due ones.
@@ -33,8 +33,11 @@ const startableExpr = "disabled = 0 AND (queued = 1 OR (next_run_at <= ? AND (" 
 
 // withStatus selects tasks as TaskWithStatus.
 func withStatus(tx *gorm.DB) *gorm.DB {
-	return tx.Model(&Task{}).Select("tasks.*, (" + statusExpr + ") AS status")
+	return tx.Model(&Task{}).Select("tasks.*, (" + statusExpr + ") AS status, " + tokensExpr)
 }
+
+const tokensExpr = `(SELECT COALESCE(SUM(runs.input_tokens), 0) FROM runs WHERE runs.task_id = tasks.id) AS input_tokens,
+	(SELECT COALESCE(SUM(runs.output_tokens), 0) FROM runs WHERE runs.task_id = tasks.id) AS output_tokens`
 
 func (s *TaskStore) CreateTask(fields TaskDTO) (string, error) {
 	time := db.Now()

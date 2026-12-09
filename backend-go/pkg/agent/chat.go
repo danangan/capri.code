@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 const titleTimeoutSeconds = 30
@@ -116,19 +116,24 @@ func (a *ChatAgent) Reply(
 	return a.agent.Run(ctx, messages, onToken, onStep, onMessages)
 }
 
-// WriteTitle returns the model's raw answer, which may need cleaning up.
-func (a *ChatAgent) WriteTitle(message, reply string) (string, error) {
+// Tokens is what the agent used since it was made.
+func (a *ChatAgent) Tokens() TokenUsage {
+	return a.agent.Tokens
+}
+
+// WriteTitle returns the model's raw answer, which may need cleaning up, and its usage.
+func (a *ChatAgent) WriteTitle(message, reply string) (string, llm.Usage, error) {
 	chatModel := llm.NewOpenAIChat(a.Config.APIURL, a.Config.APIKey, a.Model)
 	chatModel.Timeout = titleTimeoutSeconds * time.Second
 	transcript := fmt.Sprintf("<user>\n%s\n</user>\n\n<assistant>\n%s\n</assistant>", message, reply)
-	answer, _, err := chatModel.Complete(context.Background(), []llm.ChatMessage{
+	answer, usage, err := chatModel.Complete(context.Background(), []llm.ChatMessage{
 		{Role: "system", Content: TitlePrompt},
 		{Role: "user", Content: transcript},
 	}, nil, "")
 	if err != nil {
-		return "", err
+		return "", usage, err
 	}
-	return answer.Content, nil
+	return answer.Content, usage, nil
 }
 
 // Close stops the sandbox, if the agent created one. The agent can't be used after.

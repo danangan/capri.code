@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 const BaseURL = "https://api.github.com"
@@ -52,7 +52,7 @@ func NewGitHubHelper(getConfig func() (settings.GitHubConfig, error), authorName
 	}
 }
 
-func (h *GitHubHelper) token() (string, error) {
+func (h *GitHubHelper) Token() (string, error) {
 	config, err := h.GetConfig()
 	if err != nil {
 		return "", err
@@ -61,7 +61,7 @@ func (h *GitHubHelper) token() (string, error) {
 }
 
 func (h *GitHubHelper) getPages(rawURL string) ([]any, error) {
-	token, err := h.token()
+	token, err := h.Token()
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (h *GitHubHelper) ListRepositories() ([]Repository, error) {
 
 // AuthCommand adds credentials and author identity to a `git ...` argv.
 func (h *GitHubHelper) AuthCommand(args []string) ([]string, error) {
-	token, err := h.token()
+	token, err := h.Token()
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func (h *GitHubHelper) AuthCommand(args []string) ([]string, error) {
 }
 
 func (h *GitHubHelper) Request(method, rawURL string, payload any) (any, error) {
-	token, err := h.token()
+	token, err := h.Token()
 	if err != nil {
 		return nil, err
 	}

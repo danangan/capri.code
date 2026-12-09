@@ -29,7 +29,7 @@ Hit save. Until this works, chats and tasks will point you back here.
 
 Pick the model new chats and tasks start with. You can still switch models per chat or task.
 
-capri asks your LLM server how much each model can take (its context window) and fits long chats to it. vLLM, Ollama, LM Studio, llama.cpp and OpenRouter tell it; most hosted APIs don't, and then capri plays it safe with 32,768 tokens. Under **Context windows** you can set the right number for a model yourself. Just don't go over what your server actually runs with.
+capri asks your LLM server how much each model can take (its context window) and fits long chats to it. vLLM, Ollama, LM Studio, llama.cpp and OpenRouter tell it; most hosted APIs don't, and then capri assumes 200,000 tokens. If your model takes less, set the right number under **Context windows**, or long chats can fail once they outgrow it.
 
 ### GitHub
 

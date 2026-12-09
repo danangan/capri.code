@@ -101,6 +101,12 @@ type completionRequest struct {
 	Tools      []Tool           `json:"tools,omitempty"`
 	Stream     bool             `json:"stream"`
 	ToolChoice any              `json:"tool_choice,omitempty"`
+	// Streamed responses only report usage when asked to
+	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+}
+
+type streamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type completionResponse struct {
@@ -170,7 +176,7 @@ func (c *OpenAIChat) Stream(
 	tools []Tool,
 	onToken func(string),
 ) (ChatMessage, Usage, error) {
-	request := completionRequest{Model: c.Model, Stream: true, Tools: tools}
+	request := completionRequest{Model: c.Model, Stream: true, Tools: tools, StreamOptions: &streamOptions{IncludeUsage: true}}
 	for _, message := range messages {
 		request.Messages = append(request.Messages, c.requestMessage(message))
 	}

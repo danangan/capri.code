@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/config"
 )
 
 // A fixed guest path, so the agent never sees the host username

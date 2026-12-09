@@ -3,8 +3,8 @@ package tasks
 import (
 	"sort"
 
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 // TaskNotFoundError means the task, or the run, doesn't exist.
@@ -22,6 +22,8 @@ func (e *TaskConflictError) Error() string { return e.Message }
 type TaskService struct {
 	TaskStore *TaskStore
 	RunStore  *RunStore
+	// Optional. A model's context window, for the runs the API lists.
+	ContextWindow func(model string) int
 }
 
 func NewTaskService(taskStore *TaskStore, runStore *RunStore) *TaskService {
@@ -290,10 +292,23 @@ func (s *TaskService) ListRuns(
 	status *RunStatus,
 	order string,
 ) (db.Page[RunSummary], error) {
-	if _, err := s.GetTask(taskID); err != nil {
+	task, err := s.GetTask(taskID)
+	if err != nil {
 		return db.Page[RunSummary]{}, err
 	}
-	return s.RunStore.ListRuns(taskID, limit, offset, status, order)
+	page, err := s.RunStore.ListRuns(taskID, limit, offset, status, order)
+	if err == nil && s.ContextWindow != nil && task.Model != nil {
+		window := s.ContextWindow(*task.Model)
+		for i := range page.Items {
+			page.Items[i].ContextWindow = window
+		}
+	}
+	return page, err
+}
+
+// AddUsage adds model calls' tokens to the run. A context of 0 keeps the saved one.
+func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextTokens int) error {
+	return s.RunStore.AddUsage(runID, inputTokens, outputTokens, contextTokens)
 }
 
 func (s *TaskService) GetRunLogs(runID string, after int) ([]map[string]any, error) {

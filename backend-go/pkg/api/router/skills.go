@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

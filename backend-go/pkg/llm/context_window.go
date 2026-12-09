@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 // Used when neither Settings nor the LLM server gives a model's window.
-const DefaultContextWindow = 32768
+const DefaultContextWindow = 200000
 const probeTimeoutSeconds = 3
 
 // Servers load and unload models, which changes what they report.

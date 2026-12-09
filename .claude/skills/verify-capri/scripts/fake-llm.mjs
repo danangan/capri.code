@@ -101,7 +101,7 @@ export function startFakeLLM(log) {
       return send(404, { error: { message: `Stub doesn't support ${req.method} ${req.url}` } })
     }
 
-    const { messages, model, stream, tools = [] } = JSON.parse(raw)
+    const { messages, model, stream, stream_options: streamOptions, tools = [] } = JSON.parse(raw)
     const toolNames = tools.map((tool) => tool.function?.name)
     const { scenario, ...message } = answer(messages, toolNames)
     log({ path: req.url, auth, model, scenario, stream: Boolean(stream), tools: toolNames })
@@ -135,6 +135,12 @@ export function startFakeLLM(log) {
       res.write(
         `data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', choices: [choice] })}\n\n`,
       )
+    }
+    // As real servers do, only when asked. About 4 characters per token, so the context grows.
+    if (streamOptions?.include_usage) {
+      const prompt_tokens = Math.ceil(raw.length / 4)
+      const usage = { prompt_tokens, completion_tokens: 5, total_tokens: prompt_tokens + 5 }
+      res.write(`data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', choices: [], usage })}\n\n`)
     }
     res.end('data: [DONE]\n\n')
   })

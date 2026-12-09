@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 func testSkillList() []skills.Skill {

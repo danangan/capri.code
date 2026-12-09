@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/chats"
+	"github.com/danangan/capri/backend-go/pkg/chats"
 )
 
 var repoPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)

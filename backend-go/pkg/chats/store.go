@@ -5,8 +5,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 func defaultTitle(message string) string {
@@ -102,6 +102,18 @@ func (s *ChatStore) AddFailedReply(chatID, message, errorText string, steps []st
 		}
 		return tx.Model(&Chat{}).Where("id = ?", chatID).Update("updated_at", db.Now()).Error
 	})
+}
+
+// AddUsage adds model calls' tokens. A context of 0 keeps the saved one.
+func (s *ChatStore) AddUsage(chatID string, inputTokens, outputTokens, contextTokens int) error {
+	values := map[string]any{
+		"input_tokens":  gorm.Expr("input_tokens + ?", inputTokens),
+		"output_tokens": gorm.Expr("output_tokens + ?", outputTokens),
+	}
+	if contextTokens > 0 {
+		values["context_tokens"] = contextTokens
+	}
+	return s.DB.Model(&Chat{}).Where("id = ?", chatID).Updates(values).Error
 }
 
 // ListChats returns a page of matching chats, latest activity first, and the total.

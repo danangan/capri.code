@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/config"
 )
 
 //go:embed base.yaml
@@ -34,7 +34,7 @@ func building() string {
 	return Prefix() + "-building"
 }
 
-const checkCommand = "set -e; test -e /etc/capri-sandbox; gcc --version; git --version;" +
+const checkCommand = "set -e; test -e /etc/capri-sandbox; gcc --version; git --version; gh --version;" +
 	" python --version; pip --version; go version; node --version; npm --version;" +
 	" cargo --version; cargo clippy --version; rustfmt --version"
 

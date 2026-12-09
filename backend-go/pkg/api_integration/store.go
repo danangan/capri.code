@@ -4,8 +4,8 @@ import (
 	"log"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/security"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
 type DuplicateNameError struct{}

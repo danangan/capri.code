@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 // SkillToolBindings wrap the skills package's tools: find_skills to search the user's

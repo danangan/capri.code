@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api"
-	"github.com/danangrahma/capri-backend-go/pkg/sandbox"
-	"github.com/danangrahma/capri-backend-go/pkg/worker"
+	"github.com/danangan/capri/backend-go/pkg/api"
+	"github.com/danangan/capri/backend-go/pkg/sandbox"
+	"github.com/danangan/capri/backend-go/pkg/worker"
 )
 
 func run() int {

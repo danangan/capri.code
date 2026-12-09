@@ -1,7 +1,6 @@
 package agent
 
-// The agent's middleware: tool output limits, secret redaction and summarization, as in
-// core/agent/middleware.py.
+// The agent's tool output limit. Summarization is in summarize.go.
 
 import (
 	"fmt"

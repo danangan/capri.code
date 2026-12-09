@@ -7,6 +7,7 @@ import { RelativeTime } from '@/components/common/RelativeTime'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { StatusBadge } from '@/components/task/StatusBadge'
 import { formatDuration } from '@/lib/duration'
+import { formatTokens } from '@/lib/tokens'
 import { cn } from '@/lib/utils'
 import { RunActivity } from './RunActivity'
 import { RunLogs } from './RunLogs'
@@ -23,6 +24,18 @@ interface Props {
 const firstLine = (text: string) => text.trim().split('\n', 1)[0].replace(/[*_`#]/g, '')
 
 const RESULTS_BLOCK = /```results\s*\n[\s\S]*?```/
+
+function RunTokens({ run }: { run: Run }) {
+  if (run.input_tokens === 0 && run.output_tokens === 0) return null
+  const percent = run.context_window > 0 ? Math.round((run.context_tokens / run.context_window) * 100) : null
+  return (
+    <p className="text-muted-foreground -mt-3 text-xs tabular-nums">
+      {formatTokens(run.input_tokens)} in · {formatTokens(run.output_tokens)} out tokens
+      {run.context_tokens > 0 &&
+        ` · Context ${formatTokens(run.context_tokens)} of ${formatTokens(run.context_window)}${percent !== null ? ` (${percent}%)` : ''}`}
+    </p>
+  )
+}
 
 export function RunItem({ run, active, defaultOpen }: Props) {
   // Follows defaultOpen, such as when a newer run starts, until the user toggles it
@@ -80,6 +93,7 @@ export function RunItem({ run, active, defaultOpen }: Props) {
             {run.finished_at && ` · Finished ${new Date(run.finished_at).toLocaleString()}`}
             <span className="font-mono"> · {run.id}</span>
           </p>
+          <RunTokens run={run} />
           <SegmentedControl
             label="Run details"
             options={tabs}

@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
 )
 
 type apiIntegrationCreate struct {

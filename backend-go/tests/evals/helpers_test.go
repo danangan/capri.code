@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
 func TestGoldensHaveFixtures(t *testing.T) {

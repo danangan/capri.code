@@ -35,6 +35,9 @@ func (t *Task) AfterFind(*gorm.DB) error {
 type TaskWithStatus struct {
 	Task
 	Status TaskStatus `json:"status" gorm:"->"`
+	// Of all its runs
+	InputTokens  int `json:"input_tokens" gorm:"->"`
+	OutputTokens int `json:"output_tokens" gorm:"->"`
 }
 
 type Run struct {
@@ -46,19 +49,28 @@ type Run struct {
 	FinishedAt    *string   `json:"finished_at"`
 	History       *string   `json:"-"`
 	Interruptions int       `json:"interruptions"`
+	InputTokens   int       `json:"input_tokens"`
+	OutputTokens  int       `json:"output_tokens"`
+	// The conversation's size at the last model call
+	ContextTokens int `json:"context_tokens"`
 }
 
 func (Run) TableName() string { return "runs" }
 
 // RunSummary is a run in a task's list, with what its result reports.
 type RunSummary struct {
-	ID         string      `json:"id"`
-	Status     RunStatus   `json:"status"`
-	Result     *string     `json:"result"`
-	StartedAt  string      `json:"started_at"`
-	FinishedAt *string     `json:"finished_at"`
-	PRURL      *string     `json:"pr_url" gorm:"-"`
-	Results    []RunResult `json:"results" gorm:"-"`
+	ID            string    `json:"id"`
+	Status        RunStatus `json:"status"`
+	Result        *string   `json:"result"`
+	StartedAt     string    `json:"started_at"`
+	FinishedAt    *string   `json:"finished_at"`
+	InputTokens   int       `json:"input_tokens"`
+	OutputTokens  int       `json:"output_tokens"`
+	ContextTokens int       `json:"context_tokens"`
+	// The task's model's, which isn't stored
+	ContextWindow int         `json:"context_window" gorm:"-"`
+	PRURL         *string     `json:"pr_url" gorm:"-"`
+	Results       []RunResult `json:"results" gorm:"-"`
 }
 
 type RunResult struct {

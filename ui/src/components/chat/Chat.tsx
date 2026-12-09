@@ -8,6 +8,7 @@ import {
   updateChatRepos,
   type ChatMessage as Message,
 } from '@/api'
+import { ContextMeter } from '@/components/common/ContextMeter'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { ModelSelect } from '@/components/common/ModelSelect'
 import { RepoMultiSelect } from '@/components/common/RepoMultiSelect'
@@ -116,6 +117,13 @@ export function Chat({ id, onSent, onDeleted }: Props) {
               }}
             />
             <div className="ml-auto flex items-center gap-1">
+              <ContextMeter
+                contextTokens={chat.context_tokens}
+                contextWindow={chat.context_window}
+                inputTokens={chat.input_tokens}
+                outputTokens={chat.output_tokens}
+                scope="this chat"
+              />
               <ModelSelect
                 compact
                 models={models ?? null}

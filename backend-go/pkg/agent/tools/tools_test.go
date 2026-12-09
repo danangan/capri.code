@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 func TestCalculator(t *testing.T) {
@@ -182,5 +182,47 @@ func TestSkillToolsAreBound(t *testing.T) {
 	}
 	if len(CreateTools(nil, 1024, nil, nil)) != len(created)-2 {
 		t.Fatal("the skill tools are there without skills")
+	}
+}
+
+func TestGhRefusal(t *testing.T) {
+	allowed := [][]string{
+		{"issue", "list", "-R", "o/r", "--json", "number,title"},
+		{"api", "repos/o/r/issues", "--jq", ".[].title"},
+		{"pr", "view", "1", "-R", "o/r"},
+	}
+	for _, args := range allowed {
+		if problem := GhRefusal(args); problem != "" {
+			t.Errorf("%v refused: %s", args, problem)
+		}
+	}
+	refused := [][]string{
+		{},
+		{"auth", "token"},
+		{"config", "set", "pager", "sh"},
+		{"extension", "install", "x/y"},
+		{"my-alias"},
+		{"repo", "clone", "o/r"},
+		{"pr", "merge", "1"},
+		{"api", "--hostname", "evil.example", "user"},
+		{"api", "--hostname=evil.example", "user"},
+	}
+	for _, args := range refused {
+		if GhRefusal(args) == "" {
+			t.Errorf("%v allowed", args)
+		}
+	}
+}
+
+func TestGhCommandQuotesArgsAndKeepsTheTokenInGhsEnvironment(t *testing.T) {
+	command := GhCommand([]string{"issue", "list", "--jq", ".[] | .title; rm -rf /"}, "ghp_secret")
+	if !strings.Contains(command, `env GH_TOKEN=ghp_secret GH_CONFIG_DIR="$dir/config"`) {
+		t.Errorf("token not set for gh: %s", command)
+	}
+	if !strings.Contains(command, `gh issue list --jq '.[] | .title; rm -rf /'`) {
+		t.Errorf("args not quoted: %s", command)
+	}
+	if strings.Count(command, "ghp_secret") != 1 {
+		t.Errorf("token appears more than once: %s", command)
 	}
 }

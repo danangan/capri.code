@@ -2,10 +2,10 @@
 package tools
 
 import (
-	"github.com/danangrahma/capri-backend-go/pkg/agent"
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
 // CreateTools returns every tool the agent has. The API integrations' and skills' only
@@ -21,6 +21,7 @@ func CreateTools(
 		WriteTodos(),
 		RunGithubCommand(),
 		CallGithubAPI(),
+		RunGhCommand(),
 		RunCommand(),
 		Calculator(),
 		WebBrowser(model, contextWindow/2),

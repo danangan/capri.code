@@ -3,7 +3,7 @@ package router
 import (
 	"net/http"
 
-	"github.com/danangrahma/capri-backend-go/pkg/git"
+	"github.com/danangan/capri/backend-go/pkg/git"
 )
 
 // CreateRepositoryRouter lists the GitHub repositories the token can use.

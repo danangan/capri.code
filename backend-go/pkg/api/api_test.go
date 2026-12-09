@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danangrahma/capri-backend-go/pkg/config"
-	"github.com/danangrahma/capri-backend-go/pkg/tasks"
-	"github.com/danangrahma/capri-backend-go/pkg/worker"
+	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/danangan/capri/backend-go/pkg/worker"
 )
 
 const testToken = "0123456789abcdef0123456789abcdef"

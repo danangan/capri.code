@@ -13,16 +13,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/danangrahma/capri-backend-go/pkg/api/router"
-	"github.com/danangrahma/capri-backend-go/pkg/api_integration"
-	"github.com/danangrahma/capri-backend-go/pkg/chats"
-	"github.com/danangrahma/capri-backend-go/pkg/config"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
-	"github.com/danangrahma/capri-backend-go/pkg/git"
-	"github.com/danangrahma/capri-backend-go/pkg/llm"
-	"github.com/danangrahma/capri-backend-go/pkg/settings"
-	"github.com/danangrahma/capri-backend-go/pkg/skills"
-	"github.com/danangrahma/capri-backend-go/pkg/tasks"
+	"github.com/danangan/capri/backend-go/pkg/api/router"
+	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/chats"
+	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/git"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/danangan/capri/backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
 const shutdownTimeoutSeconds = 5
@@ -89,6 +89,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		return nil, err
 	}
 	taskService := tasks.NewTaskService(taskStore, runStore)
+	taskService.ContextWindow = contextWindows.Get
 
 	protected := router.New()
 	protected.Add(router.CreateChatRouter(chatService))

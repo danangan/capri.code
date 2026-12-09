@@ -1,4 +1,4 @@
-module github.com/danangrahma/capri-backend-go
+module github.com/danangan/capri/backend-go
 
 go 1.26.0
 

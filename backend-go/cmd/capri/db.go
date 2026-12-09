@@ -6,8 +6,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/danangrahma/capri-backend-go/pkg/config"
-	"github.com/danangrahma/capri-backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/db"
 )
 
 // Migrate upgrades the database if it's from an older version of the app. On SIGTERM,
