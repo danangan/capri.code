@@ -23,25 +23,28 @@ UI at http://localhost:3001 (override with `GITEA_HTTP_PORT`), SSH on `GITEA_SSH
 
 ## Evals
 
-End-to-end [DeepEval](https://deepeval.com/docs/getting-started) suite in [src/capri/tests/evals](src/capri/tests/evals). Each golden in `.dataset.json` is a task on a fresh copy of a fixture repo ([evals/repo_fixtures](src/capri/tests/evals/repo_fixtures)) pushed to a Gitea testcontainer; the agent runs in a real Lima sandbox and is scored on task completion, step efficiency, correctness of the PR diff, and whether the repo's tests pass on the PR branch. Requires Podman/Docker, Lima, and `.env`.
+End-to-end [DeepEval](https://deepeval.com/docs/getting-started) suites for the [task agent](tests/evals/test_task_agent.py) and the [chat agent](tests/evals/test_chat_agent.py). Each golden in `.dataset.json` is a task on a fresh copy of a fixture repo ([repo_fixtures](tests/evals/repo_fixtures)) pushed to a Gitea testcontainer; the agent runs in a real Lima sandbox and is scored on task completion, step efficiency, correctness of the PR diff, and whether the repo's tests pass on the PR branch. Requires Podman/Docker, Lima, and `tests/.test.env`.
 
 ```sh
+cp tests/.test.env.example tests/.test.env   # then fill it in
+
 # at most 2 in parallel on 18 GB RAM (one 4 GB VM each)
-uv run deepeval test run src/capri/tests/evals/test_capri.py -n 2 --identifier <purpose>
+uv run deepeval test run tests/evals/test_task_agent.py -n 2 --identifier <purpose>
+uv run deepeval test run tests/evals/test_chat_agent.py
 
 # regenerate goldens from the fixture repos
-uv run python src/capri/tests/evals/generate_dataset.py
+uv run python tests/evals/generate_dataset.py
 ```
 
-Tests and evals never use the app's database (`~/.capri/data/`). Each test process uses its own temporary folder, which is deleted afterwards. For evals, its database has the agent's LLM server from `LLM_BASE_URL` and `LLM_API_KEY` in `.env`.
+The evals read their models from [tests/.test.env](tests/.test.env.example), not `.env`: the agents' LLM servers from `TASK_AGENT_*` and `CHAT_AGENT_*`, and the judge from `EVAL_JUDGE_*`. Agents call OpenAI-compatible APIs only. `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. Traces and PR diffs are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Plain `pytest` skips evals.
 
-Configure the judge with the `EVAL_JUDGE_*` settings in `.env` (see [.env.example](.env.example)). `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. Traces and PR diffs are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Plain `pytest` skips evals.
+Tests and evals never use the app's databases (`~/.capri/data/` and `~/.capri-dev/data/`). Each test process uses its own temporary folder, which is deleted afterwards.
 
 ## Sandbox cleanup
 
 Runs leave their folders behind, and sometimes a stopped Lima VM. Deleting a chat cleans up its sandbox right away. This command removes the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
 
-It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. If the app uses a different `.env`, set `CAPRI_ENV_FILE` to that file first.
+It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. It cleans up the installed app's `~/.capri`. For the dev app's, set `CAPRI_DATA_DIR=~/.capri-dev` first.
 
 ```sh
 uv run cleanup-sandboxes           # preview
