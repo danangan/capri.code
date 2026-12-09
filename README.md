@@ -36,3 +36,7 @@ Every task and chat gets its own little sandbox VM to play in. It only sees its 
 - [ui/README.md](ui/README.md) — the desktop app
 - [backend/README.md](backend/README.md) — the API, worker and evals
 - [build/README.md](build/README.md) — packaging, signing and releases
+
+## License
+
+MIT, so go wild. See [LICENSE](LICENSE).

@@ -3,6 +3,7 @@ name = "capri"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "Danang Nur", email = "danang.arbansa@gmail.com" }
 ]

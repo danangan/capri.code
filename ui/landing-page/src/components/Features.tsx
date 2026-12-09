@@ -83,7 +83,7 @@ export function Features() {
               Got chores? <span className="text-primary">Hand them over.</span>
             </h2>
             <p className="text-muted-foreground mt-2 text-sm">
-              Grab it on GitHub. Bring your own model.
+              Free and MIT licensed. Bring your own model.
             </p>
           </div>
           <Button size="lg" asChild className="neon-glow">
