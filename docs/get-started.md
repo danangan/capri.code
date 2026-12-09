@@ -62,7 +62,7 @@ Tasks are for work you want done in the background, once or on a schedule.
 1. Click **New task**.
 2. Pick **Repositories** (optional) and a **Type**:
    - **One-time** runs right away.
-   - **Scheduled** runs hourly, daily, weekly or monthly. The worker keeps going after you close the window, but naps while your Mac sleeps.
+   - **Scheduled** runs every few minutes, hourly, daily, weekly or monthly. The worker keeps going after you close the window, but naps while your Mac sleeps.
 3. Write the **Instruction**, like "Bump the minor versions of our npm dependencies and fix whatever breaks". Be as specific as you'd be with a teammate.
 4. Optionally add a **Title**, a **Timeout** and a **System prompt** to give the agent a role or an output format.
 5. Create it.

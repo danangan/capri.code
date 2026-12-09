@@ -146,7 +146,7 @@ def test_repositories_are_optional_as_when_creating(client, task_store, system_p
         {"system_prompt": " "},
         {"model": ""},
         {"repos": ["not a repo"]},
-        {"schedule": "* * * * *"},
+        {"schedule": "*/60 * * * *"},
         {"timezone": "Mars/Base"},
     ],
 )

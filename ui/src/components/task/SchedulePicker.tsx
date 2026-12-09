@@ -6,12 +6,14 @@ import { describeCron, LAST_DAY, toCron, WEEKDAYS, type Frequency, type Schedule
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 
 const FREQUENCIES: { value: Frequency; label: string }[] = [
+  { value: 'minutes', label: 'Minutes' },
   { value: 'hourly', label: 'Hourly' },
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
 ]
 
+const INTERVALS = [1, 5, 10, 15, 20, 30]
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5)
 const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => String(i + 1))
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
@@ -79,7 +81,22 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
             </NativeSelect>
           </div>
         )}
-        {value.frequency === 'hourly' ? (
+        {value.frequency === 'minutes' ? (
+          <div className="grid gap-2">
+            <Label htmlFor="schedule-interval">Every</Label>
+            <NativeSelect
+              id="schedule-interval"
+              value={value.interval}
+              onChange={(e) => update({ interval: Number(e.target.value) })}
+            >
+              {INTERVALS.map((interval) => (
+                <option key={interval} value={interval}>
+                  {interval === 1 ? 'minute' : `${interval} minutes`}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        ) : value.frequency === 'hourly' ? (
           <div className="grid gap-2">
             <Label htmlFor="schedule-minute">Minutes past the hour</Label>
             <NativeSelect
@@ -108,7 +125,7 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
           </div>
         )}
       </div>
-      {(value.frequency === 'hourly' || value.time) && (
+      {(value.frequency === 'minutes' || value.frequency === 'hourly' || value.time) && (
         <p className="text-muted-foreground text-sm">
           {describeCron(toCron(value))} ({timezone})
         </p>

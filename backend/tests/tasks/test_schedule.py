@@ -55,6 +55,9 @@ def is_in_future(task):
         ("0 9 * * 0", "2026-12-01T10:00", "2026-12-06T09:00"),
         ("0 9 28 * *", "2026-12-28T09:00", "2027-01-28T09:00"),
         ("0 9 L * *", "2027-01-31T09:00", "2027-02-28T09:00"),
+        ("* * * * *", "2026-12-01T10:16", "2026-12-01T10:17"),
+        ("*/15 * * * *", "2026-12-01T10:16", "2026-12-01T10:30"),
+        ("*/30 * * * *", "2026-12-01T10:45", "2026-12-01T11:00"),
     ],
 )
 def test_next_run(cron, after, expected):
@@ -74,8 +77,9 @@ def test_next_run_keeps_its_local_time_when_the_clocks_change():
 @pytest.mark.parametrize(
     "change",
     [
-        {"schedule": "* * * * *"},
-        {"schedule": "*/30 * * * *"},
+        {"schedule": "*/0 * * * *"},
+        {"schedule": "*/60 * * * *"},
+        {"schedule": "5/15 * * * *"},
         {"schedule": "0,30 * * * *"},
         {"schedule": "0 0 9 * * *"},
         {"schedule": "0 9 1 1 *"},
@@ -91,6 +95,13 @@ def test_api_rejects_invalid_schedules(client, task_store, change):
     assert client.post("/tasks", json=body | change).status_code == 422
     assert task_store.tasks == []
     assert client.post("/tasks", json=body).status_code == 202
+
+
+@pytest.mark.parametrize("schedule", ["* * * * *", "*/15 * * * *", "*/30 * * * *"])
+def test_api_accepts_minute_schedules(client, task_store, schedule):
+    body = TASK | {"schedule": schedule}
+    assert client.post("/tasks", json=body).status_code == 202
+    assert task_store.tasks == [TaskDTO(**body)]
 
 
 def test_scheduled_task_waits_until_it_is_due(tasks, runs, make_due):

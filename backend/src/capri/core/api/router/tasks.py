@@ -57,7 +57,7 @@ class Task(BaseModel):
     )
     schedule: CronSchedule | None = Field(
         default=None,
-        description="Cron schedule, at most hourly. Runs once, right away, if omitted",
+        description="Cron schedule, down to every minute. Runs once, right away, if omitted",
     )
     timezone: Timezone = Field(
         default="UTC", description="IANA time zone of the schedule"
