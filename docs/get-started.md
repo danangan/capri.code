@@ -7,7 +7,7 @@ Let's get capri up and running. It takes about ten minutes, most of it waiting f
 You'll need a Mac, with Apple silicon or Intel.
 
 1. Install [Lima](https://lima-vm.io), which runs the sandbox VMs: `brew install lima`.
-2. Grab the latest `.dmg` for your Mac from the [GitHub releases](https://github.com/danangan/loom.code/releases): `arm64` for Apple silicon, `x64` for Intel. Then install it like any other app.
+2. Grab the latest `.dmg` for your Mac from the [GitHub releases](https://github.com/danangan/capri.code/releases): `arm64` for Apple silicon, `x64` for Intel. Then install it like any other app.
 3. Open capri.
 
 Prefer building it yourself? See [development.md](development.md).
@@ -49,11 +49,15 @@ The agent's commands then find each one in the environment, so a task or chat ca
 
 Want the agent to talk to Jira, Linear or your own API? Go to **Settings → API integrations**, add a name, a description (so the agent knows when to use it), a base URL and a secret. The agent calls it with curl, and never sees the secret.
 
+### Skills (optional)
+
+Skills are little instruction files for certain kinds of work. If you have some, open **Skills** in the sidebar, add the folder that holds them, and capri will pick one up when it fits. Skills can tell the agent to run commands, so only add ones from people you trust, and read them first.
+
 ## 3. Chat with it
 
 Chats are for back-and-forth work: asking questions about a codebase, planning a change, or making one together.
 
-1. Click **New chat**.
+1. Click **New chat** in the sidebar.
 2. Optionally pick **Repositories** and a model.
 3. Type your message and send it.
 
@@ -61,18 +65,18 @@ A few things to know:
 
 - The agent works in the chat's own sandbox. Files in its folder stick around between replies, but anything installed outside it doesn't.
 - Hit **Stop** to cut a reply short.
-- Rename or delete a chat from its **⋯** menu, or from the **⋯** next to it in the sidebar.
+- Use the **⋯** menu on a chat to rename or delete it, or the **⋯** next to it in the sidebar. You can also pin a chat there so it stays handy.
 
 ## 4. Hand it a task
 
 Tasks are for work you want done in the background, once or on a schedule.
 
-1. Click **New task**.
+1. Click **New task** in the sidebar.
 2. Pick **Repositories** (optional) and a **Type**:
    - **One-time** runs right away.
    - **Scheduled** runs every few minutes or hours, daily, or weekly on the days you pick. Every few minutes or hours counts from :00 or 00:00, not from when you save it. Schedules only run while capri is open, and nap while your Mac sleeps. Anything that came due while it was closed runs once when you open it.
 3. Write the **Instruction**, like "Bump the minor versions of our npm dependencies and fix whatever breaks". Be as specific as you'd be with a teammate.
-4. Optionally add a **Title**, a **Timeout** and a **System prompt** to give the agent a role or an output format.
+4. Optionally open **Advanced** to set a **Timeout** (in minutes) or a **System prompt** to give the agent a role or an output format. You can also add a **Title** to make the task easier to spot.
 5. Create it.
 
 When the task changes code, it pushes a `capri/<short-name>` branch and opens a draft pull request if you asked for one. It never pushes to your default branch.
@@ -87,8 +91,9 @@ From the task page you can:
 - **Retry** a failed or cancelled run, or **Run again** after a successful one.
 - **Disable** a scheduled task to pause it, and **Enable** it to pick back up.
 - **Edit** the task, or delete it from the **⋯** menu.
+- Pin a task from the sidebar's **⋯** menu so it stays at the top.
 
-**Tasks** in the sidebar lists everything, with search and status filters.
+**Tasks** in the sidebar lists everything, with search and status filters. You can also control how many tasks run at once under **Settings → General** (**Tasks at once**, up to 5).
 
 ## Watching what it costs
 
