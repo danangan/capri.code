@@ -6,11 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
 	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
 // A fixed guest path, so the agent never sees the host username
@@ -41,6 +44,20 @@ func trimDot(name string) string {
 type LimaSandboxProvider struct {
 	WorkspaceDir     string
 	VMInstancePrefix string
+
+	secretsLock sync.Mutex
+	secrets     []agent.SecretEnv
+}
+
+// SetSecretEnv is what each command finds in its environment, for the next commands.
+// Replacing them is safe: RunCommand holds the lock while it reads them.
+func (p *LimaSandboxProvider) SetSecretEnv(secrets []agent.SecretEnv) {
+	sorted := make([]agent.SecretEnv, len(secrets))
+	copy(sorted, secrets)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+	p.secretsLock.Lock()
+	defer p.secretsLock.Unlock()
+	p.secrets = sorted
 }
 
 func NewLimaSandboxProvider() (*LimaSandboxProvider, error) {
@@ -97,12 +114,18 @@ func (p *LimaSandboxProvider) Create(id string) error {
 }
 
 func (p *LimaSandboxProvider) RunCommand(ctx context.Context, id string, command string) agent.CommandResult {
+	// The same secrets for the shell and for the redaction, as the next reply or run
+	// may set its own
+	p.secretsLock.Lock()
+	secrets := append([]agent.SecretEnv(nil), p.secrets...)
+	p.secretsLock.Unlock()
 	execCommand := exec.CommandContext(ctx, "limactl", "shell",
 		"--workdir="+p.guestWorkspace(id), p.name(id),
-		"sudo", "--set-home", "bash", "-lc", command)
+		"sudo", "--set-home", "bash", "-lc", withSecrets(secrets, command))
 	var stdout, stderr strings.Builder
 	execCommand.Stdout = &stdout
 	execCommand.Stderr = &stderr
+	execCommand.Stdin = strings.NewReader(prelude(secrets))
 	err := execCommand.Run()
 	code := 0
 	if err != nil {
@@ -113,7 +136,53 @@ func (p *LimaSandboxProvider) RunCommand(ctx context.Context, id string, command
 			stderr.WriteString(err.Error())
 		}
 	}
-	return agent.CommandResult{ReturnCode: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	// Before the values go anywhere they aren't meant to, such as a file that outlives
+	// the run
+	return agent.CommandResult{
+		ReturnCode: code,
+		Stdout:     security.RedactValues(stdout.String(), secretValues(secrets)),
+		Stderr:     security.RedactValues(stderr.String(), secretValues(secrets)),
+	}
+}
+
+// withSecrets reads the secrets from stdin, which only this command's shell sees, and
+// not from the command line, which ps would show. They're unset first, so a command
+// that leaves something running in the background, such as a server, doesn't keep them.
+func withSecrets(secrets []agent.SecretEnv, command string) string {
+	if len(secrets) == 0 {
+		return command
+	}
+	names := make([]string, 0, len(secrets))
+	for _, secret := range secrets {
+		names = append(names, secret.Name)
+	}
+	// Not &&, so a line that fails, such as a name the shell refuses, doesn't stop the
+	// command from running
+	return `eval "$(cat)"; unset ` + strings.Join(names, " ") + `; ` + command
+}
+
+// prelude is the shell that sets the secrets, without any output, so it can't land in
+// the command's own.
+func prelude(secrets []agent.SecretEnv) string {
+	var script strings.Builder
+	for _, secret := range secrets {
+		script.WriteString("export " + secret.Name + "=" + quoteForShell(secret.Value) + "\n")
+	}
+	return script.String()
+}
+
+func secretValues(secrets []agent.SecretEnv) []string {
+	values := make([]string, 0, len(secrets))
+	for _, secret := range secrets {
+		if secret.Value != "" {
+			values = append(values, secret.Value)
+		}
+	}
+	return values
+}
+
+func quoteForShell(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 func (p *LimaSandboxProvider) Stop(id string) error {

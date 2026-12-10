@@ -31,6 +31,7 @@ var (
 	ResultsPrompt         = prompt("RESULTS_PROMPT")
 	IntegrationPrompt     = prompt("INTEGRATION_PROMPT")
 	SkillPrompt           = prompt("SKILL_PROMPT")
+	SecretPrompt          = prompt("SECRET_PROMPT")
 	TaskRepoPrompt        = prompt("TASK_REPO_PROMPT")
 	TaskReposPrompt       = prompt("TASK_REPOS_PROMPT")
 	ChatPrompt            = prompt("CHAT_PROMPT")
@@ -46,6 +47,29 @@ func FillPrompt(template string, values map[string]string) string {
 		template = strings.ReplaceAll(template, "{"+name+"}", value)
 	}
 	return template
+}
+
+// SecretsPrompt names the environment variables the sandbox's commands find, and
+// nothing else, so the system prompt can say what the agent has without the values
+// reaching the model.
+func SecretsPrompt(secrets []SecretEnv) string {
+	if len(secrets) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(secrets))
+	for _, secret := range secrets {
+		names = append(names, secret.Name)
+	}
+	return FillPrompt(SecretPrompt, map[string]string{"names": strings.Join(names, ", ")})
+}
+
+// SecretsPromptFor names the variables only when the sandbox's commands get them, which
+// the workspace provider's don't.
+func SecretsPromptFor(provider SandboxProvider, secrets []SecretEnv) string {
+	if _, ok := provider.(KeyValueProvider); !ok {
+		return ""
+	}
+	return SecretsPrompt(secrets)
 }
 
 // JoinPrompts builds the system prompt: BasePrompt comes first and states its own

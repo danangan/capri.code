@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -29,4 +30,40 @@ func TestJoinPromptsLeavesOutSkillsWithoutAny(t *testing.T) {
 	if got := JoinPrompts(nil, "", nil, nil); strings.Contains(got, "find_skills") {
 		t.Fatalf("the prompt mentions skills when there are none:\n%s", got)
 	}
+}
+
+// The agent needs the names to use them, and must never be given the values.
+func TestSecretsPromptNamesTheVariablesWithoutValues(t *testing.T) {
+	got := SecretsPrompt([]SecretEnv{{Name: "OPENAI_API_KEY", Value: "sk-test-value"}})
+	if !strings.Contains(got, "OPENAI_API_KEY") {
+		t.Fatalf("the prompt doesn't name the variable:\n%s", got)
+	}
+	if strings.Contains(got, "sk-test-value") {
+		t.Fatalf("the prompt has the value:\n%s", got)
+	}
+}
+
+func TestSecretsPromptIsLeftOutWithoutSecrets(t *testing.T) {
+	if got := SecretsPrompt(nil); got != "" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// The workspace provider's commands run on the user's computer, where the secrets are
+// never set, so the agent isn't told they are.
+func TestSecretsPromptForLeavesThemOutWithoutASandbox(t *testing.T) {
+	secrets := []SecretEnv{{Name: "OPENAI_API_KEY", Value: "sk-test-value"}}
+	if got := SecretsPromptFor(promptTestProvider{}, secrets); got != "" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A sandbox that runs the command somewhere else, without the secrets.
+type promptTestProvider struct{}
+
+func (promptTestProvider) Instructions() string { return "" }
+func (promptTestProvider) Create(string) error  { return nil }
+func (promptTestProvider) Stop(string) error    { return nil }
+func (promptTestProvider) RunCommand(context.Context, string, string) CommandResult {
+	return CommandResult{}
 }

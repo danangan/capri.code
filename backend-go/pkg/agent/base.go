@@ -73,7 +73,7 @@ func (a *Agent) Run(
 		}
 		for _, call := range answer.ToolCalls {
 			if onStep != nil {
-				onStep(describeCall(call))
+				onStep(describeCall(call, a.secretValues()))
 			}
 		}
 
@@ -87,7 +87,22 @@ func (a *Agent) Run(
 	}
 }
 
-func describeCall(call llm.ToolCall) string {
+// secretValues is what the sandbox's commands find in their environment. A chat agent
+// keeps its context across replies, so they're read each time.
+func (a *Agent) secretValues() []string {
+	values := []string{}
+	if a.Context == nil {
+		return values
+	}
+	for _, secret := range a.Context.Secrets {
+		if secret.Value != "" {
+			values = append(values, secret.Value)
+		}
+	}
+	return values
+}
+
+func describeCall(call llm.ToolCall, secrets []string) string {
 	var args map[string]any
 	_ = json.Unmarshal([]byte(call.Args), &args)
 	var values []string
@@ -96,7 +111,8 @@ func describeCall(call llm.ToolCall) string {
 			values = append(values, text)
 		}
 	}
-	description := security.Redact(strings.TrimSpace(call.Name + " " + strings.Join(values, " ")))
+	description := security.RedactValues(strings.TrimSpace(call.Name+" "+strings.Join(values, " ")), secrets)
+	description = security.Redact(description)
 	if len(description) > 300 {
 		description = description[:300]
 	}
@@ -148,7 +164,9 @@ func (a *Agent) runTool(ctx context.Context, call llm.ToolCall, maxChars int) ll
 		}
 		return toolMessage("Error: "+err.Error(), true)
 	}
-	// Remove secrets before the model, and the logs, see it
+	// Remove secrets before the model, and the logs, see it. The saved ones too, since
+	// a command may print one in a format Redact doesn't know
+	output = security.RedactValues(output, a.secretValues())
 	output = security.Redact(output)
 	output = truncateToolOutput(output, maxChars)
 	return toolMessage(output, false)

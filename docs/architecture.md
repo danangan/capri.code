@@ -39,7 +39,7 @@ flowchart TB
 | Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
 | Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent, worker. Secrets encrypted at rest. |
 | API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
-| Secrets | [pkg/agent_secret](../backend-go/pkg/agent_secret) | Values saved under `Settings → Secrets`, each named like an environment variable, with an encrypted value. Only added and changed here; nothing hands them to the sandbox yet. |
+| Secrets | [pkg/agent_secret](../backend-go/pkg/agent_secret) | Values saved under `Settings → Secrets`, each named like an environment variable, with an encrypted value. `Environment()` is what the sandbox's commands find, and the system prompt names each without its value. |
 | Skills | [pkg/skills](../backend-go/pkg/skills) | Indexes the `SKILL.md` files in folders the user picks. The agent lists, searches and reads them with `list_all_skills`, `find_skills` and `load_skills`. |
 | Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
 | Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
@@ -199,6 +199,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 - A task run closes its `AgentContext` ([context.go](../backend-go/pkg/agent/context.go)) when it ends. `Close` sets `Closed`, so no new sandbox can start, then calls `provider.Stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.
 - Deleting a chat deletes its sandbox: `ChatService.DeleteChat` calls `DeleteSandbox` ([provider.go](../backend-go/pkg/sandbox/provider.go)), which discards the VM in any state, then removes the workspace folder. A cleanup failure is logged, not raised; `cleanup-sandboxes` is the backstop.
+- The saved secrets go to the provider just before it creates the sandbox, from `AgentContext.Secrets`, which the worker fills when a run starts and `ChatService` when it builds an agent. The workspace provider doesn't set them, since its commands run on the user's computer.
 
 ### Lima provider
 
@@ -208,6 +209,7 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 - VM name: `<namespace>-sandbox-<first 12 chars of id>`, the namespace being the data dir's name without its dot (`capri`, or `capri-dev` in development). The truncation keeps Lima's Unix socket path under macOS's 104-character limit.
 - `Create`: `limactl clone --mount-only=<workspace>:w --set=.mounts[0].mountPoint=<guest-workspace> <base-vm> <name>`, then `limactl start`. Only the workspace is mounted, writable.
 - `RunCommand`: `limactl shell --workdir=<guest-workspace> <name> sudo --set-home bash -lc <command>`, with its output captured. Commands run as root.
+- The saved secrets reach that shell over stdin, as `export NAME='value'`, which the command's shell evaluates before it runs the command and then unsets. So they aren't in the command line, which `ps` shows, and a process the command leaves running in the background doesn't keep them. A value the output holds is replaced with `security.RedactValues` before the agent sees it, as well as by `security.Redact`.
 - `Stop`: `limactl stop`, then always `limactl delete --force`.
 - `Discard`: `limactl delete --force` in any state, then `DiscardUnfinishedBuild()`.
 

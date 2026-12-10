@@ -55,6 +55,7 @@ func NewChatAgent(
 	integrations []api_integration.ApiIntegration,
 	skillList []skills.Skill,
 	gitBaseURL, apiBaseURL string,
+	secrets []SecretEnv,
 ) *ChatAgent {
 	repo := ""
 	if len(repos) > 0 {
@@ -84,7 +85,7 @@ func NewChatAgent(
 			"git_base_url": baseURLs["git_base_url"], "api_base_url": baseURLs["api_base_url"],
 		})
 	}
-	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList)
+	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, SecretsPromptFor(sandboxProvider, secrets))
 
 	headers := map[string]string{}
 	if strings.Contains(strings.ToLower(config.APIURL), "opencode") {
@@ -94,6 +95,7 @@ func NewChatAgent(
 	chatModel.Headers = headers
 
 	context := AgentContextScope(chatID, repo, gitHelper, sandboxProvider, baseBranch)
+	context.Secrets = secrets
 	return &ChatAgent{
 		ChatID: chatID, Repo: repo, BaseBranch: baseBranch, Model: model,
 		Config: config, Context: context, chatModel: chatModel,

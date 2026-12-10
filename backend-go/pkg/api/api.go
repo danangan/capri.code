@@ -77,7 +77,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		return nil, err
 	}
 	chatService := chats.NewChatService(
-		chatStore, userConfigStore, github, integrationService, skillStore,
+		chatStore, userConfigStore, github, integrationService, agentSecretService, skillStore,
 		contextWindows.Get, configuration.Debug,
 	)
 

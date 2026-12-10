@@ -1,6 +1,6 @@
 # Secrets
 
-A user saves values under environment variable names, with what each is for, so the agent's commands can find them without the user pasting them into a task. The value is saved encrypted and never shown again. Nothing hands the values to the agent yet.
+A user saves values under environment variable names, with what each is for, so the agent's commands can find them without the user pasting them into a task. The value is saved encrypted and never shown again. The agent's commands then find each one in the environment of its sandbox.
 
 ## Sub-features
 
@@ -10,6 +10,7 @@ A user saves values under environment variable names, with what each is for, so 
 - `secret-edit` changes the name and the description without a value, and replaces the value with one.
 - `secret-duplicate` refuses a name another one has.
 - `secret-delete` deletes one, after confirmation.
+- `secret-needs-sandbox` says the secrets aren't used while the sandbox is off, and turns off with it on.
 
 ## How to get to it (user POV)
 
@@ -34,6 +35,7 @@ Steps:
 
 ## Gotchas
 
-- Nothing gives the values to the agent's commands yet, so a task can't find them. Only the saved data and this page are covered.
+- The page's warning shows only while the sandbox is off, so check it with the sandbox off, then on.
+- A task's commands finding a secret is the agent's prompting, not this page: this page covers the saved data and the UI.
 - The confirmation's `Delete` button has the same name as the button that opens it. Wait for the question before choosing it.
 - A saved secret's field shows the saved-value placeholder. Leaving it empty keeps the value; it isn't cleared.

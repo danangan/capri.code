@@ -1,5 +1,17 @@
 package agent_secret
 
+import (
+	"log"
+	"regexp"
+
+	"github.com/danangan/capri/backend-go/pkg/agent"
+)
+
+// ShellName is a name a shell sets: a letter or an underscore, then letters, digits and
+// underscores. The API takes a wider one, which an import or an older version may have
+// saved.
+var ShellName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+
 // AgentSecretNotFoundError means the secret doesn't exist.
 type AgentSecretNotFoundError struct{}
 
@@ -19,10 +31,22 @@ func (s *AgentSecretService) ListSecrets() ([]AgentSecretRow, error) {
 	return s.Store.ListSecrets()
 }
 
-// ListForSandbox has the secrets' values, for the environment the agent's commands
-// run in.
-func (s *AgentSecretService) ListForSandbox() ([]NewAgentSecret, error) {
-	return s.Store.ListWithValues()
+// Environment is the secrets as the agent's sandbox gets them, with their values. A
+// name the shell can't set is left out, with a log line.
+func (s *AgentSecretService) Environment() ([]agent.SecretEnv, error) {
+	secrets, err := s.Store.ListWithValues()
+	if err != nil {
+		return nil, err
+	}
+	environment := make([]agent.SecretEnv, 0, len(secrets))
+	for _, secret := range secrets {
+		if !ShellName.MatchString(secret.Name) {
+			log.Printf("Leaving out the secret %q, since a shell can't set that name", secret.Name)
+			continue
+		}
+		environment = append(environment, agent.SecretEnv{Name: secret.Name, Value: secret.Value})
+	}
+	return environment, nil
 }
 
 func (s *AgentSecretService) Create(secret NewAgentSecret) (*AgentSecretRow, error) {

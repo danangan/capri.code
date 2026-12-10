@@ -39,6 +39,16 @@ func Redact(text string) string {
 	return redactWith(text, patterns)
 }
 
+// RedactValues replaces these exact values, such as the secrets the user saved in
+// Settings, wherever they appear. Redact only knows well-known formats, so a value it
+// doesn't recognize, such as a password, would otherwise reach the model.
+func RedactValues(text string, values []string) string {
+	for _, value := range values {
+		text = strings.ReplaceAll(text, value, Placeholder)
+	}
+	return text
+}
+
 // RedactLog is for text or JSON that's only read by people, so it removes more.
 func RedactLog(value any) any {
 	switch typed := value.(type) {

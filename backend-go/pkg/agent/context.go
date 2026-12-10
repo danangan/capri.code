@@ -22,6 +22,20 @@ type SandboxProvider interface {
 	RunCommand(ctx context.Context, id string, command string) CommandResult
 }
 
+// SecretEnv is a secret the user saved in Settings, which the sandbox's commands find
+// as an environment variable. Its value never reaches the agent.
+type SecretEnv struct {
+	Name  string
+	Value string
+}
+
+// KeyValueProvider is a sandbox that hands its commands the secrets as environment
+// variables. The workspace one doesn't, since its commands run on the user's computer,
+// where the agent could read what it shouldn't.
+type KeyValueProvider interface {
+	SetSecretEnv([]SecretEnv)
+}
+
 // GitHelper is the protocol the GitHub helper implements.
 type GitHelper interface {
 	Request(method, url string, payload any) (any, error)
@@ -41,7 +55,10 @@ type AgentContext struct {
 	// Set by Close, after which no sandbox may be created
 	Closed bool
 	// Todos is the agent's todo list, from the write_todos tool.
-	Todos       []map[string]any
+	Todos []map[string]any
+	// Secrets are what the sandbox's commands find in the environment, as the user
+	// saved them when this run or reply started, without their values.
+	Secrets     []SecretEnv
 	SandboxLock sync.Mutex
 }
 

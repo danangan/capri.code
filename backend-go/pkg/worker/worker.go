@@ -14,6 +14,7 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
 	"github.com/danangan/capri/backend-go/pkg/agent/tools"
+	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
 	"github.com/danangan/capri/backend-go/pkg/config"
 	"github.com/danangan/capri/backend-go/pkg/db"
@@ -273,6 +274,14 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	if err != nil {
 		return nil, err
 	}
+	secretStore, err := agent_secret.NewAgentSecretStore(path, cipher)
+	if err != nil {
+		return nil, err
+	}
+	secrets, err := agent_secret.NewAgentSecretService(secretStore).Environment()
+	if err != nil {
+		return nil, err
+	}
 	skillStore, err := skills.NewSkillStore(path)
 	if err != nil {
 		return nil, err
@@ -289,7 +298,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 		run.ID, *run.Model, run.Repos, run.Instruction, llmConfig, contextWindow,
 		gitHelper, sandboxProvider, run.SystemPrompt, w.Config.Debug,
 		"https://github.com", "https://api.github.com", integrations, skillList,
-		run.History, agentTools,
+		run.History, agentTools, secrets,
 	), nil
 }
 
