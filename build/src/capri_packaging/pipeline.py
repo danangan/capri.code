@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import plistlib
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 BUNDLE_DIR = Path("ui/src-tauri/target/release/bundle/macos")
@@ -120,6 +122,63 @@ def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> Non
     run(["pnpm", "tauri", "build", "--bundles", "app"], cwd=ui, env=env)
 
 
+def write_updater_manifest(
+    directory: Path, *, repository: str, tag: str, version: str
+) -> Path:
+    """Write the static Tauri manifest for the signed macOS updater assets."""
+    platforms = {}
+    for archive in directory.glob("*.tar.gz"):
+        arch = archive.name.removesuffix(".tar.gz").rsplit("-", 1)[-1]
+        target = {
+            "arm64": "darwin-aarch64-app",
+            "x64": "darwin-x86_64-app",
+        }.get(arch)
+        if target is None:
+            raise BuildError(f"unknown updater architecture: {archive}")
+        signature = base64.b64encode(
+            archive.with_suffix(archive.suffix + ".sig").read_bytes()
+        ).decode()
+        platforms[target] = {
+            "signature": signature,
+            "url": f"https://github.com/{repository}/releases/download/{tag}/{archive.name}",
+        }
+    if set(platforms) != {"darwin-aarch64-app", "darwin-x86_64-app"}:
+        raise BuildError("both macOS updater archives and signatures are required")
+    manifest = {
+        "version": version,
+        "notes": f"See the Capri {version} release notes on GitHub.",
+        "pub_date": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "platforms": platforms,
+    }
+    path = directory / "latest.json"
+    path.write_text(json.dumps(manifest, indent=2) + "\n")
+    return path
+
+
+def updater_asset_name(app: App) -> str:
+    return f"{app.stem}.tar.gz"
+
+
+def sign_updater_archive(app: App, output: Path, *, repo: Path) -> Path:
+    """Archive and sign the exact app after its Apple signature is final."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    run(["tar", "-czf", str(output), "-C", str(app.path.parent), app.path.name])
+    run(
+        [
+            "pnpm",
+            "tauri",
+            "signer",
+            "sign",
+            "--app-version",
+            app.version,
+            str(output),
+        ],
+        cwd=repo / "ui",
+        quiet=True,
+    )
+    return output
+
+
 def sign_app(app: App, identity: str) -> None:
     base = ["codesign", "--force"]
     if identity != "-":
@@ -214,11 +273,21 @@ def make_pkg(app: App, output: Path, *, signing_identity: str | None) -> Path:
 
 
 def run(
-    cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None
+    cmd: list[str],
+    *,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    quiet: bool = False,
 ) -> None:
     print("+", " ".join(cmd), flush=True)
     try:
-        subprocess.run(cmd, cwd=cwd, env=env, check=True)
+        subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            check=True,
+            stdout=subprocess.DEVNULL if quiet else None,
+        )
     except subprocess.CalledProcessError as exc:
         raise BuildError(
             f"command failed with exit code {exc.returncode}: {cmd[0]}"
