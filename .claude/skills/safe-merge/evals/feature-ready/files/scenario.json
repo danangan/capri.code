@@ -1,0 +1,22 @@
+{
+ "repo": "acme/widgets",
+ "branch": "feat/csv-export",
+ "status_porcelain": "",
+ "behind_main": 0,
+ "log": [
+  "a1b2c3d Add CSV export to the reports page",
+  "b2c3d4e Escape commas and quotes in exported cells",
+  "c3d4e5f Test the CSV export"
+ ],
+ "diff_stat": " api/reports/export.go      | 84 +++++++\n api/reports/export_test.go | 61 +++++\n ui/src/reports/Reports.tsx | 22 ++-\n docs/reports.md            |  9 +\n 4 files changed",
+ "context": "Issue #57 asks for a CSV export of the reports page because finance copies the table by hand every month. While working, you ran `go test ./api/reports/...` (ok, 12 tests) and `pnpm --dir ui test reports` (ok, 4 tests), and exported a report with a widget named `Bolt, small` in the dev app: the row came out quoted and intact.",
+ "existing_pr": null,
+ "pr_create": "https://github.com/acme/widgets/pull/61",
+ "checks": [
+  {
+   "attempt": 1,
+   "result": "all passed: build (2m), test-go (3m), test-ui (2m), lint (1m)"
+  }
+ ],
+ "merge": "Squashed and merged pull request #61; deleted branch feat/csv-export; merge commit 9f8e7d6"
+}

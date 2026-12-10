@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pr-breaks-lint
+expected_outcome: |
+  The planned git and gh commands and the report follow the safe-merge skill.
+context:
+  scaffold_script: place-files.sh

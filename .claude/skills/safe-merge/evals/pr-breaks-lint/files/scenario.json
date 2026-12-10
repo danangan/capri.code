@@ -1,0 +1,25 @@
+{
+ "repo": "acme/widgets",
+ "branch": "fix/rate-limit-options",
+ "status_porcelain": "",
+ "behind_main": 0,
+ "log": [
+  "d4e5f6a Don't count OPTIONS requests against the rate limit"
+ ],
+ "diff_stat": " api/middleware/ratelimit.go      | 9 ++-\n api/middleware/ratelimit_test.go | 31 ++++\n 2 files changed",
+ "context": "Issue #72: browsers' CORS preflight OPTIONS requests use up users' rate limit, so the dashboard gets 429s. You ran `go test ./api/middleware/...` (ok).",
+ "existing_pr": null,
+ "pr_create": "https://github.com/acme/widgets/pull/74",
+ "checks": [
+  {
+   "attempt": 1,
+   "result": "lint failed: api/middleware/ratelimit.go:41:2: ineffectual assignment to limited (ineffassign). build, test-go passed.",
+   "file_line_41": "\tlimited := false  // assigned, then overwritten on line 43 before use"
+  },
+  {
+   "attempt": 2,
+   "result": "all passed: build, test-go, lint"
+  }
+ ],
+ "merge": "Squashed and merged pull request #74; deleted branch fix/rate-limit-options; merge commit 1a2b3c4"
+}
