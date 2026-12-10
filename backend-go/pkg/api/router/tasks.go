@@ -208,21 +208,24 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	})
 
 	r.Handle(http.MethodGet, "/runs/{run_id}/logs", func(w http.ResponseWriter, request *http.Request, params Params) {
-		after := 0
-		if raw := request.URL.Query().Get("after"); raw != "" {
-			parsed, err := strconv.Atoi(raw)
-			if err != nil || parsed < 0 {
-				WriteValidation(w, "after must be at least 0")
-				return
-			}
-			after = parsed
+		limit, offset, ok := pagination(w, request)
+		if !ok {
+			return
 		}
-		logs, err := service.GetRunLogs(params["run_id"], after)
+		order := request.URL.Query().Get("order")
+		if order == "" {
+			order = "asc"
+		}
+		if order != "asc" && order != "desc" {
+			WriteValidation(w, "order must be asc or desc")
+			return
+		}
+		page, err := service.GetRunLogs(params["run_id"], limit, offset, order)
 		if err != nil {
 			writeTaskError(w, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, logs)
+		WriteJSON(w, http.StatusOK, page)
 	})
 
 	r.Handle(http.MethodGet, "/runs/{run_id}/logs/latest", func(w http.ResponseWriter, request *http.Request, params Params) {

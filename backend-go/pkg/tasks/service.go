@@ -311,15 +311,26 @@ func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextT
 	return s.RunStore.AddUsage(runID, inputTokens, outputTokens, contextTokens)
 }
 
-func (s *TaskService) GetRunLogs(runID string, after int) ([]map[string]any, error) {
-	run, err := s.RunStore.GetRun(runID)
+// GetRunLogs returns a page of the run's logs, oldest first unless order is "desc". The
+// page holds the run too, so the logs page can say which one they belong to. It doesn't
+// set the run's ContextWindow, which the logs page doesn't show.
+func (s *TaskService) GetRunLogs(
+	runID string,
+	limit, offset int,
+	order string,
+) (RunLogsPage, error) {
+	summary, err := s.RunStore.GetRunSummary(runID)
 	if err != nil {
-		return nil, err
+		return RunLogsPage{}, err
 	}
-	if run == nil {
-		return nil, &TaskNotFoundError{}
+	if summary == nil {
+		return RunLogsPage{}, &TaskNotFoundError{}
 	}
-	return s.RunStore.GetLogs(runID, after)
+	page, err := s.RunStore.GetLogPage(runID, limit, offset, order)
+	if err != nil {
+		return RunLogsPage{}, err
+	}
+	return RunLogsPage{Run: *summary, Page: page}, nil
 }
 
 // GetLatestRunLog returns the run's newest log, or nil if it has none.
