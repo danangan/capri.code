@@ -1,6 +1,6 @@
-import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { Ellipsis, Pencil, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { deleteChat, renameChat, type Chat } from '@/api'
+import { deleteChat, pinChat, renameChat, unpinChat, type Chat } from '@/api'
 import { DeleteDialog } from '@/components/common/DeleteButton'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Button } from '@/components/ui/button'
@@ -78,16 +78,26 @@ interface Props {
   chat: Chat
   onRenamed: () => Promise<void>
   onDeleted: () => void
+  onPinned: () => Promise<void>
 }
 
-export function ChatOptions({ chat, onRenamed, onDeleted }: Props) {
+export function ChatOptions({ chat, onRenamed, onDeleted, onPinned }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const { pending: pinning, error: pinError, run: runPin } = useAction()
 
   function choose(open: (open: boolean) => void) {
     setMenuOpen(false)
     open(true)
+  }
+
+  function togglePin() {
+    runPin(async () => {
+      await (chat.pinned ? unpinChat(chat.id) : pinChat(chat.id))
+      await onPinned()
+      setMenuOpen(false)
+    })
   }
 
   return (
@@ -102,6 +112,10 @@ export function ChatOptions({ chat, onRenamed, onDeleted }: Props) {
           <Button variant="ghost" size="sm" className="justify-start" onClick={() => choose(setRenaming)}>
             <Pencil /> Rename
           </Button>
+          <Button variant="ghost" size="sm" className="justify-start" disabled={pinning} onClick={togglePin}>
+            {chat.pinned ? <PinOff /> : <Pin />} {chat.pinned ? 'Unpin' : 'Pin'}
+          </Button>
+          {pinError && <ErrorAlert className="mx-1">{pinError}</ErrorAlert>}
           <Button
             variant="ghost"
             size="sm"
