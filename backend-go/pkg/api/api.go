@@ -24,6 +24,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/skills"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/danangan/capri/backend-go/pkg/usage"
 )
 
 const shutdownTimeoutSeconds = 5
@@ -100,6 +101,12 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	taskService := tasks.NewTaskService(taskStore, runStore)
 	taskService.ContextWindow = contextWindows.Get
 
+	usageStore, err := usage.NewStore(database)
+	if err != nil {
+		return nil, err
+	}
+	usageService := usage.NewUsageService(usageStore)
+
 	protected := router.New()
 	protected.Add(router.CreateChatRouter(chatService))
 	protected.Add(router.CreateConfigRouter(settings.NewSettingsService(userConfigStore)))
@@ -107,6 +114,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	protected.Add(router.CreateAgentSecretRouter(agentSecretService))
 	protected.Add(router.CreateSkillRouter(skillService))
 	protected.Add(router.CreateTaskRouter(taskService))
+	protected.Add(router.CreateUsageRouter(usageService))
 	protected.Add(router.CreateModelRouter(llmClient, contextWindows))
 	protected.Add(router.CreateRepositoryRouter(github))
 
