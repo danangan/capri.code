@@ -64,6 +64,8 @@ The **Usage** page in the sidebar adds up the tokens your tasks and chats used, 
 
 Choose the last **7 days**, **14 days** or **30 days**, and the chart follows. A day with no use is a zero bar rather than a gap, so a quiet day is easy to spot. The page asks the API ([api/router/usage.go](../backend-go/pkg/api/router/usage.go)) every 30 seconds, so a run that ends shows up without a reload. The total covers everything, whatever range you pick.
 
+Switching the range loads it right away, and until its numbers arrive the page keeps the last range's, dimmed, with **Loading the last 14 days…** in place of the subtitle, so you can tell the numbers on screen aren't the ones you asked for. A range that fails to load shows the retry instead.
+
 A task's runs count on the day each run started, not on the day the task was created, and a chat counts on the day you started it, with its tokens added as its replies go, so a long chat across midnight all lands on its first day.
 
 ## Settings
