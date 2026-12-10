@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+func strPtr(v string) *string { return &v }
+
 func TestDisabledTaskCanBeEnabledAndKeepsItOnUpdate(t *testing.T) {
 	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
 	if err != nil {
@@ -31,5 +33,147 @@ func TestDisabledTaskCanBeEnabledAndKeepsItOnUpdate(t *testing.T) {
 	task, err = store.GetTask(taskID)
 	if err != nil || task.Disabled || task.NextRunAt == nil || task.Status != TaskScheduled {
 		t.Fatalf("after enable: %+v, %v", task, err)
+	}
+}
+
+func TestUpdateTaskConvertingPendingOneTimeToScheduledNormalizesQueue(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Once", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil || task.Status != TaskPending || !task.Queued {
+		t.Fatalf("before update: %+v, %v", task, err)
+	}
+
+	schedule := "0 9 * * 1"
+	changed, err := store.UpdateTask(taskID, TaskDTO{
+		Instruction: "Once", Schedule: &schedule, Timezone: strPtr("UTC"), TimeoutMinutes: 5,
+	})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err = store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != TaskScheduled || task.Queued || task.Schedule == nil || task.NextRunAt == nil || task.Disabled {
+		t.Fatalf("after update: status=%s queued=%v schedule=%v next=%v disabled=%v", task.Status, task.Queued, task.Schedule, task.NextRunAt, task.Disabled)
+	}
+	startable, err := store.ListStartableTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(startable) != 0 {
+		t.Fatalf("startable = %+v", startable)
+	}
+}
+
+func TestUpdateTaskConvertingPendingOneTimeToDisabledScheduleNormalizesQueue(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Once", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule, disabled := "0 9 * * 1", true
+	changed, err := store.UpdateTask(taskID, TaskDTO{
+		Instruction: "Once", Schedule: &schedule, Timezone: strPtr("UTC"), Disabled: &disabled, TimeoutMinutes: 5,
+	})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Must not be left as disabled+queued/pending.
+	if task.Status != TaskScheduled || task.Queued || !task.Disabled || task.NextRunAt != nil {
+		t.Fatalf("after update: status=%s queued=%v disabled=%v next=%v", task.Status, task.Queued, task.Disabled, task.NextRunAt)
+	}
+
+	enabled, err := store.SetDisabled(taskID, false)
+	if err != nil || !enabled {
+		t.Fatalf("enable = %v, %v", enabled, err)
+	}
+	task, err = store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// After enabling it should follow normal schedule, not run immediately.
+	if task.Status != TaskScheduled || task.Queued || task.Disabled || task.NextRunAt == nil {
+		t.Fatalf("after enable: status=%s queued=%v disabled=%v next=%v", task.Status, task.Queued, task.Disabled, task.NextRunAt)
+	}
+	startable, err := store.ListStartableTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(startable) != 0 {
+		t.Fatalf("startable after enable = %+v", startable)
+	}
+}
+
+func TestUpdateTaskConvertingFinishedOneTimeToScheduledKeepsNonQueued(t *testing.T) {
+	shared := filepath.Join(t.TempDir(), "shared.db")
+	store, err := NewTaskStore(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewTaskService(store, runStore)
+
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Once", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := store.MarkStarted(taskID)
+	if err != nil || started == nil {
+		t.Fatalf("start: %+v %v", started, err)
+	}
+	runID, err := runStore.CreateRun(taskID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.FinishRun(runID, RunSuccess, strPtr("ok")); err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil || task.Queued || task.Status != TaskSuccess {
+		t.Fatalf("before convert: status=%s queued=%v err=%v", task.Status, task.Queued, err)
+	}
+
+	schedule := "0 9 * * 1"
+	changed, err := store.UpdateTask(taskID, TaskDTO{
+		Instruction: "Once", Schedule: &schedule, Timezone: strPtr("UTC"), TimeoutMinutes: 5,
+	})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err = store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Queued || task.Schedule == nil || task.NextRunAt == nil || task.Disabled {
+		t.Fatalf("after convert: status=%s queued=%v schedule=%v next=%v disabled=%v", task.Status, task.Queued, task.Schedule, task.NextRunAt, task.Disabled)
+	}
+	// Latest run status is preserved (same as before); the task is configured as scheduled.
+	if task.Status != TaskSuccess {
+		t.Fatalf("expected last run status preserved, got %s", task.Status)
+	}
+	startable, err := store.ListStartableTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(startable) != 0 {
+		t.Fatalf("startable = %+v", startable)
 	}
 }
