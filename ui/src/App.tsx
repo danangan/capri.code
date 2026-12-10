@@ -146,6 +146,7 @@ function App() {
   return (
     <>
       <AutoUpdater />
+      <QuitWarning />
       <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
         <Sidebar
           route={route}
