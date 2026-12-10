@@ -28,15 +28,37 @@ const firstLine = (text: string) => text.trim().split('\n', 1)[0].replace(/[*_`#
 
 const RESULTS_BLOCK = /```results\s*\n[\s\S]*?```/
 
-function RunTokens({ run }: { run: Run }) {
+/** What the LLM server reported, if anything. A run it didn't report usage for has none. */
+function tokenUsage(run: Run): string | null {
   if (run.input_tokens === 0 && run.output_tokens === 0) return null
   const percent = run.context_window > 0 ? Math.round((run.context_tokens / run.context_window) * 100) : null
+  const used = `${formatTokens(run.input_tokens)} in · ${formatTokens(run.output_tokens)} out tokens`
+  if (run.context_tokens === 0) return used
+  return `${used} · Context ${formatTokens(run.context_tokens)} of ${formatTokens(run.context_window)}${percent !== null ? ` (${percent}%)` : ''}`
+}
+
+/** The run's facts, one per line, so each can be read on its own. */
+function RunFacts({ run }: { run: Run }) {
+  const tokens = tokenUsage(run)
   return (
-    <p className="text-muted-foreground -mt-3 text-xs tabular-nums">
-      {formatTokens(run.input_tokens)} in · {formatTokens(run.output_tokens)} out tokens
-      {run.context_tokens > 0 &&
-        ` · Context ${formatTokens(run.context_tokens)} of ${formatTokens(run.context_window)}${percent !== null ? ` (${percent}%)` : ''}`}
-    </p>
+    <dl className="text-muted-foreground grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+      <dt>Started</dt>
+      <dd>{new Date(run.started_at).toLocaleString()}</dd>
+      {run.finished_at && (
+        <>
+          <dt>Elapsed time</dt>
+          <dd className="tabular-nums">{formatDuration(run.started_at, run.finished_at)}</dd>
+        </>
+      )}
+      <dt>Run ID</dt>
+      <dd className="font-mono break-all">{run.id}</dd>
+      {tokens && (
+        <>
+          <dt>Token usage</dt>
+          <dd className="tabular-nums">{tokens}</dd>
+        </>
+      )}
+    </dl>
   )
 }
 
@@ -85,18 +107,10 @@ export function RunItem({ taskId, run, active, defaultOpen }: Props) {
         <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
           {run.finished_at ? formatDuration(run.started_at, run.finished_at) : 'Running'}
         </span>
-        <span className="text-muted-foreground hidden shrink-0 font-mono text-xs sm:inline" title={run.id}>
-          {run.id.slice(0, 8)}
-        </span>
       </button>
       {open && (
         <div id={detailsId} className="grid min-w-0 gap-4 border-t px-4 pt-3 pb-4">
-          <p className="text-muted-foreground text-xs">
-            Started {new Date(run.started_at).toLocaleString()}
-            {run.finished_at && ` · Finished ${new Date(run.finished_at).toLocaleString()}`}
-            <span className="font-mono"> · {run.id}</span>
-          </p>
-          <RunTokens run={run} />
+          <RunFacts run={run} />
           <div className="flex flex-wrap items-center gap-2">
             {tabs.length > 0 && (
               <SegmentedControl
