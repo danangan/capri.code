@@ -24,8 +24,8 @@ export function Hero() {
           </h1>
 
           <p className="text-muted-foreground mt-6 max-w-xl text-base leading-7 sm:text-lg sm:leading-8">
-            Capri is your background software engineering friend. Ask it to triage issues, fix
-            bugs and much more. Privacy and security come first: all your data stays on your
+            Capri is desktop agent harness designed for software engineering work. Ask it to triage issues, fix
+            bugs, build features, maintain CI/CD pipeline, and much more. Privacy and security come first: all your data stays on your
             computer, and every agent runs in its own secure sandbox.
           </p>
 
