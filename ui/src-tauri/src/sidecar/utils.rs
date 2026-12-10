@@ -1,10 +1,10 @@
-//! Shared by the sidecars. They stop on SIGTERM. In development, `go run` passes it on to
-//! the backend it builds.
+//! Shared by the sidecars. They stop on SIGTERM.
 
 use std::{
     env,
     error::Error,
     fs, io,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -48,7 +48,8 @@ pub fn run_command(
     max_attempts: u32,
     initial_delay: Duration,
 ) -> JoinHandle<()> {
-    command.stdin(Stdio::null());
+    // Its own process group, so `stop` reaches its children too
+    command.stdin(Stdio::null()).process_group(0);
 
     thread::spawn(move || {
         let mut failures = 0;
@@ -94,12 +95,22 @@ pub fn run_command(
     })
 }
 
-/// Sends SIGTERM to the command `run_command` runs, and keeps it from starting it again.
-pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool) {
-    let pid = pid.lock().unwrap();
-    stopped.store(true, Ordering::SeqCst);
-    if let Some(pid) = *pid {
-        signal(pid as i32, libc::SIGTERM);
+/// Keeps `run_command` from starting the command again, sends it SIGTERM and waits for it
+/// to exit. Sends SIGKILL to its process group after `timeout`.
+pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool, timeout: Duration) {
+    let pid = {
+        let pid = pid.lock().unwrap();
+        stopped.store(true, Ordering::SeqCst);
+        *pid
+    };
+    let Some(pid) = pid else { return };
+    let pid = pid as i32;
+    // In development, `go run` is the leader and doesn't pass SIGTERM on to the backend.
+    // The built backend gets it alone, so commands it runs can finish shutting down.
+    let target = if tauri::is_dev() { -pid } else { pid };
+    signal(target, libc::SIGTERM);
+    if !wait_for(target, timeout) {
+        signal(-pid, libc::SIGKILL);
     }
 }
 
@@ -108,14 +119,22 @@ pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool) {
 pub fn terminate(pid: u32, timeout: Duration) {
     let pid = pid as i32;
     signal(pid, libc::SIGTERM);
+    if !wait_for(pid, timeout) {
+        signal(-pid, libc::SIGKILL);
+    }
+}
+
+/// Waits for the process, or process group if `pid` is negative, to exit. Returns whether
+/// it did within `timeout`.
+fn wait_for(pid: i32, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while signal(pid, 0) {
         if Instant::now() >= deadline {
-            signal(-pid, libc::SIGKILL);
-            return;
+            return false;
         }
         thread::sleep(Duration::from_millis(50));
     }
+    true
 }
 
 /// Sends `signal` to `pid`, or to a process group if it's negative. Returns whether the
@@ -183,6 +202,48 @@ fn binary_path() -> io::Result<PathBuf> {
 mod tests {
     use super::*;
 
+    /// As in development: the shell stands in for `go run`, and its child for the backend,
+    /// which takes a moment to shut down.
+    #[test]
+    fn stop_waits_for_the_process_group() {
+        let dir = env::temp_dir().join(format!("stop-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let done = dir.join("done");
+        let _ = fs::remove_file(&done);
+        let mut command = Command::new("sh");
+        command
+            .args([
+                "-c",
+                r#"sh -c 'trap "sleep 0.3; touch \"$0\"; exit 0" TERM; while :; do sleep 0.05; done' "$0"; wait"#,
+            ])
+            .arg(&done);
+
+        let pid: Arc<Mutex<Option<u32>>> = Arc::default();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let handle = run_command(
+            "test",
+            command,
+            pid.clone(),
+            stopped.clone(),
+            1,
+            Duration::from_millis(1),
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let leader = loop {
+            if let Some(pid) = *pid.lock().unwrap() {
+                break pid as i32;
+            }
+            assert!(Instant::now() < deadline, "it didn't start");
+            thread::sleep(Duration::from_millis(10));
+        };
+        thread::sleep(Duration::from_millis(200));
+
+        stop(&pid, &stopped, Duration::from_secs(5));
+        assert!(done.exists(), "stop returned before the child finished");
+        assert!(!signal(-leader, 0), "the process group is still running");
+        handle.join().unwrap();
+    }
+
     #[test]
     fn supervise_backs_off_and_gives_up() {
         let dir = env::temp_dir().join(format!("supervise-{}", std::process::id()));
@@ -212,7 +273,7 @@ mod tests {
     fn supervise_does_not_start_after_stop() {
         let pid = Arc::default();
         let stopped = Arc::new(AtomicBool::new(false));
-        stop(&pid, &stopped);
+        stop(&pid, &stopped, Duration::from_secs(1));
         let command = Command::new("true");
         run_command("test", command, pid, stopped, 3, Duration::from_millis(1))
             .join()

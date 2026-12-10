@@ -13,6 +13,8 @@ use super::{utils, Sidecar};
 const NAME: &str = "api";
 const MAX_ATTEMPTS: u32 = 5;
 const INITIAL_DELAY: Duration = Duration::from_secs(1);
+/// Longer than the API's own shutdown timeout in backend-go/pkg/api/api.go
+const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Must match backend-go/pkg/api/token.go
 const TOKEN_ENV: &str = "CAPRI_API_TOKEN";
 
@@ -79,8 +81,8 @@ impl Sidecar for Api {
         Ok(())
     }
 
-    fn stop(&self) {
-        utils::stop(&self.pid, &self.stopped);
+    fn stop(&self, _app: &AppHandle) {
+        utils::stop(&self.pid, &self.stopped, STOP_TIMEOUT);
     }
 }
 

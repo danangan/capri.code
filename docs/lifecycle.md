@@ -35,7 +35,7 @@ stateDiagram-v2
 | Agent error (LLM, bad settings) | `failed` with the redacted error | same |
 | User clicks **Stop** | The UI aborts the request; the reply is saved as `failed` with `The reply was stopped` | [liveReplies.ts](../ui/src/lib/liveReplies.ts), `ChatService.stream` |
 | User closes the chat page | Nothing changes. The reply keeps streaming in the background. | [liveReplies.ts](../ui/src/lib/liveReplies.ts) |
-| App quits or updates | The API gets SIGTERM and saves the reply as `interrupted`, then waits up to 5 seconds | `ChatService.Interrupt`, [api.go](../backend-go/pkg/api/api.go) |
+| App quits or updates | The app sends SIGTERM to the API and waits up to 10 seconds. The API saves the reply as `interrupted`, then waits up to 5 seconds for requests to finish. | `ChatService.Interrupt`, [api.go](../backend-go/pkg/api/api.go), [api.rs](../ui/src-tauri/src/sidecar/api.rs) |
 | API crashes | Nothing is saved: the user's message and the partial reply are lost, and the chat keeps its previous state. A new chat that crashes on its first reply is left with no messages. | |
 | **Retry** | Sends the last user message again | [Chat.tsx](../ui/src/components/chat/Chat.tsx) |
 | Change model or repos | State unchanged. The agent and its sandbox VM are replaced at the next reply. | `ChatService.getAgent` |
@@ -90,8 +90,7 @@ stateDiagram-v2
 | Cancel while `pending` | Leaves the queue. Goes back to the last run's status, or `cancelled` if it never ran. | `TaskStore.CancelTask` |
 | Cancel while `running` | `cancelling`, then `cancelled` once the agent finishes its current step | `TaskStore.CancelTask`, `TaskService.FinishRun` |
 | Cancel while `interrupted` | `cancelling`, then `cancelled` when the worker next starts | `TaskService.RecoverRuns` |
-| App quits | Nothing changes. The worker is a launchd agent and keeps running. | [worker.rs](../ui/src-tauri/src/sidecar/worker.rs) |
-| App updates, logout or shutdown | The worker gets SIGTERM: `interrupted`. It continues when the worker starts again. | `Worker.terminate`, `TaskService.InterruptRun` |
+| App quits, updates, logout or shutdown | The app removes the launchd agent, which sends the worker SIGTERM, and waits up to 5 seconds before SIGKILL: `interrupted`. It continues when the app opens again. | `Worker.terminate`, `TaskService.InterruptRun`, [worker.rs](../ui/src-tauri/src/sidecar/worker.rs) |
 | Worker crashes | Stays `running` until launchd restarts the worker, which marks it `interrupted` and continues it | `Worker.recoverRuns` |
 | Worker restarts | `interrupted` → `running`. The old sandbox is deleted, and the run continues from the messages saved after its last step with its full timeout. | `TaskService.RecoverRuns`, `resumeMessages` in [task.go](../backend-go/pkg/agent/task.go) |
 | Interrupted more than 3 times | `failed` | `TaskService.RecoverRuns` |

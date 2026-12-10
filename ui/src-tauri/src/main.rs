@@ -79,9 +79,12 @@ fn main() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             if let Some(state) = app.try_state::<AppState>() {
-                for sidecar in &state.sidecars {
-                    sidecar.stop();
-                }
+                // The app exits when this returns, so it waits for them
+                thread::scope(|scope| {
+                    for sidecar in &state.sidecars {
+                        scope.spawn(|| sidecar.stop(app));
+                    }
+                });
             }
         }
     });

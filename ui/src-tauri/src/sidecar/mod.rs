@@ -22,6 +22,7 @@ pub trait Sidecar: Send + Sync {
     /// upgraded.
     fn start(&self, app: &AppHandle) -> Result<(), Box<dyn Error>>;
 
-    /// Asks it to stop, without waiting.
-    fn stop(&self);
+    /// Sends it SIGTERM when the app quits, so it saves the reply or run in progress as
+    /// interrupted, and waits for it to exit.
+    fn stop(&self, app: &AppHandle);
 }

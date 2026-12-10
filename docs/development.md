@@ -23,7 +23,7 @@ Signing, notarization and GitHub releases live in [build/README.md](../build/REA
 
 ## Good to know
 
-- The worker runs as a launchd agent, so your schedules keep going after you close the window. It naps when your Mac sleeps or you log out.
+- The worker runs as a launchd agent while the app is open. Quitting the app stops it, and a run in progress picks up where it left off next time you open capri. It naps when your Mac sleeps.
 - Schedules run at most once a minute. If your Mac was asleep when a run was due, it runs once when it wakes up, with no pile of catch-up runs.
 - One run at a time, no juggling.
 - Tasks, chats and settings live in an encrypted SQLite database ([SQLCipher](https://github.com/sqlcipher/sqlcipher)) under `~/.capri/data`, with its key right next to it (`capri-go.db` and `capri-go.key`). Running from source uses `~/.capri-dev` instead, so dev never touches the installed app's data — and both can run at once.

@@ -1,6 +1,6 @@
-//! Runs the worker as a launchd agent, so tasks keep running after the app quits. The
-//! app installs or updates it when it opens. In development, it runs the checkout with
-//! `go run`.
+//! Runs the worker as a launchd agent, so it outlives a crash of the app and launchd
+//! restarts it if it stops. The app installs or updates it when it opens, and removes it
+//! when it quits. In development, it runs the checkout with `go run`.
 
 use std::{
     env,
@@ -102,8 +102,13 @@ impl Sidecar for Worker {
         Ok(())
     }
 
-    /// Keeps running after the app quits.
-    fn stop(&self) {}
+    /// Removes it, so a run in progress is saved as interrupted. The next worker continues
+    /// it.
+    fn stop(&self, app: &AppHandle) {
+        if let Err(e) = kill(&label(app)) {
+            eprintln!("could not stop the worker: {e}");
+        }
+    }
 }
 
 fn label(app: &AppHandle) -> String {
@@ -150,9 +155,8 @@ fn is_current(app: &AppHandle) -> Result<bool, Box<dyn Error>> {
     Ok(binary.exists() && program == binary.to_str())
 }
 
-/// Removes it, and waits for it to stop. Its SIGTERM handler stops it at once,
-/// interrupting any run or reply. The next worker deletes their VMs and marks them as
-/// failed.
+/// Removes it, and waits for it to stop. Its SIGTERM handler saves the run in progress as
+/// interrupted and stops it. The next worker deletes its VM and continues it.
 pub(crate) fn kill(label: &str) -> Result<(), Box<dyn Error>> {
     let pid = job_pid(label);
     // Removing the job first stops launchd from starting it again

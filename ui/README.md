@@ -46,7 +46,7 @@ See [landing-page/README.md](landing-page/README.md) for the section outline and
 
 Each chat keeps its messages, tool results and files. Long chats are summarized to fit the model's context window. The repository is optional; without one, the agent has no GitHub tools. With one, it's told to only commit, push or open pull requests when you ask, but nothing enforces that.
 
-Replies run in the API, at the same time as tasks and as each other. Quitting the app stops a reply, which then fails. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. Each reply and the task can have a VM running at the same time, so several busy chats use more memory.
+Replies run in the API, at the same time as tasks and as each other. Quitting the app stops a reply, which is saved as interrupted. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. Each reply and the task can have a VM running at the same time, so several busy chats use more memory.
 
 ## Theme
 
@@ -102,8 +102,8 @@ Schedules are stored as cron with the time zone they were created in. They can r
 
 Each process has a file in [sidecar](src-tauri/src/sidecar/).
 
-- **API:** starts when the app opens, and stops when it quits. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
-- **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents` (`com.capri.desktop.worker-dev` in development), so scheduled tasks keep running after you quit. It starts when you log in, and launchd restarts it if it stops. It pauses while the Mac is asleep or you're logged out.
+- **API:** starts when the app opens, in its own process group. When the app quits, it gets SIGTERM (in development, the whole group, since `go run` doesn't pass it on), and the group gets SIGKILL if it hasn't exited after 10 seconds. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
+- **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents` (`com.capri.desktop.worker-dev` in development), so launchd restarts it if it stops. When the app quits, it removes the agent, which sends the worker SIGTERM, and kills its process group if it hasn't exited after 5 seconds. Scheduled tasks don't run while the app is closed, and a task that was due runs once when it opens. It pauses while the Mac is asleep.
 
 When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `go run` and is reinstalled each time the dev app opens; the built app's worker is left alone.
 
@@ -118,9 +118,9 @@ done
 
 ## Stopping and logs
 
-Quitting the app stops the API. The worker keeps running.
+Quitting the app stops the API and the worker, and waits for them to exit. A reply or run in progress is saved as interrupted; the worker continues the run when the app opens again.
 
-If a run or reply is interrupted, such as by a crash, the worker deletes its VM when it starts again, then marks it as failed, or as cancelled if it was being cancelled. It isn't retried, since it may already have opened a pull request.
+When the worker starts again, it deletes the VMs of unfinished runs. An interrupted run continues from its last saved step, a cancelling one is marked cancelled, and one interrupted more than 3 times fails. See [lifecycle.md](../docs/lifecycle.md).
 
 Runs can be cancelled. The run stops after the command or LLM call it's waiting for, and its VM is stopped. Branches and pull requests stay on GitHub, and the run's files are kept.
 
