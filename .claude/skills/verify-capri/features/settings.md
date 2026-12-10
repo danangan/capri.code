@@ -5,6 +5,8 @@ A user can set up the LLM server without its saved key being shown again, and is
 ## Sub-features
 
 - `settings-about` shows the running release version, or `Development build` for a source build, in the About section at the top.
+- `settings-updates` turns the daily update checks off and on.
+- `settings-blank` keeps the saved key when the key field is blank, and the API refuses a blank key or default model.
 - `settings-llm` saves an API key that the agent then uses.
 - `settings-secret` encrypts the saved key and hides it in the UI.
 - `settings-url` requires the key again when the URL changes.
@@ -27,6 +29,7 @@ Preconditions:
 Steps:
 
 - **Open the settings.** Choose `General`. Run `v click link "General"` and `v wait "LLM server"`. The About, LLM server, Agent, GitHub and Sandbox sections are shown, About first.
+- **Turn off update checks.** Run `v wait "Updates"`, `v click-text "Check for updates automatically"`, `v click button "Save Updates"`, `v wait "Saved"`, `v capture settings/updates-off`, `v api GET /config`, `v reload`, `v wait "Updates"` and `v snapshot`. The API has `"updater":{"enabled":false`, and after the reload the `Check for updates automatically` checkbox is still unchecked. Check it and save again to turn them back on.
 - **Check the version.** Run `v wait "Development build"`, `v capture settings/about` and `v api GET /healthz`. This source build has a null API version, which About shows as `Development build` instead of a blank label. A packaged build shows `v` followed by that API version.
 - **Save a new key.** Enter a key and press Enter. Run `v fill "API key" "verify-key-2"`, `v capture settings/before`, `v press Enter`, `v wait "Saved"` and `v capture settings/saved`. `Saved` appears and the key field shows the saved-key placeholder, not the key.
 - **Check the key is hidden.** Reload the page. Run `v reload`, `v wait "LLM server"`, `v capture settings/reloaded`, `v api GET /config` and `v db "SELECT config LIKE '%verify-key-2%' AS key_is_plaintext FROM user_config"`. The field only shows asterisks, the API doesn't return the key, and `key_is_plaintext` is 0.
@@ -38,6 +41,9 @@ Steps:
 - **Check it stays.** Reload the page. Run `v reload`, `v wait "Tasks at once"`, `v capture settings/worker-reloaded`, `v select "Tasks at once" "1"`, `v click button "Save Task runs"`, `v wait "Saved"` and `v api GET /config`. `Tasks at once` shows 3 after the reload, and the API has 1 again, so the later steps run one task at a time.
 - **Save a GitHub token.** Saving doesn't contact GitHub. Run `v fill "Personal access token" "verify-github-token"`, `v press Enter`, `v wait "Saved"`, `v capture settings/github-saved`, `v api GET /config`, `v db "SELECT config LIKE '%verify-github-token%' AS token_is_plaintext FROM user_config"`, `v reload`, `v wait "LLM server"` and `v capture settings/github-reloaded`. The API has `github` as `{}`, without the token, and `token_is_plaintext` is 0. After the reload, the field only shows asterisks.
 - **Choose the default model.** The stub must still list the models, so do this before the URL change above. Run `v click link "General"`, `v wait "Default model"`, `v click combobox "Default model"`, `v click option "verify-model-2"`, `v click button "Save Agent"`, `v wait "Saved"`, `v capture settings/agent-saved`, `v db "SELECT config LIKE '%\"default_model\":\"verify-model-2\"%' AS model FROM user_config"`, `v click link "New chat"`, `v wait "verify-model-2 (default)" 15` and `v capture settings/agent-new-chat`. `model` is 1, and the new chat's Model shows `verify-model-2 (default)`. New task shows the same.
+
+- **Keep the key when it's blank.** Run `v click link "General"`, `v wait "LLM server"`, `v fill "API key" "   "`, `v press Enter`, `v wait "Saved"`, `v click link "New chat"`, `v fill "Message" "Still works"`, `v press Enter` and `v wait "Stub reply: ok" 30`. The blank key isn't sent, so the saved one still works.
+- **Refuse blank values in the API.** The form can't send them, so check the API. Run `v api PUT /config/llm "{\"api_url\":\"$(v url llm)\",\"api_key\":\"   \"}"` and `v api PUT /config/agent '{"default_model":"   "}'`. Both are 422, with `api_key must not be empty` and `default_model must not be empty`.
 
 ## Gotchas
 

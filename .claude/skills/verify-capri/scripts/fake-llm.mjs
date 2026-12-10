@@ -53,6 +53,11 @@ function answer(messages, toolNames) {
     if (found) return { scenario: 'skill', ...callTool('load_skills', { skill_name: 'review-code' }) }
     return { scenario: 'skill', ...callTool('find_skills', { search: 'review' }) }
   }
+  if (prompt.includes('[secrets]')) {
+    if (!toolNames.includes('list_secrets')) return { scenario: 'secrets', content: 'Stub reply: no secrets' }
+    if (tool) return { scenario: 'secrets', content: `Stub reply: secrets ${tool.content}` }
+    return { scenario: 'secrets', ...callTool('list_secrets', {}) }
+  }
   if (prompt.includes('[fail]')) return { scenario: 'fail' }
   if (prompt.includes('[slow]')) return { scenario: 'slow', content: 'Stub reply: slow' }
   if (prompt.includes('[code]')) return { scenario: 'code', content: CODE_REPLY }
