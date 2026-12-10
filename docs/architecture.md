@@ -1,7 +1,7 @@
 # capri architecture
 
 How the desktop app, API, worker, agent, database, and sandbox fit together.
-For the states chats and tasks move through, see [lifecycle.md](lifecycle.md). For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend-go/README.md](../backend-go/README.md).
+For the states chats, tasks and their sandbox VMs move through, see [lifecycle.md](lifecycle.md). For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend-go/README.md](../backend-go/README.md).
 
 ## Components
 

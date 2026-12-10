@@ -1,6 +1,6 @@
 # Chat and task lifecycle
 
-The states a chat and a task move through, and what moves them. Components and tables are in [architecture.md](architecture.md).
+The states a chat, a task and their sandbox VMs move through, and what moves them. Components and tables are in [architecture.md](architecture.md).
 
 ## Chat
 
@@ -136,6 +136,58 @@ stateDiagram-v2
 | | `pending` | Runs once now, then when due |
 | Either way | `running` or `cancelling` | The run continues with the fields it started with. The new schedule applies when it ends. |
 | | `interrupted` | The continued run uses the edited fields. |
+
+## Sandbox VM
+
+With the sandbox on, each chat and each task run gets its own Lima VM, cloned from a shared base VM. The VM is named after the chat's or run's id and has only its workspace folder mounted. Naming, mounts and commands are in [architecture.md](architecture.md#lima-provider). With the sandbox off there is no VM, only the workspace folder.
+
+```mermaid
+stateDiagram-v2
+  [*] --> none: chat or run starts
+  none --> creating: first command
+  creating --> ready: clone and start succeed
+  creating --> failed: clone or start fails
+  ready --> ready: run_command
+  ready --> deleted: work ends (Stop)
+  failed --> deleted: work ends (Stop)
+  ready --> left: process killed
+  left --> deleted: next worker start (runs), chat delete, or cleanup-sandboxes
+  none --> [*]: work ends without a command
+  deleted --> [*]
+```
+
+| Case | Result | Code |
+| --- | --- | --- |
+| Chat or run starts | No VM yet. The agent gets an `AgentContext` with the chat's or run's id. | `AgentContextScope` in [context.go](../backend-go/pkg/agent/context.go) |
+| First command | Creates the workspace folder, gets the base VM (building it first if needed), clones it and starts the clone. One creation per context, even with parallel tool calls. `SandboxCreated` is set before creating, so a failed start is still cleaned up. | `EnsureSandbox` in [tools/sandbox.go](../backend-go/pkg/agent/tools/sandbox.go), `LimaSandboxProvider.Create` in [lima.go](../backend-go/pkg/sandbox/lima.go) |
+| Clone or start fails | The tool call returns the error. The VM is deleted when the work ends, like a ready one. | same |
+| Command | `limactl shell` in the running VM | `LimaSandboxProvider.RunCommand` |
+| Work ends | `limactl stop`, then always `limactl delete --force`. The workspace folder stays. No new VM can start for the context after. | `AgentContext.Close`, `LimaSandboxProvider.Stop` |
+| Task run ends (any status) | Its VM is deleted. A continued run gets a new VM with the same name. | `TaskAgent` closes its context; `TaskService.RecoverRuns` |
+| Chat agent retired | Its VM is deleted: after a failed reply, an hour unused, a model or repo change, or the API stopping. The next reply starts a new one, and the workspace folder carries over. | `retire` in [chats/service.go](../backend-go/pkg/chats/service.go) |
+| Chat deleted | VM deleted in any state, then the workspace folder | `DeleteSandbox` in [provider.go](../backend-go/pkg/sandbox/provider.go) |
+| Worker or API killed before `Stop` finishes | The VM is left behind, possibly running. The next worker deletes interrupted and crashed runs' VMs before continuing them. A chat's is deleted with the chat. | `Worker.recoverRuns`, `DiscardSandbox` |
+| Left behind otherwise | `cleanup-sandboxes --delete` deletes VMs that are missing or stopped and unused for 24 hours, with their folders, skipping saved chats and unfinished runs. Nothing runs it automatically. | [cleanup.go](../backend-go/pkg/sandbox/cleanup.go) |
+
+### Base VM
+
+The base VM is never started for work, only cloned. Its name includes a hash of [base.yaml](../backend-go/pkg/sandbox/base.yaml), so a new template means a new base VM.
+
+```mermaid
+stateDiagram-v2
+  [*] --> building: first clone, no base VM for this template
+  building --> stopped: provisioned and checked, then stopped and renamed
+  building --> [*]: fails (deleted)
+  stopped --> stopped: cloned for each sandbox
+  stopped --> [*]: a newer template is built
+```
+
+| Case | Result | Code |
+| --- | --- | --- |
+| No base VM for the current template | Built as `<namespace>-base-building` under a file lock, so only one process builds it while the others wait. Started with a 30-minute timeout, checked, stopped and renamed. | `GetBaseVM`, `buildBaseVM` in [base_vm.go](../backend-go/pkg/sandbox/base_vm.go) |
+| Build fails | The building VM is deleted, and the first command gets the error. The next first command tries again. | `buildBaseVM` |
+| New template built | Base VMs of older templates are deleted | `GetBaseVM` |
+| Builder killed | The building VM is left. It's deleted by the next build, or by the next discard of a sandbox when no build is running. | `DiscardUnfinishedBuild` |
 
 ## Open questions
 
