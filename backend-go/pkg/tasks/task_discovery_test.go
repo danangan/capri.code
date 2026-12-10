@@ -1,0 +1,103 @@
+package tasks
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func newDiscoveryFixture(t *testing.T) (*TaskService, *TaskDiscoveryTools, string, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "tasks.db")
+	taskStore, err := NewTaskStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewTaskService(taskStore, runStore)
+	taskA, err := service.CreateTask(TaskDTO{Instruction: "first task", TimeoutMinutes: 5, Title: ptr("Alpha")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskB, err := service.CreateTask(TaskDTO{Instruction: "second task", TimeoutMinutes: 5, Title: ptr("Beta")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, &TaskDiscoveryTools{TaskService: service}, taskA, taskB
+}
+
+func ptr(s string) *string { return &s }
+
+func TestTaskDiscoveryListsTasks(t *testing.T) {
+	_, d, taskA, taskB := newDiscoveryFixture(t)
+	got, err := d.ListTasks("", "", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, taskA) || !strings.Contains(got, taskB) {
+		t.Fatalf("missing tasks: %s", got)
+	}
+	if !strings.Contains(got, "Alpha") || !strings.Contains(got, "Beta") {
+		t.Fatalf("missing titles: %s", got)
+	}
+}
+
+func TestTaskDiscoveryGetTaskAndRunsAndLogs(t *testing.T) {
+	service, d, taskA, _ := newDiscoveryFixture(t)
+	got, err := d.GetTask(taskA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "first task") || !strings.Contains(got, taskA) {
+		t.Fatalf("get task = %s", got)
+	}
+
+	runID, err := service.RunStore.CreateRun(taskA, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.AddLog(runID, map[string]any{"type": "system", "content": "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	result := "done"
+	if err := service.FinishRun(runID, RunSuccess, &result); err != nil {
+		t.Fatal(err)
+	}
+
+	runs, err := d.ListTaskRuns(taskA, 0, 0, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(runs, runID) || !strings.Contains(runs, "success") {
+		t.Fatalf("runs = %s", runs)
+	}
+
+	run, err := d.GetTaskRun(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(run, "done") || !strings.Contains(run, taskA) {
+		t.Fatalf("run detail = %s", run)
+	}
+
+	logs, err := d.GetTaskRunLogs(runID, 0, 0, "asc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs, "hello") || !strings.Contains(logs, runID) {
+		t.Fatalf("logs = %s", logs)
+	}
+}
+
+func TestTaskDiscoveryMissingRunErrors(t *testing.T) {
+	_, d, _, _ := newDiscoveryFixture(t)
+	if _, err := d.GetTaskRun("nope"); err == nil {
+		t.Fatal("expected error")
+	}
+	if _, err := d.GetTaskRunLogs("nope", 0, 0, "asc"); err == nil {
+		t.Fatal("expected error")
+	}
+}

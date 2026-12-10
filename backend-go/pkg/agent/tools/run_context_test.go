@@ -73,7 +73,7 @@ func TestChatToolsHaveNoRunContextTools(t *testing.T) {
 func TestTaskToolsAddTheRunContextTools(t *testing.T) {
 	created := CreateTools(nil, 1024, nil, nil, nil)
 	withRun := runToolsFixture(t)
-	taskTools := CreateTaskTools(nil, 1024, nil, nil, nil, &tasks.RunContextTools{})
+	taskTools := CreateTaskTools(nil, 1024, nil, nil, nil, &tasks.RunContextTools{}, nil)
 	if len(taskTools) != len(created)+len(withRun) {
 		t.Fatalf("task tools = %d, chat tools = %d, run tools = %d", len(taskTools), len(created), len(withRun))
 	}
