@@ -8,7 +8,9 @@ import (
 )
 
 // CheckCron validates the schedule: a 5-field cron with a minute, * or */N minutes, and
-// every month. It returns the normalized schedule.
+// every month. It returns the normalized schedule. Hour steps (0 */3 * * *) are accepted
+// for intervals of several hours, and a weekday step on a single weekday (0 9 * * 1/2)
+// is capri's way of writing a schedule every N weeks on that weekday.
 func CheckCron(cron string) (string, error) {
 	fields := strings.Fields(cron)
 	if len(fields) != 5 || !checkMinutes(fields[0]) || fields[3] != "*" {
@@ -42,10 +44,14 @@ type cronSchedule struct {
 	weekdays    [7]bool
 	allDays     bool
 	allWeekdays bool
+	// weekdayStep is the N in a weekday field like 1/2: every N weeks on that
+	// weekday. 1 means no weekday step.
+	weekdayStep int
+	weekdayBase int
 }
 
 func parseCron(fields []string) (*cronSchedule, error) {
-	schedule := &cronSchedule{}
+	schedule := &cronSchedule{weekdayStep: 1}
 	parseField := func(field string, max int, allowZero bool) (map[int]bool, error) {
 		values := map[int]bool{}
 		for _, part := range strings.Split(field, ",") {
@@ -141,6 +147,19 @@ func parseCron(fields []string) (*cronSchedule, error) {
 	}
 	schedule.allDays = strings.HasPrefix(fields[2], "*")
 	schedule.allWeekdays = strings.HasPrefix(fields[4], "*")
+	// A weekday like 1/2 runs every 2 weeks on that weekday. The single-value rule
+	// above already turns it into just that weekday; keep the step for NextRun.
+	if parts := strings.Split(fields[4], ","); len(parts) == 1 {
+		if base, step, ok := strings.Cut(parts[0], "/"); ok {
+			weekday, err := strconv.Atoi(base)
+			if err == nil && weekday >= 0 && weekday <= 7 {
+				if parsed, err := strconv.Atoi(step); err == nil && parsed > 1 {
+					schedule.weekdayStep = parsed
+					schedule.weekdayBase = weekday
+				}
+			}
+		}
+	}
 	return schedule, nil
 }
 
@@ -152,9 +171,34 @@ func (s *cronSchedule) matches(day time.Time) bool {
 	// Standard cron: when both day-of-month and day-of-week are restricted, either
 	// matching is enough.
 	if !s.allDays && !s.allWeekdays {
-		return s.days[day.Day()] || s.weekdays[weekday]
+		if !s.days[day.Day()] && !s.weekdays[weekday] {
+			return false
+		}
+	} else if !s.weekdays[weekday] {
+		return false
 	}
-	return s.weekdays[weekday]
+	return s.weekdayStep <= 1 || s.weekdayInStep(day)
+}
+
+// weekdayInStep reports whether day is an occurrence the weekday step selects. The first
+// such weekday after the Unix epoch starts the cycle, so the choice is stable across
+// restarts.
+func (s *cronSchedule) weekdayInStep(day time.Time) bool {
+	base := s.weekdayBase % 7
+	anchor := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+	for int(anchor.Weekday()) != base {
+		anchor = anchor.AddDate(0, 0, 1)
+	}
+	days := daysSinceEpoch(day) - daysSinceEpoch(anchor)
+	weeks := days / 7
+	return weeks%s.weekdayStep == 0
+}
+
+// daysSinceEpoch counts calendar days since 1970-01-01, ignoring time of day and time
+// zone, so DST changes never shift the count.
+func daysSinceEpoch(t time.Time) int {
+	year, month, day := t.Date()
+	return int(time.Date(year, month, day, 0, 0, 0, 0, time.UTC).Unix() / 86400)
 }
 
 // NextRun returns the next time the schedule runs, in the time zone's local time,
