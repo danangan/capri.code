@@ -33,7 +33,6 @@
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
     "targets": "all",
     "externalBin": ["binaries/capri-backend"],
     "icon": [
