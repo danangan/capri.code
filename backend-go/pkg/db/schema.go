@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0012_pinned_items"
+const Head = "0013_scheduled_task_timezone"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -199,6 +199,11 @@ var migrations = []migration{
 		`ALTER TABLE tasks ADD COLUMN pinned_at TEXT`,
 		`CREATE INDEX chats_pinned ON chats (pinned, pinned_at)`,
 		`CREATE INDEX tasks_pinned ON tasks (pinned, pinned_at)`,
+	}},
+	// A scheduled task always has a time zone, so an empty one from before means UTC
+	{"0013_scheduled_task_timezone", []string{
+		`UPDATE tasks SET timezone = 'UTC'
+			WHERE schedule IS NOT NULL AND (timezone IS NULL OR timezone = '')`,
 	}},
 }
 
