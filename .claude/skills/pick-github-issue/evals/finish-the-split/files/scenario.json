@@ -1,0 +1,191 @@
+{
+ "repo": "acme/shop",
+ "working_tree": "clean",
+ "planning_statuses": [
+  {
+   "id": "IS_bl",
+   "name": "Backlog",
+   "category": {
+    "key": "backlog"
+   }
+  },
+  {
+   "id": "IS_todo",
+   "name": "Todo",
+   "category": {
+    "key": "planned"
+   }
+  },
+  {
+   "id": "IS_prog",
+   "name": "In progress",
+   "category": {
+    "key": "started"
+   }
+  },
+  {
+   "id": "IS_done",
+   "name": "Done",
+   "category": {
+    "key": "completed"
+   }
+  },
+  {
+   "id": "IS_np",
+   "name": "Not planned",
+   "category": {
+    "key": "not_planned"
+   }
+  }
+ ],
+ "issues": [
+  {
+   "number": 50,
+   "title": "Login fails for SSO users",
+   "created_at": "2026-12-08T09:00:00Z",
+   "labels": [
+    "bug",
+    "P0",
+    "risk: medium"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs an SSO user, I want to sign in, so that I can reach my orders.\n\n## Acceptance criteria\n\n- [ ] SSO sign-in succeeds\n- [ ] A failed SSO sign-in shows the provider's error",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw50"
+  },
+  {
+   "number": 47,
+   "title": "Show order totals with tax",
+   "created_at": "2026-10-01T09:00:00Z",
+   "labels": [
+    "feature",
+    "P1",
+    "risk: low"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs a shopper, I want to see the total with tax, so that I'm not surprised at checkout.\n\n## Acceptance criteria\n\n- [ ] The cart shows the total with tax",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw47"
+  },
+  {
+   "number": 44,
+   "title": "Email a receipt after checkout",
+   "created_at": "2026-11-10T09:00:00Z",
+   "labels": [
+    "feature",
+    "P2",
+    "risk: low"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs a shopper, I want a receipt by email, so that I have a record.\n\n## Acceptance criteria\n\n- [ ] An email with the order's items and total is sent after payment\n\n## Related\n\nSplit from #40. Parts: #42, #43, #44 (this one). Depends on #42.",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw44"
+  },
+  {
+   "number": 42,
+   "title": "Save completed orders",
+   "created_at": "2026-11-10T09:00:00Z",
+   "labels": [
+    "feature",
+    "P2"
+   ],
+   "assignees": [],
+   "body": "## User story\n\n...\n\n## Acceptance criteria\n\n- [ ] ...\n\n## Related\n\nSplit from #40. Parts: #42, #43, #44. Depends on #42.",
+   "state": "closed",
+   "state_reason": "completed",
+   "status": {
+    "name": "Done",
+    "category": "completed"
+   },
+   "node_id": "I_kw42"
+  },
+  {
+   "number": 43,
+   "title": "Show the order confirmation page",
+   "created_at": "2026-11-10T09:00:00Z",
+   "labels": [
+    "feature",
+    "P2"
+   ],
+   "assignees": [],
+   "body": "## User story\n\n...\n\n## Acceptance criteria\n\n- [ ] ...\n\n## Related\n\nSplit from #40. Parts: #42, #43, #44. Depends on #42.",
+   "state": "closed",
+   "state_reason": "completed",
+   "status": {
+    "name": "Done",
+    "category": "completed"
+   },
+   "node_id": "I_kw43"
+  },
+  {
+   "number": 40,
+   "title": "Checkout confirmation",
+   "created_at": "2026-11-01T09:00:00Z",
+   "labels": [
+    "feature"
+   ],
+   "assignees": [],
+   "body": "Split into #42, #43 and #44.",
+   "state": "closed",
+   "state_reason": "not_planned",
+   "status": {
+    "name": "Not planned",
+    "category": "not_planned"
+   },
+   "node_id": "I_kw40"
+  }
+ ],
+ "open_pull_requests_referencing": {},
+ "sub_issue_parents": {
+  "44": null,
+  "47": null,
+  "50": null
+ },
+ "status_at_claim_time": "same as above",
+ "project_items": {
+  "44": [
+   {
+    "item": "PVTI_44",
+    "project": "PVT_roadmap",
+    "title": "Roadmap",
+    "status": "Todo"
+   }
+  ],
+  "47": [],
+  "50": []
+ },
+ "project_status_fields": {
+  "PVT_roadmap": {
+   "id": "PVTSSF_status",
+   "options": [
+    {
+     "id": "opt_todo",
+     "name": "Todo"
+    },
+    {
+     "id": "opt_prog",
+     "name": "In Progress"
+    },
+    {
+     "id": "opt_done",
+     "name": "Done"
+    }
+   ]
+  }
+ }
+}

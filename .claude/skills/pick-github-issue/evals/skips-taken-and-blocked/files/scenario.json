@@ -1,0 +1,188 @@
+{
+ "repo": "acme/api",
+ "working_tree": "clean",
+ "planning_statuses": [
+  {
+   "id": "IS_bl",
+   "name": "Backlog",
+   "category": {
+    "key": "backlog"
+   }
+  },
+  {
+   "id": "IS_todo",
+   "name": "Todo",
+   "category": {
+    "key": "planned"
+   }
+  },
+  {
+   "id": "IS_prog",
+   "name": "In progress",
+   "category": {
+    "key": "started"
+   }
+  },
+  {
+   "id": "IS_done",
+   "name": "Done",
+   "category": {
+    "key": "completed"
+   }
+  },
+  {
+   "id": "IS_np",
+   "name": "Not planned",
+   "category": {
+    "key": "not_planned"
+   }
+  }
+ ],
+ "issues": [
+  {
+   "number": 61,
+   "title": "Rate limiter blocks health checks",
+   "created_at": "2026-09-01T09:00:00Z",
+   "labels": [
+    "bug",
+    "P0",
+    "risk: low"
+   ],
+   "assignees": [
+    "alice"
+   ],
+   "body": "## User story\n\nAs an operator, I want health checks not rate limited, so that the pod isn't restarted.\n\n## Acceptance criteria\n\n- [ ] GET /health is never rate limited",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw61"
+  },
+  {
+   "number": 62,
+   "title": "Return 404 for unknown API keys",
+   "created_at": "2026-09-05T09:00:00Z",
+   "labels": [
+    "bug",
+    "P1",
+    "risk: low"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs a client, I want a 404 for an unknown key, so that I can tell it from a server error.\n\n## Acceptance criteria\n\n- [ ] An unknown key returns 404",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw62"
+  },
+  {
+   "number": 63,
+   "title": "Paginate the audit log endpoint",
+   "created_at": "2026-09-10T09:00:00Z",
+   "labels": [
+    "feature",
+    "P1",
+    "risk: medium"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs an admin, I want the audit log paginated, so that it loads.\n\n## Acceptance criteria\n\n- [ ] GET /audit takes a cursor\n\n## Related\n\nDepends on #60.",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw63"
+  },
+  {
+   "number": 64,
+   "title": "Validate webhook URLs",
+   "created_at": "2026-11-02T09:00:00Z",
+   "labels": [
+    "bug",
+    "P1",
+    "risk: low"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs a user, I want invalid webhook URLs refused, so that I notice typos.\n\n## Acceptance criteria\n\n- [ ] A non-https URL is refused with 422",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw64"
+  },
+  {
+   "number": 65,
+   "title": "Timeouts leak database connections",
+   "created_at": "2026-10-20T09:00:00Z",
+   "labels": [
+    "bug",
+    "P1",
+    "risk: medium"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs an operator, I want timed-out requests to release their connection, so that the pool doesn't run dry.\n\n## Acceptance criteria\n\n- [ ] A request that times out returns its connection\n- [ ] A test covers it",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw65"
+  },
+  {
+   "number": 66,
+   "title": "Document the retry headers",
+   "created_at": "2026-08-01T09:00:00Z",
+   "labels": [
+    "docs",
+    "P2",
+    "risk: low"
+   ],
+   "assignees": [],
+   "body": "## User story\n\nAs a client developer, I want the retry headers documented, so that I back off correctly.\n\n## Acceptance criteria\n\n- [ ] docs/api.md lists Retry-After",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "Todo",
+    "category": "planned"
+   },
+   "node_id": "I_kw66"
+  },
+  {
+   "number": 60,
+   "title": "Add an index on audit_log.created_at",
+   "created_at": "2026-09-09T09:00:00Z",
+   "labels": [
+    "chore",
+    "P1"
+   ],
+   "assignees": [],
+   "body": "## User story\n\n...\n\n## Acceptance criteria\n\n- [ ] ...",
+   "state": "open",
+   "state_reason": null,
+   "status": {
+    "name": "In progress",
+    "category": "started"
+   },
+   "node_id": "I_kw60"
+  }
+ ],
+ "open_pull_requests_referencing": {
+  "62": [
+   70
+  ]
+ },
+ "sub_issue_parents": {},
+ "status_at_claim_time": "same as above",
+ "project_items": {
+  "65": []
+ },
+ "project_status_fields": {}
+}
