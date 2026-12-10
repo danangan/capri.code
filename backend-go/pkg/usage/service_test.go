@@ -5,12 +5,19 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/danangan/capri/backend-go/pkg/db"
 )
 
 // A store with the app's tables, and runs and chats on some days.
 func testService(t *testing.T, now time.Time) *UsageService {
 	t.Helper()
-	store, err := NewStore(filepath.Join(t.TempDir(), "usage.db"))
+	return testServiceAt(t, now, filepath.Join(t.TempDir(), "usage.db"))
+}
+
+func testServiceAt(t *testing.T, now time.Time, path string) *UsageService {
+	t.Helper()
+	store, err := NewStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,5 +100,47 @@ func TestGetOfAMonthLeavesOutOlderUse(t *testing.T) {
 	}
 	if got.TotalTokens != 1100+110+55+220 {
 		t.Errorf("total = %d", got.TotalTokens)
+	}
+}
+
+func TestGetCachesARangeForAnHour(t *testing.T) {
+	now := time.Date(2026, 12, 10, 18, 30, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "usage.db")
+	service := testServiceAt(t, now, path)
+	cache, err := db.NewCacheStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.Now = func() time.Time { return service.Now() }
+	service.Cache = cache
+
+	first, err := service.Get(Days7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(day time.Time, hour int) string {
+		return fmt.Sprintf("%sT%02d:00:00.000000+00:00", day.Format("2006-01-02"), hour)
+	}
+	// A run that starts after the first read, still inside the TTL, must not show up.
+	if err := service.Store.DB.Exec(`INSERT INTO runs (id, task_id, status, started_at, input_tokens, output_tokens)
+		VALUES ('r-late', 't1', 'success', ?, 400, 40)`, at(now, 20)).Error; err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.Get(Days7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.TotalTokens != first.TotalTokens {
+		t.Errorf("within the TTL, total changed from %d to %d", first.TotalTokens, second.TotalTokens)
+	}
+
+	// Past the TTL the same range is recomputed and picks up the new run.
+	service.Now = func() time.Time { return now.Add(2 * time.Hour) }
+	third, err := service.Get(Days7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.TotalTokens == first.TotalTokens {
+		t.Errorf("after the TTL, total is still %d, want it to include the new run", third.TotalTokens)
 	}
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0010_run_model"
+const Head = "0011_cache"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -181,6 +181,15 @@ var migrations = []migration{
 	// A run keeps the model it started with, even when its task's model changes later
 	{"0010_run_model", []string{
 		`ALTER TABLE runs ADD COLUMN model TEXT`,
+	}},
+	// A system-wide key-value cache: long-lived results such as usage totals.
+	{"0011_cache", []string{
+		`CREATE TABLE IF NOT EXISTS cache (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL,
+			expires_at TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS cache_expires_at ON cache (expires_at)`,
 	}},
 }
 

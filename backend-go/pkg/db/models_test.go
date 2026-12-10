@@ -26,7 +26,7 @@ func TestModelsMatchSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := []any{
-		&db.SystemData{}, &settings.UserConfigRow{}, &skills.SkillRow{}, &skills.SkillFolderRow{},
+		&db.SystemData{}, &db.CacheRow{}, &settings.UserConfigRow{}, &skills.SkillRow{}, &skills.SkillFolderRow{},
 		&tasks.Task{}, &tasks.Run{}, &tasks.Log{}, &chats.Chat{}, &chats.ChatMessage{},
 		&api_integration.ApiIntegrationRow{}, &agent_secret.AgentSecretRow{},
 	}
