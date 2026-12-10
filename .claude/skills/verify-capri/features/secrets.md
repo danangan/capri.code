@@ -9,6 +9,7 @@ A user saves values under environment variable names, with what each is for, so 
 - `secret-value` never returns the value, and stores it encrypted.
 - `secret-edit` changes the name and the description without a value, and replaces the value with one.
 - `secret-duplicate` refuses a name another one has.
+- `secret-agent` lets the agent list the saved secrets' names and descriptions with `list_secrets`, never their values, and only when there are some.
 - `secret-delete` deletes one, after confirmation.
 - `secret-needs-sandbox` says the secrets aren't used while the sandbox is off, and turns off with it on.
 
@@ -31,6 +32,7 @@ Steps:
 - **Change the name without a value.** Run `v click link "Edit OPENAI_API_KEY"`, `v wait "Edit OPENAI_API_KEY"`, `v fill "Name" "OPENAI_KEY"`, `v click button "Save"`, `v wait "OPENAI_KEY"` and `v db "SELECT name, value LIKE '%sk-verify%' AS plaintext FROM agent_secrets"`. The new name is listed, and the value wasn't written in plaintext again.
 - **Try the same name.** Run `v click link "New secret"`, `v fill "Name" "OPENAI_KEY"`, `v fill "Description" "Again"`, `v fill "Value" "x"`, `v click button "Save"`, `v wait "Another secret has this name"` and `v capture secrets/duplicate`.
 - **Refuse a name that isn't a variable's.** Run `v click link "All secrets"`, `v click link "New secret"`, `v fill "Name" "not a name"`, `v fill "Description" "Bad"`, `v fill "Value" "x"`, `v click button "Save"`, `v wait "The name must be an environment variable’s name"` and `v capture secrets/bad-name`.
+- **Let the agent list them.** Run `v click link "New chat"`, `v fill "Message" "Which keys [secrets]"`, `v press Enter`, `v wait "Stub reply: secrets" 30`, `v capture secrets/agent` and `v db "SELECT content LIKE '%OPENAI_KEY%' AS lists_name, content LIKE '%sk-verify%' AS leaks_value FROM chat_messages WHERE content LIKE 'Stub reply: secrets%'"`. `lists_name` is 1 and `leaks_value` is 0. Then run `v click link "Secrets"`.
 - **Delete it.** Run `v click link "All secrets"`, `v click button "Delete OPENAI_KEY"`, `v wait "Delete OPENAI_KEY?"`, `v click button "Delete"`, `v wait "No secrets yet"`, `v capture secrets/deleted` and `v db "SELECT COUNT(*) AS n FROM agent_secrets"`. `n` is 0.
 
 ## Gotchas

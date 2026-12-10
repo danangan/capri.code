@@ -8,6 +8,7 @@ A user adds folders on their computer. capri indexes the `SKILL.md` files in the
 - `skill-folder-invalid` refuses a relative path, a missing folder or a file.
 - `skill-folder-rescan` picks up added and removed `SKILL.md` files. A folder that's gone keeps its place, with no skills.
 - `skill-folder-remove` removes the folder and its skills, but not its files.
+- `skill-search` filters the skills by what's typed in `Search skills`, and says when nothing matches.
 - `skill-use` lets the agent list the skills with `list_all_skills`, search them with `find_skills`, by name and description, and read one with `load_skills`, in chats and tasks. The system prompt only says that they exist. `load_skills` reads the file when it's called, so edits show without a rescan. It lists the skill's other files, and reads one given as `file`, but nothing outside the skill's folder.
 - `skill-folder-browse` opens the native folder picker. **This isn't available here.**
 
@@ -28,6 +29,7 @@ Steps:
 - **Open the page.** Run `v click link "Skills"`, `v wait "No skills yet."` and `v capture skills/empty`.
 - **Refuse a bad path.** Run `v fill "Folder" "relative/path"`, `v click button "Add folder"`, `v wait "Give the folder's full path"`, `v fill "Folder" "$FIXTURES/missing"`, `v click button "Add folder"` and `v wait "The folder can't be opened"`. Nothing is added.
 - **Add the folder.** Run `v fill "Folder" "$FIXTURES"`, `v click button "Add folder"`, `v wait "Use it for review-code"`, `v wait "Use it to write documentation"`, `v wait "A SKILL.md needs front matter"`, `v wait "$FIXTURES/broken/SKILL.md"`, `v wait "2 skills"`, `v wait "Last seen"`, `v capture skills/added` and `v db "SELECT name, description, location, folder, last_seen_at != '' AS seen FROM skills ORDER BY name"`. There are two skills, both seen, and the warning names `broken/SKILL.md`. Run `v db "SELECT problems FROM skill_folders"` and it lists that file, so it outlives the scan that found it.
+- **Search the skills.** Run `v fill "Search skills" "review"`, `v wait "review-code"`, `v gone "Use it to write documentation"`, `v capture skills/search`, `v fill "Search skills" "nothing-like-this"`, `v wait "No skills match your search."` and `v fill "Search skills" ""`. Only `review-code` is listed for `review`, and nothing for the other.
 - **Use it in a chat.** Run `v click link "New chat"`, `v wait "verify-model (default)"`, `v fill "Message" "Review this [skill]"`, `v click button "Send"`, `v wait "Check the tests first" 30`, `v wait "references/checklist.md"`, `v wait "2 steps"` and `v capture skills/chat`. The agent searched with `find_skills`, then read the file with `load_skills`, which listed the skill's other file.
 - **Use it in a task.** Run `v api POST /tasks '{"instruction":"Task with a skill [skill]","model":"verify-model"}'`, `v click link "Tasks"`, `v open "Task with a skill"`, `v wait "Check the tests first" 90`, `v db "SELECT log LIKE '%review-code%' AS listed, log LIKE '%find_skills%' AS has_find_skills FROM logs WHERE log LIKE '%\"type\":\"system\"%'"` and `v capture skills/task`. `listed` is 0 and `has_find_skills` is 1.
 - **Fix a left-out file.** Give `$FIXTURES/broken/SKILL.md` front matter with a `name: fixed-skill` and a `description: Was left out`, run `v click button "Rescan folders"`, `v wait "3 skills"`, `v wait "Was left out"`, `v gone "$FIXTURES/broken/SKILL.md"` and `v db "SELECT problems FROM skill_folders"`. The warning is gone, since a scan indexed the file.
@@ -37,6 +39,8 @@ Steps:
 - **Use a small window.** Run `v fill "Folder" "$FIXTURES"`, `v click button "Add folder"`, `v wait "Use it for review-code"`, `v resize 480 600`, `v capture skills/small` and `v resize 1200 800`. Nothing is wider than the window.
 
 ## Gotchas
+
+- `Skills pages` only appears with more than 10 skills, and the fixtures have 2, so paging isn't covered.
 
 - An already-used chat keeps the skills it started with until its cached agent expires (an hour). A new chat or run sees added and removed skills. Edits to a skill's file show at once, since `load_skills` reads it.
 - The API rescans every folder when it starts.
