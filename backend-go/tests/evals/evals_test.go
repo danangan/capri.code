@@ -74,7 +74,7 @@ func TestTaskAgent(t *testing.T) {
 		taskAgent := agent.NewTaskAgent(
 			NewID(), agentSettings.Model, []string{repo}, instruction, llmConfig, agentSettings.ContextWindow,
 			GiteaHelper{gitea}, limaProvider(t), nil, false, gitea.LimaURL(), gitea.APIURL(),
-			nil, nil, nil, tools.CreateTools(model, agentSettings.ContextWindow, nil, nil), nil,
+			nil, nil, nil, tools.CreateTools(model, agentSettings.ContextWindow, nil, nil, nil), nil, nil,
 		)
 		_, err := taskAgent.Start(ctx, func() bool { return false }, func([]llm.ChatMessage) {}, func(map[string]any) {})
 		return taskAgent.Messages, err
@@ -96,8 +96,8 @@ func TestChatAgent(t *testing.T) {
 				APIURL:        agentSettings.BaseURL, APIKey: agentSettings.APIKey,
 			},
 			GiteaHelper{gitea}, limaProvider(t),
-			tools.CreateTools(model, agentSettings.ContextWindow, nil, nil), nil, nil,
-			gitea.LimaURL(), gitea.APIURL(), nil,
+			tools.CreateTools(model, agentSettings.ContextWindow, nil, nil, nil), nil, nil,
+			gitea.LimaURL(), gitea.APIURL(), nil, nil,
 		)
 		defer chatAgent.Close()
 		return chatAgent.Reply(ctx, []llm.ChatMessage{{Role: "user", Content: instruction}},
