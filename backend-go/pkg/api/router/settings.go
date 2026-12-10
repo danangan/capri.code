@@ -90,9 +90,13 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			WriteValidation(w, "api_url must be an http or https URL")
 			return
 		}
-		if body.APIKey != nil && *body.APIKey == "" {
-			WriteValidation(w, "api_key must not be empty")
-			return
+		if body.APIKey != nil {
+			key := strings.TrimSpace(*body.APIKey)
+			if key == "" {
+				WriteValidation(w, "api_key must not be empty")
+				return
+			}
+			body.APIKey = &key
 		}
 		if err := service.UpdateLLM(settings.LLMConfigUpdate{APIURL: url, APIKey: body.APIKey}); err != nil {
 			if settingsError, ok := err.(*settings.SettingsError); ok {
