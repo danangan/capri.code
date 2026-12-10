@@ -883,3 +883,56 @@ func TestPinChatsAndTasks(t *testing.T) {
 		t.Fatalf("pinned tasks after deleting one = %+v", filtered)
 	}
 }
+
+func TestLLMConfigRejectsWhitespaceOnlyAPIKey(t *testing.T) {
+	c, _ := newTestApp(t)
+
+	var before struct {
+		LLM *struct {
+			APIURL string `json:"api_url"`
+		} `json:"llm"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &before)
+	if before.LLM == nil {
+		t.Fatal("llm not configured before test")
+	}
+
+	response := c.request(http.MethodPut, "/config/llm", map[string]any{
+		"api_url": "https://api.example.com/v1",
+		"api_key": "   ",
+	})
+	defer response.Body.Close()
+	body, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422: %s", response.StatusCode, body)
+	}
+
+	var after struct {
+		LLM *struct {
+			APIURL string `json:"api_url"`
+		} `json:"llm"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &after)
+	if after.LLM == nil || after.LLM.APIURL != before.LLM.APIURL {
+		t.Fatalf("llm config changed after rejected update: before=%+v after=%+v", before.LLM, after.LLM)
+	}
+}
+
+func TestLLMConfigAcceptsTrimmedAPIKey(t *testing.T) {
+	c, _ := newTestApp(t)
+
+	c.mustStatus(http.MethodPut, "/config/llm", map[string]any{
+		"api_url": "https://api.example.com/v1",
+		"api_key": "  sk-test  ",
+	}, http.StatusNoContent)
+
+	var cfg struct {
+		LLM *struct {
+			APIURL string `json:"api_url"`
+		} `json:"llm"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &cfg)
+	if cfg.LLM == nil || cfg.LLM.APIURL != "https://api.example.com/v1" {
+		t.Fatalf("config = %+v", cfg.LLM)
+	}
+}
