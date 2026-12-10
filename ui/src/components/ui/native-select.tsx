@@ -2,9 +2,13 @@ import * as React from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "cn"
 
-function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
+function NativeSelect({
+  className,
+  containerClassName,
+  ...props
+}: React.ComponentProps<"select"> & { containerClassName?: string }) {
   return (
-    <div className="relative w-fit">
+    <div className={cn("relative w-fit", containerClassName)}>
       {/* Without appearance-none, WebKit (the desktop app on macOS) uses its own style */}
       <select
         data-slot="native-select"
