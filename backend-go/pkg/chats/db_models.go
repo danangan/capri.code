@@ -15,6 +15,8 @@ type Chat struct {
 	Repos      []string          `json:"repos" gorm:"serializer:json"`
 	BaseBranch *string           `json:"base_branch"`
 	Model      string            `json:"model"`
+	Pinned     bool              `json:"pinned"`
+	PinnedAt   *string           `json:"pinned_at"`
 	History    []llm.ChatMessage `json:"-" gorm:"serializer:json"`
 	// Every model call of the chat's replies and title
 	InputTokens  int `json:"input_tokens"`
@@ -46,6 +48,8 @@ type ChatSummary struct {
 	Title     string  `json:"title"`
 	Repo      *string `json:"repo"`
 	UpdatedAt string  `json:"updated_at"`
+	Pinned    bool    `json:"pinned"`
+	PinnedAt  *string `json:"pinned_at"`
 }
 
 type ChatMessage struct {

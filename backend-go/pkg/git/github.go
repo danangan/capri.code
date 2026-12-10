@@ -142,6 +142,12 @@ func (h *GitHubHelper) ListRepositories() ([]Repository, error) {
 	return repos, nil
 }
 
+// IdentityCommand adds the author identity to a `git ...` argv.
+func (h *GitHubHelper) IdentityCommand(args []string) []string {
+	out := append([]string{args[0]}, h.AuthorArgs...)
+	return append(out, args[1:]...)
+}
+
 // AuthCommand adds credentials and author identity to a `git ...` argv.
 func (h *GitHubHelper) AuthCommand(args []string) ([]string, error) {
 	token, err := h.Token()
@@ -149,11 +155,9 @@ func (h *GitHubHelper) AuthCommand(args []string) ([]string, error) {
 		return nil, err
 	}
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-	out := []string{args[0]}
-	out = append(out, "-c", "http.https://github.com/.extraheader=AUTHORIZATION: basic "+basic)
-	out = append(out, h.AuthorArgs...)
-	out = append(out, args[1:]...)
-	return out, nil
+	withIdentity := h.IdentityCommand(args)
+	out := []string{withIdentity[0], "-c", "http.https://github.com/.extraheader=AUTHORIZATION: basic " + basic}
+	return append(out, withIdentity[1:]...), nil
 }
 
 func (h *GitHubHelper) Request(method, rawURL string, payload any) (any, error) {

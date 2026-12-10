@@ -264,8 +264,9 @@ func (s *TaskService) ListTasks(
 	search string,
 	statuses []TaskStatus,
 	scheduled *bool,
+	pinned *bool,
 ) (db.Page[TaskDTO], error) {
-	page, err := s.TaskStore.ListTasks(limit, offset, search, statuses, scheduled)
+	page, err := s.TaskStore.ListTasks(limit, offset, search, statuses, scheduled, pinned)
 	if err != nil {
 		return db.Page[TaskDTO]{}, err
 	}
@@ -291,6 +292,17 @@ func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 // running, since a run copies the task when it starts.
 func (s *TaskService) UpdateTask(taskID string, fields TaskDTO) (*TaskWithStatus, error) {
 	changed, err := s.TaskStore.UpdateTask(taskID, fields)
+	if err != nil {
+		return nil, err
+	}
+	if !changed {
+		return nil, &TaskNotFoundError{}
+	}
+	return s.GetTask(taskID)
+}
+
+func (s *TaskService) SetPinned(taskID string, pinned bool) (*TaskWithStatus, error) {
+	changed, err := s.TaskStore.SetPinned(taskID, pinned)
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +466,8 @@ func toTask(task TaskWithStatus) TaskDTO {
 		ID: &task.ID, Title: task.Title, Instruction: task.Instruction, Repos: task.Repos,
 		SystemPrompt: task.SystemPrompt, Model: task.Model, TimeoutMinutes: task.TimeoutMinutes,
 		Status: &task.Status, Schedule: task.Schedule, Timezone: task.Timezone,
-		NextRunAt: task.NextRunAt, Disabled: &task.Disabled, CreatedAt: &task.CreatedAt,
+		NextRunAt: task.NextRunAt, Disabled: &task.Disabled, Pinned: &task.Pinned, PinnedAt: task.PinnedAt,
+		CreatedAt: &task.CreatedAt,
 		UpdatedAt: &task.UpdatedAt, Repo: task.Repo,
 	}
 }

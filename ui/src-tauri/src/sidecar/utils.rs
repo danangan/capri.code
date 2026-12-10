@@ -175,15 +175,17 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
         }
         command
     };
-    command
-        .args(args)
-        .env("CAPRI_VERSION", BACKEND_VERSION)
-        .env("CAPRI_DATA_DIR", data_dir(app)?);
+    command.args(args).env("CAPRI_DATA_DIR", data_dir(app)?);
+    // A source build has no version, whatever a packaging build left in binaries/VERSION
+    if tauri::is_dev() {
+        command.env_remove("CAPRI_VERSION");
+    } else {
+        command.env("CAPRI_VERSION", BACKEND_VERSION);
+    }
     Ok(command)
 }
 
-/// Runs the backend from the checkout in development. The backend reads CAPRI_VERSION,
-/// since `go run` has no VERSION file.
+/// Runs the backend from the checkout in development.
 fn dev_backend_command() -> Command {
     let mut command = Command::new("go");
     command

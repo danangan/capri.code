@@ -1,4 +1,4 @@
-import { listChats, listTasks } from '@/api'
+import { listChats, listTasks, MAX_BATCH } from '@/api'
 import { Chat } from '@/components/chat/Chat'
 import { ChatHistory } from '@/components/chat/ChatHistory'
 import { AutoUpdater } from '@/components/app/AutoUpdater'
@@ -21,20 +21,47 @@ const RECENT_LIMIT = 5
 const RECENT_POLL_MS = 5000
 const fetchRecentChats = async () => (await listChats(RECENT_LIMIT, 0)).items
 const fetchRecentTasks = async () => (await listTasks(RECENT_LIMIT, 0)).items
+async function fetchPinned<T>(fetchPage: (limit: number, offset: number) => Promise<{ items: T[]; total: number }>) {
+  const items: T[] = []
+  let total = 0
+  do {
+    const page = await fetchPage(MAX_BATCH, items.length)
+    items.push(...page.items)
+    total = page.total
+  } while (items.length < total)
+  return items
+}
+
+const fetchPinnedChats = () => fetchPinned((limit, offset) => listChats(limit, offset, { pinned: 'true' }))
+const fetchPinnedTasks = () => fetchPinned((limit, offset) => listTasks(limit, offset, { pinned: 'true' }))
 
 function App() {
   const route = useHashRoute()
   const chats = usePolling(fetchRecentChats, RECENT_POLL_MS)
   const tasks = usePolling(fetchRecentTasks, RECENT_POLL_MS)
+  const pinnedChats = usePolling(fetchPinnedChats, RECENT_POLL_MS)
+  const pinnedTasks = usePolling(fetchPinnedTasks, RECENT_POLL_MS)
 
   function openChat(href: string) {
     chats.refresh()
+    pinnedChats.refresh()
     window.location.hash = href
   }
 
   function openTask(href: string) {
     tasks.refresh()
+    pinnedTasks.refresh()
     window.location.hash = href
+  }
+
+  function refreshPinnedChats() {
+    chats.refresh()
+    pinnedChats.refresh()
+  }
+
+  function refreshPinnedTasks() {
+    tasks.refresh()
+    pinnedTasks.refresh()
   }
 
   function renderPage() {
@@ -59,13 +86,13 @@ function App() {
             </LlmGate>
           )
         case 'history':
-          return <ChatHistory onDeleted={chats.refresh} />
+          return <ChatHistory onDeleted={refreshPinnedChats} />
         case 'detail':
           return (
             <Chat
               key={route.id}
               id={route.id}
-              onSent={chats.refresh}
+              onSent={refreshPinnedChats}
               onDeleted={() => openChat(newHref('chat'))}
             />
           )
@@ -86,7 +113,7 @@ function App() {
           </LlmGate>
         )
       case 'history':
-        return <TaskHistory onDeleted={tasks.refresh} />
+        return <TaskHistory onDeleted={refreshPinnedTasks} />
       case 'edit':
         return (
           <LlmGate key={`edit-${route.id}`} title="Edit task">
@@ -107,7 +134,7 @@ function App() {
         return (
           <TaskDetail
             id={route.id}
-            onChanged={tasks.refresh}
+            onChanged={refreshPinnedTasks}
             onDeleted={() => openTask(newHref('task'))}
           />
         )
@@ -118,10 +145,16 @@ function App() {
     <>
       <AutoUpdater />
       <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
-        <Sidebar route={route} chats={chats} tasks={tasks} />
-        <main className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl md:ml-0">
-          {renderPage()}
-        </main>
+        <Sidebar
+          route={route}
+          chats={chats}
+          tasks={tasks}
+          pinnedChats={pinnedChats}
+          pinnedTasks={pinnedTasks}
+          onPinnedChatsChanged={refreshPinnedChats}
+          onPinnedTasksChanged={refreshPinnedTasks}
+        />
+        <main className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl md:ml-0">{renderPage()}</main>
       </div>
     </>
   )

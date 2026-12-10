@@ -64,9 +64,11 @@ type ChatService struct {
 	lock    sync.Mutex
 	busy    map[string]bool
 	replies map[string]*replyState
-	agents  map[string]*CachedAgent
-	closed  chan struct{}
-	once    sync.Once
+	// stops has a channel per reply in progress, closed when its chat is deleted
+	stops  map[string]chan struct{}
+	agents map[string]*CachedAgent
+	closed chan struct{}
+	once   sync.Once
 }
 
 func NewChatService(
@@ -83,7 +85,7 @@ func NewChatService(
 		ChatStore: chatStore, UserConfigStore: userConfigStore,
 		GitHelper: gitHelper, ApiIntegrationService: apiIntegrationService, AgentSecretService: agentSecretService,
 		SkillStore: skillStore, GetContextWindow: getContextWindow, Debug: debug,
-		busy: map[string]bool{}, replies: map[string]*replyState{},
+		busy: map[string]bool{}, replies: map[string]*replyState{}, stops: map[string]chan struct{}{},
 		agents: map[string]*CachedAgent{}, closed: make(chan struct{}),
 	}
 	go service.sweep()
@@ -151,6 +153,8 @@ func (s *ChatService) Reply(ctx context.Context, chatID, message string) (<-chan
 	s.busy[chatID] = true
 	reply := &replyState{Message: message}
 	s.replies[chatID] = reply
+	stop := make(chan struct{})
+	s.stops[chatID] = stop
 	s.lock.Unlock()
 
 	events := make(chan map[string]any, 64)
@@ -160,14 +164,31 @@ func (s *ChatService) Reply(ctx context.Context, chatID, message string) (<-chan
 			s.lock.Lock()
 			delete(s.busy, chatID)
 			delete(s.replies, chatID)
+			delete(s.stops, chatID)
+			var agents []*agent.ChatAgent
+			deleted := stopped(stop)
+			if deleted {
+				// The reply may have started an agent after DeleteChat retired the last one
+				agents = s.popAgentLocked(chatID)
+			}
 			s.lock.Unlock()
+			if deleted {
+				retire(agents)
+				deleteSandbox(chatID)
+			}
 		}()
-		s.stream(ctx, chatContext, reply, events)
+		s.stream(ctx, chatContext, reply, stop, events)
 	}()
 	return events, nil
 }
 
-func (s *ChatService) stream(ctx context.Context, chatContext *ChatContext, reply *replyState, events chan<- map[string]any) {
+func (s *ChatService) stream(
+	ctx context.Context,
+	chatContext *ChatContext,
+	reply *replyState,
+	stop <-chan struct{},
+	events chan<- map[string]any,
+) {
 	completionID := "chatcmpl-" + strings.ReplaceAll(db.UUID(), "-", "")
 	chunk := func(delta map[string]any, finishReason any) map[string]any {
 		return map[string]any{
@@ -200,6 +221,17 @@ func (s *ChatService) stream(ctx context.Context, chatContext *ChatContext, repl
 	interrupted := map[string]any{"chat_id": chatContext.ChatID, "error": map[string]any{"message": interruptedMessage}}
 	replyContext, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// The chat was deleted: stop the agent at its next step
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-replyContext.Done():
+		}
+	}()
+	if stopped(stop) {
+		return
+	}
 
 	agentInstance, err := s.getAgent(chatContext)
 	if err != nil {
@@ -371,8 +403,8 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 	return cached.Agent, nil
 }
 
-func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[ChatSummary], error) {
-	return s.ChatStore.ListChats(limit, offset, search, hasRepo)
+func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
+	return s.ChatStore.ListChats(limit, offset, search, hasRepo, pinned)
 }
 
 func (s *ChatService) GetChat(chatID string) (*Chat, error) {
@@ -416,13 +448,25 @@ func (s *ChatService) RenameChat(chatID, title string) (*Chat, error) {
 	return s.GetChat(chatID)
 }
 
-// DeleteChat returns false if the chat doesn't exist. It returns ChatBusyError during a
-// reply. It deletes the chat's sandbox: its VM and workspace folder.
+func (s *ChatService) SetPinned(chatID string, pinned bool) (*Chat, error) {
+	changed, err := s.ChatStore.SetPinned(chatID, pinned)
+	if err != nil || !changed {
+		return nil, err
+	}
+	return s.GetChat(chatID)
+}
+
+// DeleteChat returns false if the chat doesn't exist. It deletes the chat's sandbox: its
+// VM and workspace folder. A reply in progress stops without being saved, and deletes
+// the sandbox once it has, so its commands aren't using it.
 func (s *ChatService) DeleteChat(chatID string) (bool, error) {
 	s.lock.Lock()
-	if s.busy[chatID] {
-		s.lock.Unlock()
-		return false, &ChatBusyError{}
+	stop := s.stops[chatID]
+	// Not closed yet: the chat can be deleted again before the reply has ended
+	if stop != nil && !stopped(stop) {
+		// So neither the reply nor Interrupt saves it into the deleted chat
+		s.replies[chatID].Saved = true
+		close(stop)
 	}
 	agents := s.popAgentLocked(chatID)
 	s.lock.Unlock()
@@ -431,11 +475,21 @@ func (s *ChatService) DeleteChat(chatID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if deleted {
+	if deleted && stop == nil {
 		// Also without a cached agent, whose VM a crash may have left running
 		deleteSandbox(chatID)
 	}
 	return deleted, nil
+}
+
+// stopped reports whether the reply's stop channel was closed.
+func stopped(stop <-chan struct{}) bool {
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *ChatService) claim(reply *replyState) bool {

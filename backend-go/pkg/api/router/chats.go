@@ -39,6 +39,8 @@ type bulkDeleteChatRequest struct {
 }
 
 type bulkDeleteChatResult struct {
+	// Always empty, since deleting stops a reply in progress. Tasks' bulk delete keeps
+	// running ones, and the UI reads both the same way.
 	Kept []string `json:"kept"`
 }
 
@@ -116,7 +118,16 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			}
 			hasRepo = &value
 		}
-		page, err := service.ListChats(limit, offset, strings.TrimSpace(search), hasRepo)
+		var pinned *bool
+		if raw := request.URL.Query().Get("pinned"); raw != "" {
+			value, err := strconv.ParseBool(raw)
+			if err != nil {
+				WriteValidation(w, "pinned must be a boolean")
+				return
+			}
+			pinned = &value
+		}
+		page, err := service.ListChats(limit, offset, strings.TrimSpace(search), hasRepo, pinned)
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -174,6 +185,16 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		WriteJSON(w, http.StatusOK, chat)
 	})
 
+	r.Handle(http.MethodPost, "/chats/{chat_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
+		chat, err := service.SetPinned(params["chat_id"], true)
+		writeChatResult(w, chat, err)
+	})
+
+	r.Handle(http.MethodPost, "/chats/{chat_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
+		chat, err := service.SetPinned(params["chat_id"], false)
+		writeChatResult(w, chat, err)
+	})
+
 	r.Handle(http.MethodPatch, "/chats/{chat_id}/title", func(w http.ResponseWriter, request *http.Request, params Params) {
 		var body chatTitleRequest
 		if !DecodeJSON(w, request, &body) {
@@ -223,30 +244,22 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			WriteValidation(w, "ids must have between 1 and 100 items")
 			return
 		}
-		kept := []string{}
 		seen := map[string]bool{}
 		for _, chatID := range body.IDs {
 			if seen[chatID] {
 				continue
 			}
 			seen[chatID] = true
-			_, err := service.DeleteChat(chatID)
-			if _, busy := err.(*chats.ChatBusyError); busy {
-				kept = append(kept, chatID)
-			} else if err != nil {
+			if _, err := service.DeleteChat(chatID); err != nil {
 				WriteError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		}
-		WriteJSON(w, http.StatusOK, bulkDeleteChatResult{Kept: kept})
+		WriteJSON(w, http.StatusOK, bulkDeleteChatResult{Kept: []string{}})
 	})
 
 	r.Handle(http.MethodDelete, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		deleted, err := service.DeleteChat(params["chat_id"])
-		if _, busy := err.(*chats.ChatBusyError); busy {
-			WriteError(w, http.StatusConflict, "Wait for the current reply to finish")
-			return
-		}
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -258,6 +271,18 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return r
+}
+
+func writeChatResult(w http.ResponseWriter, chat *chats.Chat, err error) {
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if chat == nil {
+		WriteError(w, http.StatusNotFound, "Chat not found")
+		return
+	}
+	WriteJSON(w, http.StatusOK, chat)
 }
 
 func writeChatError(w http.ResponseWriter, err error) {

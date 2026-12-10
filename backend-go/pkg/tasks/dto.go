@@ -39,7 +39,7 @@ const (
 	TaskInterrupted TaskStatus = "interrupted"
 )
 
-// TaskDTO is a task. The user sets the fields up to Disabled, which the API validates.
+// TaskDTO is a task. The user sets the fields up to Disabled; Pinned has its own action.
 // The app sets the rest, which are nil in a new task or a change.
 type TaskDTO struct {
 	Instruction    string      `json:"instruction"`
@@ -51,6 +51,8 @@ type TaskDTO struct {
 	Schedule       *string     `json:"schedule"`
 	Timezone       *string     `json:"timezone"`
 	Disabled       *bool       `json:"disabled"`
+	Pinned         *bool       `json:"pinned"`
+	PinnedAt       *string     `json:"pinned_at"`
 	ID             *string     `json:"id"`
 	Status         *TaskStatus `json:"status"`
 	NextRunAt      *string     `json:"next_run_at"`

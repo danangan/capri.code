@@ -4,6 +4,7 @@ A user can set up the LLM server without its saved key being shown again, and is
 
 ## Sub-features
 
+- `settings-about` shows the running release version, or `Development build` for a source build, in the About section at the top.
 - `settings-llm` saves an API key that the agent then uses.
 - `settings-secret` encrypts the saved key and hides it in the UI.
 - `settings-url` requires the key again when the URL changes.
@@ -25,7 +26,8 @@ Preconditions:
 
 Steps:
 
-- **Open the settings.** Choose `General`. Run `v click link "General"` and `v wait "LLM server"`. The LLM server, Agent, GitHub and Sandbox sections are shown.
+- **Open the settings.** Choose `General`. Run `v click link "General"` and `v wait "LLM server"`. The About, LLM server, Agent, GitHub and Sandbox sections are shown, About first.
+- **Check the version.** Run `v wait "Development build"`, `v capture settings/about` and `v api GET /healthz`. This source build has a null API version, which About shows as `Development build` instead of a blank label. A packaged build shows `v` followed by that API version.
 - **Save a new key.** Enter a key and press Enter. Run `v fill "API key" "verify-key-2"`, `v capture settings/before`, `v press Enter`, `v wait "Saved"` and `v capture settings/saved`. `Saved` appears and the key field shows the saved-key placeholder, not the key.
 - **Check the key is hidden.** Reload the page. Run `v reload`, `v wait "LLM server"`, `v capture settings/reloaded`, `v api GET /config` and `v db "SELECT config LIKE '%verify-key-2%' AS key_is_plaintext FROM user_config"`. The field only shows asterisks, the API doesn't return the key, and `key_is_plaintext` is 0.
 - **Use the new key.** Send a chat message. Run `v click link "New chat"`, `v fill "Message" "Check the key"`, `v click button "Send"`, `v wait "Stub reply: ok" 30`, `v capture settings/key-used` and `v logs llm`. The chat gets a reply. Its `/v1/chat/completions` request has `Bearer verify-key-2`.

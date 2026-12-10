@@ -147,7 +147,16 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			}
 			scheduled = &value
 		}
-		page, err := service.ListTasks(limit, offset, search, statuses, scheduled)
+		var pinned *bool
+		if raw := query.Get("pinned"); raw != "" {
+			value, err := strconv.ParseBool(raw)
+			if err != nil {
+				WriteValidation(w, "pinned must be a boolean")
+				return
+			}
+			pinned = &value
+		}
+		page, err := service.ListTasks(limit, offset, search, statuses, scheduled, pinned)
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -179,6 +188,24 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			return
 		}
 		task, err := service.UpdateTask(params["task_id"], dto)
+		if err != nil {
+			writeTaskError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, task)
+	})
+
+	r.Handle(http.MethodPost, "/tasks/{task_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
+		task, err := service.SetPinned(params["task_id"], true)
+		if err != nil {
+			writeTaskError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, task)
+	})
+
+	r.Handle(http.MethodPost, "/tasks/{task_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
+		task, err := service.SetPinned(params["task_id"], false)
 		if err != nil {
 			writeTaskError(w, err)
 			return

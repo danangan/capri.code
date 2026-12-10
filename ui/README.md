@@ -48,9 +48,15 @@ Each chat keeps its messages, tool results and files. Long chats are summarized 
 
 Replies run in the API, at the same time as tasks and as each other. Quitting the app stops a reply, which is saved as interrupted. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. Each reply and the task can have a VM running at the same time, so several busy chats use more memory.
 
+## Sidebar
+
+The sidebar lists the five most recent chats and tasks. Use **Options** next to one, then **Pin**, to keep it in **Pinned items** above the recent lists. Chats and tasks share that list in the order they were pinned. The section is hidden when nothing is pinned. Use **Unpin** to remove an item from it, or **Delete** to delete the chat or task. Pins are saved in the database, so they remain after restarting the app.
+
 ## Theme
 
 Choose System, Light or Dark in the sidebar. It's saved in the app's `localStorage`, and also changes the title bar (see [theme.ts](src/lib/theme.ts)). The colors are in [index.css](src/index.css).
+
+The bottom of the sidebar shows the running backend's release version from `GET /healthz`. Source builds, which have no release version, show **Development build** instead.
 
 ## Skills
 

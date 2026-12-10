@@ -234,6 +234,11 @@ type GiteaHelper struct {
 	Gitea *Gitea
 }
 
+func (h GiteaHelper) IdentityCommand(args []string) []string {
+	out := []string{args[0], "-c", "user.name=capri", "-c", "user.email=capri@localhost"}
+	return append(out, args[1:]...)
+}
+
 func (h GiteaHelper) AuthCommand(args []string) ([]string, error) {
 	token, err := h.Gitea.Token(GiteaAgent)
 	if err != nil {
@@ -243,9 +248,8 @@ func (h GiteaHelper) AuthCommand(args []string) ([]string, error) {
 	auth := []string{
 		args[0],
 		"-c", fmt.Sprintf("http.%s/.extraheader=AUTHORIZATION: basic %s", h.Gitea.LimaURL(), basic),
-		"-c", "user.name=capri", "-c", "user.email=capri@localhost",
 	}
-	return append(auth, args[1:]...), nil
+	return append(auth, h.IdentityCommand(args)[1:]...), nil
 }
 
 func (h GiteaHelper) Request(method, url string, payload any) (any, error) {

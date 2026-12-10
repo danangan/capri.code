@@ -137,11 +137,6 @@ export function Chat({ id, onSent, onDeleted }: Props) {
               />
               <ChatOptions
                 chat={chat}
-                deleteDisabledReason={
-                  replying || last?.status === 'running' || last?.status === 'cancelling'
-                    ? "A chat can't be deleted during a reply"
-                    : undefined
-                }
                 onRenamed={refresh}
                 onDeleted={onDeleted}
               />

@@ -2,6 +2,7 @@ import { getConfig } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
+import { AboutSettings } from './AboutSettings'
 import { AgentSettings } from './AgentSettings'
 import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
@@ -14,6 +15,7 @@ export function GeneralSettings() {
 
   return (
     <>
+      <AboutSettings />
       {error && (
         <ErrorAlert>{error}</ErrorAlert>
       )}

@@ -217,7 +217,10 @@ fn environment(app: &AppHandle) -> Result<Dictionary, Box<dyn Error>> {
     };
     env.insert("PATH".into(), path.into());
     env.insert("CAPRI_DATA_DIR".into(), path_value(&utils::data_dir(app)?));
-    env.insert("CAPRI_VERSION".into(), VERSION.into());
+    // A source build has no version, whatever a packaging build left in binaries/VERSION
+    if !tauri::is_dev() {
+        env.insert("CAPRI_VERSION".into(), VERSION.into());
+    }
     for name in ["CAPRI_ENV_FILE", "CAPRI_GO_DATABASE_PATH"] {
         if let Ok(value) = env::var(name) {
             env.insert(name.into(), value.into());

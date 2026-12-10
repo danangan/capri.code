@@ -1,10 +1,14 @@
-import { Ellipsis, Trash2 } from 'lucide-react'
+import { Ellipsis, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { DeleteDialog } from '@/components/common/DeleteButton'
+import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useAction } from '@/hooks/useAction'
 
 export interface RecentItemActions {
+  pinned: boolean
+  onPin: () => Promise<void>
   deleteTitle: string
   deleteDescription: string
   deleteDisabledReason?: string
@@ -19,6 +23,8 @@ interface Props extends RecentItemActions {
 /** Shown on hover or focus in the sidebar, and always in the narrow menu, which has no hover. */
 export function RecentItemMenu({
   label,
+  pinned,
+  onPin,
   deleteTitle,
   deleteDescription,
   deleteDisabledReason,
@@ -27,7 +33,15 @@ export function RecentItemMenu({
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const { pending: pinning, error: pinError, run: runPin } = useAction()
   const reasonId = useId()
+
+  async function togglePin() {
+    await runPin(async () => {
+      await onPin()
+      setMenuOpen(false)
+    })
+  }
 
   return (
     <>
@@ -44,6 +58,16 @@ export function RecentItemMenu({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-56 gap-1 p-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="justify-start"
+            disabled={pinning}
+            onClick={togglePin}
+          >
+            {pinned ? <PinOff /> : <Pin />} {pinned ? 'Unpin' : 'Pin'}
+          </Button>
+          {pinError && <ErrorAlert>{pinError}</ErrorAlert>}
           <Button
             variant="ghost"
             size="sm"
