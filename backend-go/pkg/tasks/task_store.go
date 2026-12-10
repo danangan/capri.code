@@ -130,7 +130,7 @@ func (s *TaskStore) ListTasks(
 	if pinned != nil {
 		query = query.Where("pinned = ?", *pinned)
 	}
-	return db.GetPage[TaskWithStatus](query, "created_at DESC, rowid DESC", limit, offset)
+	return db.GetPage[TaskWithStatus](query, "updated_at DESC, created_at DESC, rowid DESC", limit, offset)
 }
 
 // SetPinned returns false if the task doesn't exist.
