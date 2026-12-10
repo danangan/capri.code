@@ -25,7 +25,7 @@ export function ChatHistory({ onDeleted }: { onDeleted: () => void }) {
       fetchPage={listChats}
       getName={(chat) => chat.title}
       deleteItems={deleteChats}
-      deleteDescription="This can't be undone. Their files stay in Capri's sandbox folder, and any branches or pull requests they created stay on GitHub. Chats with a reply in progress are kept."
+      deleteDescription="This can't be undone. Replies in progress stop, and the chats' sandbox VMs and files are deleted. Any branches or pull requests they created will stay as is."
       onDeleted={onDeleted}
       renderItem={(chat) => (
         <>

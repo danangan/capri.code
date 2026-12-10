@@ -26,6 +26,7 @@ stateDiagram-v2
   interrupted --> replying: Retry
   idle --> idle: change model or repos
   idle --> [*]: delete
+  replying --> [*]: delete
 ```
 
 | Case | Result | Code |
@@ -39,7 +40,7 @@ stateDiagram-v2
 | API crashes | Nothing is saved: the user's message and the partial reply are lost, and the chat keeps its previous state. A new chat that crashes on its first reply is left with no messages. | |
 | **Retry** | Sends the last user message again | [Chat.tsx](../ui/src/components/chat/Chat.tsx) |
 | Change model or repos | State unchanged. The agent and its sandbox VM are replaced at the next reply. | `ChatService.getAgent` |
-| Delete | Deletes the chat and its sandbox. Refused with `409` while `replying`. | `ChatService.DeleteChat` |
+| Delete | Deletes the chat and its sandbox. While `replying`, the reply stops without being saved, and deletes the sandbox once it has, so its commands aren't using it. | `ChatService.DeleteChat` |
 
 A chat's sandbox VM stops when its agent is retired: after a failed reply, an hour unused, a model or repo change, or the app quitting. Its workspace folder lasts until the chat is deleted.
 

@@ -2,7 +2,7 @@ import type { Task } from '@/api'
 
 export const DELETE_CHAT_TITLE = 'Delete this chat?'
 export const DELETE_CHAT_DESCRIPTION =
-  "This can't be undone. Its files stay in Capri's sandbox folder, and any branch or pull request it created stays on GitHub."
+  "This can't be undone. A reply in progress stops, and the chat's sandbox VM and files are deleted. Any branch or pull request it created will stay as is."
 
 export const DELETE_TASK_TITLE = 'Delete this task?'
 export const DELETE_TASK_DESCRIPTION =

@@ -76,12 +76,11 @@ function RenameDialog({ chat, onClose, onRenamed }: RenameProps) {
 
 interface Props {
   chat: Chat
-  deleteDisabledReason?: string
   onRenamed: () => Promise<void>
   onDeleted: () => void
 }
 
-export function ChatOptions({ chat, deleteDisabledReason, onRenamed, onDeleted }: Props) {
+export function ChatOptions({ chat, onRenamed, onDeleted }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -107,17 +106,10 @@ export function ChatOptions({ chat, deleteDisabledReason, onRenamed, onDeleted }
             variant="ghost"
             size="sm"
             className="text-destructive hover:text-destructive justify-start"
-            disabled={deleteDisabledReason !== undefined}
-            aria-describedby={deleteDisabledReason ? 'chat-delete-reason' : undefined}
             onClick={() => choose(setDeleting)}
           >
             <Trash2 /> Delete
           </Button>
-          {deleteDisabledReason && (
-            <p id="chat-delete-reason" className="text-muted-foreground px-2.5 pb-1 text-xs">
-              {deleteDisabledReason}
-            </p>
-          )}
         </PopoverContent>
       </Popover>
       {renaming && <RenameDialog chat={chat} onClose={() => setRenaming(false)} onRenamed={onRenamed} />}

@@ -49,5 +49,5 @@ Steps:
 - Use `Select <title>` for the checkboxes. If there's no title, it's the instruction.
 - New items show up within 5 seconds, when the list refreshes.
 - The stub's `[slow]` reply takes 2 minutes. Finish that step before then.
-- `test_bulk_delete.py` covers a running task in the API, but not a chat with a reply in progress. The UI selection of a kept chat and failing to select every result aren't covered.
+- `test_bulk_delete.py` covers a running task in the API. A chat is never kept: deleting it stops a reply in progress. Failing to select every result isn't covered.
 - An interrupted task is kept like a running one.
