@@ -1,4 +1,12 @@
-import { ListChecks, ListPlus, MessagesSquare, Settings, Sparkles, SquarePen } from 'lucide-react'
+import {
+  ChartColumn,
+  ListChecks,
+  ListPlus,
+  MessagesSquare,
+  Settings,
+  Sparkles,
+  SquarePen,
+} from 'lucide-react'
 import { deleteChat, deleteTask, type ChatSummary, type Task } from '@/api'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import {
@@ -6,6 +14,7 @@ import {
   newHref,
   settingsPageHref,
   skillsHref,
+  usageHref,
   type Route,
   type Section,
 } from '@/hooks/useHashRoute'
@@ -80,6 +89,9 @@ export function SidebarContent({
               <Sparkles /> Skills
             </SidebarLink>
           )}
+          <SidebarLink href={usageHref} active={route.section === 'usage'}>
+            <ChartColumn /> Usage
+          </SidebarLink>
           <SidebarMenu
             label="Settings"
             Icon={Settings}
