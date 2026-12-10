@@ -23,11 +23,10 @@ const TYPES: { value: TaskType; label: string }[] = [
 
 const DEFAULT_SCHEDULE: Schedule = {
   frequency: 'daily',
-  minute: 0,
   interval: 15,
+  hours: 3,
   time: '09:00',
   weekdays: [1],
-  monthDay: '1',
 }
 
 /** The most the API accepts. */

@@ -2,20 +2,26 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { describeCron, LAST_DAY, toCron, WEEKDAYS, type Frequency, type Schedule } from '@/lib/schedule'
+import { describeCron, toCron, WEEKDAYS, type Frequency, type Schedule } from '@/lib/schedule'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 
 const FREQUENCIES: { value: Frequency; label: string }[] = [
   { value: 'minutes', label: 'Minutes' },
-  { value: 'hourly', label: 'Hourly' },
+  { value: 'hours', label: 'Hours' },
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
+  { value: 'biweekly', label: 'Biweekly' },
 ]
 
-const INTERVALS = [1, 5, 10, 15, 20, 30]
-const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5)
-const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => String(i + 1))
+const PRESETS: { label: string; schedule: Schedule }[] = [
+  { label: 'Every 15 minutes', schedule: { frequency: 'minutes', interval: 15, hours: 3, time: '09:00', weekdays: [1] } },
+  { label: 'Every hour', schedule: { frequency: 'hours', interval: 15, hours: 1, time: '09:00', weekdays: [1] } },
+  { label: 'Daily at 09:00', schedule: { frequency: 'daily', interval: 15, hours: 3, time: '09:00', weekdays: [1] } },
+  { label: 'Biweekly on Monday 09:00', schedule: { frequency: 'biweekly', interval: 15, hours: 3, time: '09:00', weekdays: [1] } },
+]
+
+const INTERVALS = [1, 5, 10, 15, 20, 30, 60]
+const HOUR_INTERVALS = [1, 2, 3, 4, 6, 8, 12]
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
 interface Props {
@@ -25,6 +31,9 @@ interface Props {
 }
 
 export function SchedulePicker({ value, timezone, onChange }: Props) {
+  const presetIndex = PRESETS.findIndex(
+    (preset) => JSON.stringify(preset.schedule) === JSON.stringify(value),
+  )
   const update = (change: Partial<Schedule>) => onChange({ ...value, ...change })
 
   function toggleWeekday(day: number) {
@@ -37,6 +46,24 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
 
   return (
     <div className="grid gap-4">
+      <div className="grid gap-2">
+        <Label>Preset</Label>
+        <NativeSelect
+          id="schedule-preset"
+          value={presetIndex >= 0 ? String(presetIndex) : ''}
+          onChange={(e) => {
+            const preset = PRESETS[Number(e.target.value)]
+            if (preset) onChange(preset.schedule)
+          }}
+        >
+          <option value="">Custom…</option>
+          {PRESETS.map((preset, index) => (
+            <option key={preset.label} value={index}>
+              {preset.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
       <SegmentedControl
         fill
         label="Frequency"
@@ -44,7 +71,7 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
         value={value.frequency}
         onChange={(frequency) => update({ frequency })}
       />
-      {value.frequency === 'weekly' && (
+      {(value.frequency === 'weekly' || value.frequency === 'biweekly') && (
         <div role="group" aria-label="Days" className="flex flex-wrap gap-1">
           {WEEK.map((day) => {
             const selected = value.weekdays.includes(day)
@@ -66,21 +93,6 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
         </div>
       )}
       <div className="flex flex-wrap gap-4">
-        {value.frequency === 'monthly' && (
-          <div className="grid gap-2">
-            <Label htmlFor="schedule-day">Day</Label>
-            <NativeSelect
-              id="schedule-day"
-              value={value.monthDay}
-              onChange={(e) => update({ monthDay: e.target.value })}
-            >
-              {MONTH_DAYS.map((day) => (
-                <option key={day}>{day}</option>
-              ))}
-              <option value={LAST_DAY}>Last day</option>
-            </NativeSelect>
-          </div>
-        )}
         {value.frequency === 'minutes' ? (
           <div className="grid gap-2">
             <Label htmlFor="schedule-interval">Every</Label>
@@ -96,17 +108,17 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
               ))}
             </NativeSelect>
           </div>
-        ) : value.frequency === 'hourly' ? (
+        ) : value.frequency === 'hours' ? (
           <div className="grid gap-2">
-            <Label htmlFor="schedule-minute">Minutes past the hour</Label>
+            <Label htmlFor="schedule-hours">Every</Label>
             <NativeSelect
-              id="schedule-minute"
-              value={value.minute}
-              onChange={(e) => update({ minute: Number(e.target.value) })}
+              id="schedule-hours"
+              value={value.hours}
+              onChange={(e) => update({ hours: Number(e.target.value) })}
             >
-              {MINUTES.map((minute) => (
-                <option key={minute} value={minute}>
-                  :{String(minute).padStart(2, '0')}
+              {HOUR_INTERVALS.map((hours) => (
+                <option key={hours} value={hours}>
+                  {hours === 1 ? 'hour' : `${hours} hours`}
                 </option>
               ))}
             </NativeSelect>
@@ -125,11 +137,9 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
           </div>
         )}
       </div>
-      {(value.frequency === 'minutes' || value.frequency === 'hourly' || value.time) && (
-        <p className="text-muted-foreground text-sm">
-          {describeCron(toCron(value))} ({timezone})
-        </p>
-      )}
+      <p className="text-muted-foreground text-sm">
+        {describeCron(toCron(value))} ({timezone})
+      </p>
     </div>
   )
 }

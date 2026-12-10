@@ -52,3 +52,30 @@ func TestCheckTimezone(t *testing.T) {
 		t.Fatal("an unknown time zone was accepted")
 	}
 }
+
+func TestCheckCronAcceptsHourAndBiweeklySteps(t *testing.T) {
+	for _, cron := range []string{"0 */3 * * *", "0 9 * * 1/2"} {
+		if _, err := CheckCron(cron); err != nil {
+			t.Errorf("%q was rejected: %v", cron, err)
+		}
+	}
+}
+
+func TestNextRunBiweekly(t *testing.T) {
+	// 2026-01-01 is a Thursday. The first Monday is the 5th, then the 19th.
+	after := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	first, err := NextRun("0 9 * * 1/2", "UTC", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC); !first.Equal(want) {
+		t.Fatalf("first = %s, want %s", first, want)
+	}
+	second, err := NextRun("0 9 * * 1/2", "UTC", &first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 1, 19, 9, 0, 0, 0, time.UTC); !second.Equal(want) {
+		t.Fatalf("second = %s, want %s", second, want)
+	}
+}
