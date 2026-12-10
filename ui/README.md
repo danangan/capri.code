@@ -50,13 +50,13 @@ Replies run in the API, at the same time as tasks and as each other. Quitting th
 
 ## Sidebar
 
-The sidebar lists the five most recent chats and tasks. Use **Options** next to one, then **Pin**, to keep it in **Pinned items** above the recent lists. Chats and tasks share that list in the order they were pinned. The section is hidden when nothing is pinned. Use **Unpin** to remove an item from it, or **Delete** to delete the chat or task. Pins are saved in the database, so they remain after restarting the app.
+The sidebar lists the five most recent chats and tasks. Use **Options** next to one, then **Pin**, to keep it in **Pinned items** above the recent lists. Chats and tasks share that list in the order they were pinned, and you can drag pinned items to reorder them. The section is hidden when nothing is pinned. Use **Unpin** to remove an item from it, or **Delete** to delete the chat or task. Pins are saved in the database, so they remain after restarting the app.
 
 ## Theme
 
 Choose System, Light or Dark in the sidebar. It's saved in the app's `localStorage`, and also changes the title bar (see [theme.ts](src/lib/theme.ts)). The colors are in [index.css](src/index.css).
 
-The bottom of the sidebar shows the running backend's release version from `GET /healthz`. Source builds, which have no release version, show **Development build** instead.
+**Settings → General** shows the running backend's version in the **About** section (`GET /healthz`). Source builds, which have no release version, show **Development build** instead.
 
 ## Skills
 
@@ -82,9 +82,9 @@ Set up the LLM server, GitHub token and sandbox on the app's Settings page. Chan
 
 Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 200,000 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
 
-### Secrets and variables
+### Secrets
 
-These are for other features to use, such as integrations. Secrets are encrypted like the [LLM API key](#data), and the API never returns them. Variables are saved as plain text. A secret is in the environment of the agent's commands in the [sandbox](#sandbox), and the agent is told its name but never its value. With the sandbox off, the secrets aren't set, since those commands can still read the database and its key file.
+These are for other features to use, such as integrations. A secret is saved under the name of an environment variable, encrypted like the [LLM API key](#data), and the API never returns it. Its name is in the environment of the agent's commands in the [sandbox](#sandbox), and the agent is told the name but never the value. With the sandbox off, the secrets aren't set, since those commands can still read the database and its key file.
 
 ### API integrations
 
@@ -104,7 +104,7 @@ Tasks, chats, their queues and the settings above are in one SQLite database, `~
 
 When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`db migrate`) before it starts the API and worker. It first backs up the whole database to `capri-go.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
 
-The LLM API key and GitHub private key are encrypted ([Fernet](https://cryptography.io/en/latest/fernet/)) with a key derived from a random salt in the database and `capri.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page.
+The LLM API key, GitHub token and other saved secrets are encrypted (AES-GCM) with a key derived from a random salt in the database and `capri.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page. The database file itself is also encrypted; see [architecture.md](../docs/architecture.md#database-models).
 
 ## Tasks
 
