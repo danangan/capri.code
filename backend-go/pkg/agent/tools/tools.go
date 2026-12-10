@@ -9,14 +9,15 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
-// CreateTools returns every tool the agent has. The API integrations' and skills' only
-// if there are some. The skill tools search the saved skills, so the system prompt only
-// has to say that they exist.
+// CreateTools returns every tool the agent has. The API integrations', skills' and
+// secrets' only if there are some. The skill tools search the saved skills, so the
+// system prompt only has to say that they exist.
 func CreateTools(
 	model *llm.OpenAIChat,
 	contextWindow int,
 	integrations []api_integration.ApiIntegration,
 	skillList []skills.Skill,
+	secretMetas []agent.SecretMeta,
 ) []agent.ToolBinding {
 	tools := []agent.ToolBinding{
 		WriteTodos(),
@@ -31,6 +32,7 @@ func CreateTools(
 	if len(skillList) > 0 {
 		tools = append(tools, SkillToolBindings(&skills.SkillTools{Skills: skillList, MaxChars: contextWindow / 4})...)
 	}
+	tools = append(tools, CreateSecretTools(secretMetas)...)
 	return tools
 }
 
@@ -41,8 +43,9 @@ func CreateTaskTools(
 	contextWindow int,
 	integrations []api_integration.ApiIntegration,
 	skillList []skills.Skill,
+	secretMetas []agent.SecretMeta,
 	runTools *tasks.RunContextTools,
 ) []agent.ToolBinding {
-	created := CreateTools(model, contextWindow, integrations, skillList)
+	created := CreateTools(model, contextWindow, integrations, skillList, secretMetas)
 	return append(created, RunContextToolBindings(runTools)...)
 }
