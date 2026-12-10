@@ -7,7 +7,16 @@ import {
   Sparkles,
   SquarePen,
 } from 'lucide-react'
-import { deleteChat, deleteTask, type ChatSummary, type Task } from '@/api'
+import {
+  deleteChat,
+  deleteTask,
+  pinChat,
+  pinTask,
+  unpinChat,
+  unpinTask,
+  type ChatSummary,
+  type Task,
+} from '@/api'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import {
   historyHref,
@@ -28,6 +37,8 @@ import {
 import { isEnabled } from '@/lib/features'
 import { SETTINGS_LABELS, SETTINGS_PAGES } from '@/lib/settings'
 import { taskTitle } from '@/lib/utils'
+import { PinnedSection } from './PinnedSection'
+import { pinnedItems } from './pinned'
 import { RecentSection } from './RecentSection'
 import { SidebarLink } from './SidebarLink'
 import { SidebarMenu } from './SidebarMenu'
@@ -44,6 +55,10 @@ export interface SidebarProps {
   route: Route
   chats: Recent<ChatSummary>
   tasks: Recent<Task>
+  pinnedChats: Recent<ChatSummary>
+  pinnedTasks: Recent<Task>
+  onPinnedChatsChanged: () => void
+  onPinnedTasksChanged: () => void
 }
 
 /** The menu, recent chats and tasks, and theme. */
@@ -51,15 +66,55 @@ export function SidebarContent({
   route,
   chats,
   tasks,
+  pinnedChats,
+  pinnedTasks,
+  onPinnedChatsChanged,
+  onPinnedTasksChanged,
   onNavigate,
 }: SidebarProps & { onNavigate?: () => void }) {
   const newSection = 'view' in route && route.view === 'new' ? route.section : null
   const historySection = 'view' in route && route.view === 'history' ? route.section : null
   const settingsPage = route.section === 'settings' ? route.page : null
 
+  const pinnedWithActions = pinnedItems(pinnedChats.data ?? [], pinnedTasks.data ?? []).map((item) => {
+    if (item.section === 'chat') {
+      return {
+        ...item,
+        actions: {
+          pinned: true,
+          onPin: async () => {
+            await unpinChat(item.id)
+            onPinnedChatsChanged()
+          },
+          deleteTitle: DELETE_CHAT_TITLE,
+          deleteDescription: DELETE_CHAT_DESCRIPTION,
+          onDelete: () => deleteChat(item.id),
+          onDeleted: () => deleted('chat', item.id, pinnedChats, onPinnedChatsChanged),
+        },
+      }
+    }
+    const task = pinnedTasks.data?.find((task) => task.id === item.id)
+    return {
+      ...item,
+      actions: {
+        pinned: true,
+        onPin: async () => {
+          await unpinTask(item.id)
+          onPinnedTasksChanged()
+        },
+        deleteTitle: DELETE_TASK_TITLE,
+        deleteDescription: DELETE_TASK_DESCRIPTION,
+        deleteDisabledReason: task ? taskDeleteDisabledReason(task) : undefined,
+        onDelete: () => deleteTask(item.id),
+        onDeleted: () => deleted('task', item.id, pinnedTasks, onPinnedTasksChanged),
+      },
+    }
+  })
+
   /** Leaves the deleted item's page, if it's open. */
-  function deleted(section: Section, id: string, recent: Recent<unknown>) {
+  function deleted(section: Section, id: string, recent: Recent<unknown>, refresh?: () => void) {
     recent.refresh()
+    refresh?.()
     if (route.section === section && 'id' in route && route.id === id) {
       window.location.hash = newHref(section)
     }
@@ -103,6 +158,11 @@ export function SidebarContent({
             }))}
           />
         </div>
+        <PinnedSection
+          route={route}
+          items={pinnedWithActions}
+          error={pinnedChats.error ?? pinnedTasks.error}
+        />
         <RecentSection
           section="chat"
           label="Recent chats"
@@ -111,10 +171,15 @@ export function SidebarContent({
             id: chat.id,
             label: chat.title,
             actions: {
+              pinned: chat.pinned,
+              onPin: async () => {
+                await (chat.pinned ? unpinChat(chat.id) : pinChat(chat.id))
+                onPinnedChatsChanged()
+              },
               deleteTitle: DELETE_CHAT_TITLE,
               deleteDescription: DELETE_CHAT_DESCRIPTION,
               onDelete: () => deleteChat(chat.id),
-              onDeleted: () => deleted('chat', chat.id, chats),
+              onDeleted: () => deleted('chat', chat.id, chats, onPinnedChatsChanged),
             },
           }))}
           error={chats.error}
@@ -128,11 +193,16 @@ export function SidebarContent({
             label: taskTitle(task),
             icon: <StatusIcon status={task.status} />,
             actions: {
+              pinned: task.pinned,
+              onPin: async () => {
+                await (task.pinned ? unpinTask(task.id) : pinTask(task.id))
+                onPinnedTasksChanged()
+              },
               deleteTitle: DELETE_TASK_TITLE,
               deleteDescription: DELETE_TASK_DESCRIPTION,
               deleteDisabledReason: taskDeleteDisabledReason(task),
               onDelete: () => deleteTask(task.id),
-              onDeleted: () => deleted('task', task.id, tasks),
+              onDeleted: () => deleted('task', task.id, tasks, onPinnedTasksChanged),
             },
           }))}
           error={tasks.error}

@@ -118,7 +118,16 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			}
 			hasRepo = &value
 		}
-		page, err := service.ListChats(limit, offset, strings.TrimSpace(search), hasRepo)
+		var pinned *bool
+		if raw := request.URL.Query().Get("pinned"); raw != "" {
+			value, err := strconv.ParseBool(raw)
+			if err != nil {
+				WriteValidation(w, "pinned must be a boolean")
+				return
+			}
+			pinned = &value
+		}
+		page, err := service.ListChats(limit, offset, strings.TrimSpace(search), hasRepo, pinned)
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -174,6 +183,16 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			return
 		}
 		WriteJSON(w, http.StatusOK, chat)
+	})
+
+	r.Handle(http.MethodPost, "/chats/{chat_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
+		chat, err := service.SetPinned(params["chat_id"], true)
+		writeChatResult(w, chat, err)
+	})
+
+	r.Handle(http.MethodPost, "/chats/{chat_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
+		chat, err := service.SetPinned(params["chat_id"], false)
+		writeChatResult(w, chat, err)
 	})
 
 	r.Handle(http.MethodPatch, "/chats/{chat_id}/title", func(w http.ResponseWriter, request *http.Request, params Params) {
@@ -252,6 +271,18 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return r
+}
+
+func writeChatResult(w http.ResponseWriter, chat *chats.Chat, err error) {
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if chat == nil {
+		WriteError(w, http.StatusNotFound, "Chat not found")
+		return
+	}
+	WriteJSON(w, http.StatusOK, chat)
 }
 
 func writeChatError(w http.ResponseWriter, err error) {

@@ -17,6 +17,8 @@ export interface ChatSummary {
   title: string
   repo: string | null
   updated_at: string
+  pinned: boolean
+  pinned_at: string | null
 }
 
 export interface Chat extends ChatSummary {
@@ -66,6 +68,10 @@ export const listChats = (limit: number, offset: number, filters: Filters = {}) 
   request<Page<ChatSummary>>(`/chats?${pageQuery(limit, offset, filters)}`)
 
 export const getChat = (id: string) => request<Chat>(chatPath(id))
+
+export const pinChat = (id: string) => request<Chat>(`${chatPath(id)}/pin`, { method: 'POST' })
+
+export const unpinChat = (id: string) => request<Chat>(`${chatPath(id)}/unpin`, { method: 'POST' })
 
 export const updateChatModel = (id: string, model: string) =>
   request<Chat>(`${chatPath(id)}/model?model=${encodeURIComponent(model)}`, { method: 'PATCH' })

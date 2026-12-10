@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0011_cache"
+const Head = "0012_pinned_items"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -190,6 +190,15 @@ var migrations = []migration{
 			expires_at TEXT NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS cache_expires_at ON cache (expires_at)`,
+	}},
+	// Pinned chats and tasks share a section, in the order the user pinned them
+	{"0012_pinned_items", []string{
+		`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1))`,
+		`ALTER TABLE chats ADD COLUMN pinned_at TEXT`,
+		`ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1))`,
+		`ALTER TABLE tasks ADD COLUMN pinned_at TEXT`,
+		`CREATE INDEX chats_pinned ON chats (pinned, pinned_at)`,
+		`CREATE INDEX tasks_pinned ON tasks (pinned, pinned_at)`,
 	}},
 }
 

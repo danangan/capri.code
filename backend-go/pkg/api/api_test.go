@@ -788,3 +788,98 @@ func TestDeletingAChatStopsItsReply(t *testing.T) {
 	}
 	t.Fatal("the chat's sandbox folder is still there")
 }
+func TestPinChatsAndTasks(t *testing.T) {
+	c, _ := newTestApp(t)
+	c.mustStatus(http.MethodPost, "/chats", map[string]any{
+		"message": "Keep this chat", "model": "test-model",
+	}, http.StatusOK)
+	c.mustStatus(http.MethodPost, "/tasks", map[string]any{
+		"title": "Keep this task", "instruction": "Do it", "model": "test-model",
+	}, http.StatusAccepted)
+	var page struct {
+		Items []struct {
+			ID     string `json:"id"`
+			Pinned bool   `json:"pinned"`
+		} `json:"items"`
+	}
+	c.decode(http.MethodGet, "/chats", http.StatusOK, &page)
+	chatID := page.Items[0].ID
+	c.decode(http.MethodGet, "/tasks", http.StatusOK, &page)
+	taskID := page.Items[0].ID
+	if page.Items[0].Pinned {
+		t.Fatal("a new task is pinned")
+	}
+
+	for _, path := range []string{"/chats/" + chatID + "/pin", "/tasks/" + taskID + "/pin"} {
+		var pinned struct {
+			ID       string  `json:"id"`
+			Pinned   bool    `json:"pinned"`
+			PinnedAt *string `json:"pinned_at"`
+		}
+		c.decode(http.MethodPost, path, http.StatusOK, &pinned)
+		if !pinned.Pinned || pinned.PinnedAt == nil {
+			t.Fatalf("pin %s = %+v", path, pinned)
+		}
+	}
+	for _, kind := range []string{"chats", "tasks"} {
+		var filtered struct {
+			Items []struct {
+				ID     string `json:"id"`
+				Pinned bool   `json:"pinned"`
+			} `json:"items"`
+			Total int `json:"total"`
+		}
+		c.decode(http.MethodGet, "/"+kind+"?pinned=true&limit=100", http.StatusOK, &filtered)
+		if filtered.Total != 1 || len(filtered.Items) != 1 || !filtered.Items[0].Pinned {
+			t.Fatalf("pinned %s = %+v", kind, filtered)
+		}
+		if kind == "chats" && filtered.Items[0].ID != chatID {
+			t.Fatalf("pinned chat = %+v", filtered)
+		}
+		if kind == "tasks" && filtered.Items[0].ID != taskID {
+			t.Fatalf("pinned task = %+v", filtered)
+		}
+		c.mustStatus(http.MethodGet, "/"+kind+"?pinned=invalid", nil, http.StatusUnprocessableEntity)
+	}
+
+	c.mustStatus(http.MethodPatch, "/chats/"+chatID+"/title", map[string]any{"title": "Renamed pinned chat"}, http.StatusOK)
+	c.mustStatus(http.MethodPatch, "/tasks/"+taskID, map[string]any{
+		"title": "Renamed pinned task", "instruction": "Do something else", "model": "test-model",
+	}, http.StatusOK)
+	for _, kind := range []string{"chats", "tasks"} {
+		var filtered struct {
+			Items []struct {
+				Pinned bool `json:"pinned"`
+			} `json:"items"`
+			Total int `json:"total"`
+		}
+		c.decode(http.MethodGet, "/"+kind+"?pinned=true", http.StatusOK, &filtered)
+		if filtered.Total != 1 || !filtered.Items[0].Pinned {
+			t.Fatalf("%s pin did not survive editing: %+v", kind, filtered)
+		}
+	}
+
+	c.mustStatus(http.MethodPost, "/chats/"+chatID+"/unpin", nil, http.StatusOK)
+	c.mustStatus(http.MethodPost, "/tasks/"+taskID+"/unpin", nil, http.StatusOK)
+	for _, kind := range []string{"chats", "tasks"} {
+		var filtered struct {
+			Total int `json:"total"`
+		}
+		c.decode(http.MethodGet, "/"+kind+"?pinned=true", http.StatusOK, &filtered)
+		if filtered.Total != 0 {
+			t.Fatalf("%s after unpin = %+v", kind, filtered)
+		}
+	}
+	c.mustStatus(http.MethodPost, "/chats/missing/pin", nil, http.StatusNotFound)
+	c.mustStatus(http.MethodPost, "/tasks/missing/unpin", nil, http.StatusNotFound)
+
+	c.mustStatus(http.MethodPost, "/tasks/"+taskID+"/pin", nil, http.StatusOK)
+	c.mustStatus(http.MethodDelete, "/tasks/"+taskID, nil, http.StatusNoContent)
+	var filtered struct {
+		Total int `json:"total"`
+	}
+	c.decode(http.MethodGet, "/tasks?pinned=true", http.StatusOK, &filtered)
+	if filtered.Total != 0 {
+		t.Fatalf("pinned tasks after deleting one = %+v", filtered)
+	}
+}

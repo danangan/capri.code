@@ -113,6 +113,7 @@ func (s *TaskStore) ListTasks(
 	search string,
 	statuses []TaskStatus,
 	scheduled *bool,
+	pinned *bool,
 ) (db.Page[TaskWithStatus], error) {
 	condition, args := db.Contains(search, "title", "instruction", "repo")
 	query := withStatus(s.DB).Where(condition, args...)
@@ -126,7 +127,20 @@ func (s *TaskStore) ListTasks(
 			query = query.Where("schedule IS NULL")
 		}
 	}
+	if pinned != nil {
+		query = query.Where("pinned = ?", *pinned)
+	}
 	return db.GetPage[TaskWithStatus](query, "created_at DESC, rowid DESC", limit, offset)
+}
+
+// SetPinned returns false if the task doesn't exist.
+func (s *TaskStore) SetPinned(taskID string, pinned bool) (bool, error) {
+	values := map[string]any{"pinned": pinned, "pinned_at": nil}
+	if pinned {
+		values["pinned_at"] = db.Now()
+	}
+	result := s.DB.Model(&Task{}).Where("id = ?", taskID).Updates(values)
+	return result.RowsAffected > 0, result.Error
 }
 
 // ListStartableTasks returns the tasks a run can start for.

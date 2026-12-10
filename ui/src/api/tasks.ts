@@ -26,6 +26,8 @@ export interface Task {
   next_run_at: string | null
   /** Only a scheduled task can be. Its runs don't start. */
   disabled: boolean
+  pinned: boolean
+  pinned_at: string | null
   created_at: string
   updated_at: string
   /** Of all its runs */
@@ -96,6 +98,12 @@ export const listTasks = (limit: number, offset: number, filters: Filters = {}) 
   request<Page<Task>>(`/tasks?${pageQuery(limit, offset, filters)}`)
 
 export const getTask = (id: string) => request<Task>(`/tasks/${encodeURIComponent(id)}`)
+
+export const pinTask = (id: string) =>
+  request<Task>(`/tasks/${encodeURIComponent(id)}/pin`, { method: 'POST' })
+
+export const unpinTask = (id: string) =>
+  request<Task>(`/tasks/${encodeURIComponent(id)}/unpin`, { method: 'POST' })
 
 /** Replaces the task's fields. Takes effect from its next run. */
 export const updateTask = (id: string, task: TaskRequest) =>
