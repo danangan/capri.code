@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0009_skill_last_seen"
+const Head = "0010_cache"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -177,6 +177,15 @@ var migrations = []migration{
 	{"0009_skill_last_seen", []string{
 		`ALTER TABLE skill_folders ADD COLUMN problems TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE skills ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''`,
+	}},
+	// A system-wide key-value cache: long-lived results such as usage totals.
+	{"0010_cache", []string{
+		`CREATE TABLE IF NOT EXISTS cache (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL,
+			expires_at TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS cache_expires_at ON cache (expires_at)`,
 	}},
 }
 

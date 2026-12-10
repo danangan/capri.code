@@ -105,7 +105,12 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	usageCache, err := db.NewCacheStore(database)
+	if err != nil {
+		return nil, err
+	}
 	usageService := usage.NewUsageService(usageStore)
+	usageService.Cache = usageCache
 
 	protected := router.New()
 	protected.Add(router.CreateChatRouter(chatService))
