@@ -21,14 +21,22 @@ git status --porcelain
 - **Main is behind origin/main:** pull with `git pull --ff-only`. If main and origin/main have diverged, stop.
 - **Commits ahead of origin/main:** stop. Everything reaches main through a pull request, so the user decides what to do with them.
 
+Then pin the commit this release is for:
+
+```sh
+base=$(git rev-parse HEAD)
+```
+
+The release covers `$base` and nothing after it. Commits that reach main while the skill runs belong to the next release: don't pull them in, read them or verify them. The user invokes the skill again to release them. Every step below reads `$base`, not `HEAD` or `origin/main`.
+
 ## 2. Read the changes
 
 Find the last release and read everything since it:
 
 ```sh
 last=$(git describe --tags --abbrev=0 --match 'v*')
-git log --format='%h %s%n%b' "$last"..HEAD
-git diff --stat "$last"..HEAD
+git log --format='%h %s%n%b' "$last".."$base"
+git diff --stat "$last".."$base"
 ```
 
 If there are no commits since `$last`, stop: there's nothing to release.
@@ -40,8 +48,8 @@ Read the diffs of the commits whose subject alone doesn't tell you what they cha
 A release ships everything on main since the last one, and users get whatever they can reach in the app, whether or not it was meant for this release. So every change must be finished, or kept out of their reach. Look for unfinished work:
 
 ```sh
-git diff "$last"..HEAD -- backend-go ui/src ui/src-tauri | grep -nE '^\+.*(TODO|FIXME|XXX|HACK|WIP|not implemented|unimplemented|panic\("todo|t\.Skip|\.skip\(|\.only\()' || true
-git log --format='%h %s' "$last"..HEAD | grep -iE 'wip|draft|part [0-9]|temp|hack' || true
+git diff "$last".."$base" -- backend-go ui/src ui/src-tauri | grep -nE '^\+.*(TODO|FIXME|XXX|HACK|WIP|not implemented|unimplemented|panic\("todo|t\.Skip|\.skip\(|\.only\()' || true
+git log --format='%h %s' "$last".."$base" | grep -iE 'wip|draft|part [0-9]|temp|hack' || true
 ```
 
 These are only leads: read the code around each one. Then check each user-facing change from step 2 end to end:
@@ -79,10 +87,10 @@ If the user asks for a beta or prerelease, append `-beta.N`, such as `0.2.0-beta
 
 Write down the bump and the commits that decided it. The report in step 10 needs them.
 
-Start the release branch, which every commit below goes on:
+Start the release branch from `$base`, which every commit below goes on:
 
 ```sh
-git switch -c "release/v<version>"
+git switch -c "release/v<version>" "$base"
 ```
 
 ## 5. Bring the verification journeys up to date
@@ -148,7 +156,15 @@ gh pr checks "release/v<version>" --watch --fail-fast
 ```
 
 - **A check fails:** stop and report it as a failed release, with the check's name and error (`gh run view <id> --log-failed | tail -40`) and the pull request's URL. Don't fix the app, rerun the check or merge anyway: that's the user's call.
-- **All checks pass:** merge it with a merge commit, and delete the branch:
+- **All checks pass:** first make sure main is still `$base`. The merge commit, which gets tagged, contains whatever main has when it merges, so a commit that reached main since step 1 would ship without being checked:
+
+  ```sh
+  [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$base" ]
+  ```
+
+  If main has moved, stop without merging. Report it as an aborted release, with the commits main gained and the pull request's URL, and tell the user to close the pull request and invoke the skill again to release from the new main.
+
+  Otherwise, merge it with a merge commit, and delete the branch:
 
   ```sh
   gh pr merge "release/v<version>" --merge --delete-branch
@@ -180,7 +196,8 @@ Use the run whose `headBranch` is the new tag, and watch it until it finishes: `
 
 Report the release as a success only if the run succeeded, and as a failure otherwise. Tell the user:
 
-- **Result:** success, failure, or aborted (step 3 or 6).
+- **Result:** success, failure, or aborted (step 3, 6 or 8).
+- **The commit released:** `$base`.
 - **The version**, and whether the bump was major, minor or patch, with the commits that decided it.
 - **Verification:** each journey you ran and whether it passed, the journeys you added or changed in step 5, and anything you couldn't reach.
 - **The pull request's URL.**
