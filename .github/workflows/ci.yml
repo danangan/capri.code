@@ -71,21 +71,29 @@ jobs:
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
             pnpm tauri build --target "$target" --bundles app
           done
-      # Artifacts lose file modes, which the apps' executables need
-      - name: Check and archive the apps
+      - name: Check the apps' architectures
         run: |
-          for build in aarch64-apple-darwin:arm64:arm64 x86_64-apple-darwin:x64:x86_64; do
-            IFS=: read -r target arch lipo_arch <<< "$build"
-            bundle=ui/src-tauri/target/$target/release/bundle/macos
-            for file in "$bundle"/Capri.app/Contents/MacOS/*; do
+          for build in aarch64-apple-darwin:arm64 x86_64-apple-darwin:x86_64; do
+            IFS=: read -r target lipo_arch <<< "$build"
+            for file in ui/src-tauri/target/$target/release/bundle/macos/Capri.app/Contents/MacOS/*; do
               archs=$(lipo -archs "$file")
               echo "$file: $archs"
               [ "$archs" = "$lipo_arch" ]
             done
-            tar -czf "capri-app-$arch.tar.gz" -C "$bundle" Capri.app
+          done
+
+      # Only main's apps are kept, for the release to sign. Artifacts lose file modes,
+      # which the apps' executables need.
+      - name: Archive the apps
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          for build in aarch64-apple-darwin:arm64 x86_64-apple-darwin:x64; do
+            IFS=: read -r target arch <<< "$build"
+            tar -czf "capri-app-$arch.tar.gz" -C "ui/src-tauri/target/$target/release/bundle/macos" Capri.app
           done
 
       - name: Upload the Apple Silicon app
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: capri-app-arm64
@@ -93,6 +101,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the Intel app
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: capri-app-x64
