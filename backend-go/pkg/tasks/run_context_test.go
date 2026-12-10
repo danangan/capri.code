@@ -217,3 +217,34 @@ func TestRunDetailSaysWhenTheRunDoesNotExist(t *testing.T) {
 		t.Fatal("a missing run was read")
 	}
 }
+
+// A task with many runs can't fill the context window, whatever the agent asks for.
+func TestPreviousRunsListsAtMostFifty(t *testing.T) {
+	service, taskID := newRunContextTask(t)
+	for i := 0; i < MaxRunContextRuns+2; i++ {
+		runID, err := service.RunStore.CreateRun(taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.FinishRun(runID, RunSuccess, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runTools := startRun(t, service, taskID)
+	got, err := runTools.Previous(500, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Count(got, "\n- ")
+	if lines != MaxRunContextRuns {
+		t.Fatalf("listed %d runs, want %d", lines, MaxRunContextRuns)
+	}
+	// Without a limit, the default, not all of them
+	byDefault, err := runTools.Previous(0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counted := strings.Count(byDefault, "\n- "); counted != DefaultMaxRunContextRuns {
+		t.Fatalf("default list = %d runs, want %d", counted, DefaultMaxRunContextRuns)
+	}
+}

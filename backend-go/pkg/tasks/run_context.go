@@ -22,8 +22,13 @@ type RunContextTools struct {
 	MaxRuns int
 }
 
-// DefaultMaxRunContextRuns is how many earlier runs get_previous_runs lists without one.
-const DefaultMaxRunContextRuns = 10
+// DefaultMaxRunContextRuns is how many earlier runs get_previous_runs lists without one,
+// and MaxRunContextRuns is the most one call lists, so a task with many runs can't fill
+// the context window.
+const (
+	DefaultMaxRunContextRuns = 10
+	MaxRunContextRuns        = 50
+)
 
 func (t *RunContextTools) CurrentDefinition() llm.Tool {
 	return llm.Tool{
@@ -46,7 +51,8 @@ func (t *RunContextTools) PreviousDefinition() llm.Tool {
 				"type": "object",
 				"properties": map[string]any{
 					"limit": map[string]any{
-						"type": "integer", "description": "How many to list, 1 to 50", "default": DefaultMaxRunContextRuns,
+						"type": "integer", "default": DefaultMaxRunContextRuns,
+						"description": "How many to list, up to " + itoa(MaxRunContextRuns),
 					},
 					"status": map[string]any{
 						"type": "string", "description": "Only runs with this status",
@@ -168,13 +174,15 @@ func (t *RunContextTools) Detail(runID string) (string, error) {
 	return toJSON(detail)
 }
 
+// limit is how many runs to list: DefaultMaxRunContextRuns without one, and never more
+// than MaxRunContextRuns, whatever the agent asks for.
 func (t *RunContextTools) limit(limit int) int {
 	most := t.MaxRuns
-	if most <= 0 {
-		most = DefaultMaxRunContextRuns
+	if most <= 0 || most > MaxRunContextRuns {
+		most = MaxRunContextRuns
 	}
 	if limit <= 0 {
-		return most
+		return DefaultMaxRunContextRuns
 	}
 	return min(limit, most)
 }
