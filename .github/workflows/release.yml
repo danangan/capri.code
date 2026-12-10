@@ -194,7 +194,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          uv run --directory build python - "$GITHUB_REPOSITORY" "$RELEASE_TAG" <<'PY'
+          uv run --project build python - "$GITHUB_REPOSITORY" "$RELEASE_TAG" <<'PY'
           import json
           from pathlib import Path
           import sys
