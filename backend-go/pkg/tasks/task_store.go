@@ -71,7 +71,7 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 			"title": task.Title, "instruction": task.Instruction, "system_prompt": task.SystemPrompt,
 			"repo": task.Repo, "repos": db.JSON(task.Repos), "base_branch": task.BaseBranch,
 			"model": task.Model, "timeout_minutes": task.TimeoutMinutes, "schedule": task.Schedule,
-			"timezone": task.Timezone, "disabled": task.Disabled,
+			"timezone": task.Timezone, "disabled": task.Disabled, "queued": task.Queued && !task.Disabled,
 		}).Error; err != nil {
 			return err
 		}
