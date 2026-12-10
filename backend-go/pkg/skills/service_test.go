@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseFrontMatter(t *testing.T) {
@@ -116,5 +117,68 @@ func TestRescanAndRemove(t *testing.T) {
 	}
 	if _, ok := service.RemoveFolder(folder).(*FolderNotFoundError); !ok {
 		t.Fatal("removing it twice didn't say it's not found")
+	}
+}
+
+// A rescan updates when each skill was last seen.
+func TestRescanRecordsWhenEachSkillWasLastSeen(t *testing.T) {
+	folder := t.TempDir()
+	writeSkill(t, filepath.Join(folder, "review"), "name: review-code\ndescription: Review a change", "")
+	service := newTestService(t)
+	if _, err := service.AddFolder(folder); err != nil {
+		t.Fatal(err)
+	}
+	seen := func() string {
+		t.Helper()
+		list, err := service.ListSkills()
+		if err != nil || len(list) != 1 {
+			t.Fatalf("skills = %+v, %v", list, err)
+		}
+		return list[0].LastSeenAt
+	}
+	before := seen()
+	if before == "" {
+		t.Fatal("the first scan didn't record when it saw the skill")
+	}
+
+	// The rescan sees it again, so it's seen later
+	time.Sleep(2 * time.Millisecond)
+	if _, err := service.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if after := seen(); after <= before {
+		t.Fatalf("last seen = %q, then %q", before, after)
+	}
+}
+
+// What a scan leaves out stays on its folder, so the page shows it after the scan that
+// found it rather than only in that scan's answer.
+func TestALeftOutFileStaysOnItsFolder(t *testing.T) {
+	folder := t.TempDir()
+	writeSkill(t, filepath.Join(folder, "broken"), "name: broken", "No description")
+	service := newTestService(t)
+	if _, err := service.AddFolder(folder); err != nil {
+		t.Fatal(err)
+	}
+	folders, err := service.ListFolders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(folders) != 1 || len(folders[0].Problems) != 1 ||
+		!strings.Contains(folders[0].Problems[0], "front matter") {
+		t.Fatalf("folders = %+v", folders)
+	}
+
+	// Once the file has its description, a rescan picks it up and the warning goes
+	writeSkill(t, filepath.Join(folder, "broken"), "name: broken\ndescription: Now it works", "")
+	if _, err := service.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	folders, err = service.ListFolders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(folders) != 1 || len(folders[0].Problems) != 0 || folders[0].SkillCount != 1 {
+		t.Fatalf("folders after the rescan = %+v", folders)
 	}
 }

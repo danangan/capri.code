@@ -1,7 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog'
 import { FolderOpen, RefreshCw } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { addSkillFolder, removeSkillFolder, rescanSkillFolders, type ScanResult, type SkillFolder } from '@/api'
+import { addSkillFolder, removeSkillFolder, rescanSkillFolders, type SkillFolder } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -18,13 +18,10 @@ const skillCount = (count: number) => `${count} ${count === 1 ? 'skill' : 'skill
 
 export function SkillFolders({ folders, onChanged }: Props) {
   const [path, setPath] = useState('')
-  const [problems, setProblems] = useState<string[]>([])
   const { pending, error, run } = useAction()
 
-  const report = (results: ScanResult[]) => setProblems(results.flatMap((result) => result.problems))
-
   async function add(folderPath: string) {
-    report([await addSkillFolder(folderPath)])
+    await addSkillFolder(folderPath)
     setPath('')
     await onChanged()
   }
@@ -42,14 +39,13 @@ export function SkillFolders({ folders, onChanged }: Props) {
 
   const rescan = () =>
     run(async () => {
-      report(await rescanSkillFolders())
+      await rescanSkillFolders()
       await onChanged()
     })
 
   const remove = (folderPath: string) =>
     run(async () => {
       await removeSkillFolder(folderPath)
-      setProblems([])
       await onChanged()
     })
 
@@ -60,8 +56,8 @@ export function SkillFolders({ folders, onChanged }: Props) {
         <CardDescription>
           capri looks for SKILL.md files in these folders and their subfolders. Each one needs a{' '}
           <code className="font-mono">name</code> and <code className="font-mono">description</code>{' '}
-          in its front matter. The agent reads a skill's file when it uses it, so edits show
-          right away. Add or remove a SKILL.md, and rescan.
+          in its front matter to be indexed. The agent reads a skill's file when it uses it, so
+          edits show right away. Add or remove a SKILL.md, and rescan.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5 [&>*]:min-w-0">
@@ -88,35 +84,27 @@ export function SkillFolders({ folders, onChanged }: Props) {
         </form>
 
         {error && <ErrorAlert className="break-words">{error}</ErrorAlert>}
-        {problems.length > 0 && (
-          <ErrorAlert className="break-all">
-            <p>Some files were left out:</p>
-            <ul className="mt-1 list-disc pl-5">
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          </ErrorAlert>
-        )}
 
         {folders.length > 0 && (
           <ul className="grid gap-2" aria-label="Skill folders">
             {folders.map((folder) => (
               <li
                 key={folder.path}
-                className="bg-muted/50 flex flex-wrap items-center gap-3 rounded-xl px-3 py-2"
+                className="bg-muted/50 grid gap-3 rounded-xl px-3 py-2"
               >
-                <span className="min-w-0 flex-1 font-mono text-sm break-all">{folder.path}</span>
-                <span className="text-muted-foreground text-sm">{skillCount(folder.skill_count)}</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Remove ${folder.path}`}
-                  disabled={pending}
-                  onClick={() => remove(folder.path)}
-                >
-                  Remove
-                </Button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-0 flex-1 font-mono text-sm break-all">{folder.path}</span>
+                  <span className="text-muted-foreground text-sm">{skillCount(folder.skill_count)}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Remove ${folder.path}`}
+                    disabled={pending}
+                    onClick={() => remove(folder.path)}
+                  >
+                    Remove
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -132,3 +120,4 @@ export function SkillFolders({ folders, onChanged }: Props) {
     </Card>
   )
 }
+

@@ -54,7 +54,7 @@ Choose System, Light or Dark in the sidebar. It's saved in the app's `localStora
 
 ## Skills
 
-Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. After adding or removing a `SKILL.md`, choose **Rescan folders**.
+Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. After adding or removing a `SKILL.md`, choose **Rescan folders**: each skill shows when a scan last saw it, and a `SKILL.md` the last scan left out is listed above the folders, with the reason, until a scan picks it up.
 
 The agent lists (`list_all_skills`) and searches (`find_skills`) them by name and description, and reads one when it picks it (`load_skills`), so adding many doesn't weigh on every reply. The agent also sees the other files in a skill's folder, and can read the text ones, such as references. They stay on your Mac, so it can't run a skill's scripts. Skills can ask it to run commands, so only add ones from people you trust, and read them first.
 

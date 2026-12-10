@@ -8,12 +8,16 @@ export interface Skill {
   location: string
   /** The folder it was found in. */
   folder: string
+  /** When a scan last found the file. */
+  last_seen_at: string
 }
 
 export interface SkillFolder {
   path: string
   added_at: string
   skill_count: number
+  /** The files the last scan of this folder left out, and why. */
+  problems: string[]
 }
 
 export interface ScanResult {
