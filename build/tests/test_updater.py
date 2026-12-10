@@ -82,7 +82,7 @@ class UpdaterArchiveTest(unittest.TestCase):
             for arch in ("arm64", "x64"):
                 archive = directory / f"Capri-1.2.3-{arch}.tar.gz"
                 archive.write_bytes(b"archive")
-                archive.with_suffix(".gz.sig").write_bytes(b"signature")
+                archive.with_suffix(".gz.sig").write_text("signature\n")
             path = write_updater_manifest(
                 directory,
                 repository="owner/repository",
@@ -96,7 +96,7 @@ class UpdaterArchiveTest(unittest.TestCase):
                 {"darwin-aarch64-app", "darwin-x86_64-app"},
             )
             platform = manifest["platforms"]["darwin-aarch64-app"]
-            self.assertEqual(platform["signature"], base64.b64encode(b"signature").decode())
+            self.assertEqual(platform["signature"], "signature")
             self.assertEqual(
                 platform["url"],
                 "https://github.com/owner/repository/releases/download/v1.2.3/Capri-1.2.3-arm64.tar.gz",

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import plistlib
@@ -135,9 +134,8 @@ def write_updater_manifest(
         }.get(arch)
         if target is None:
             raise BuildError(f"unknown updater architecture: {archive}")
-        signature = base64.b64encode(
-            archive.with_suffix(archive.suffix + ".sig").read_bytes()
-        ).decode()
+        # tauri signer writes a base64 signature file; latest.json expects that string.
+        signature = archive.with_suffix(archive.suffix + ".sig").read_text().strip()
         platforms[target] = {
             "signature": signature,
             "url": f"https://github.com/{repository}/releases/download/{tag}/{archive.name}",
