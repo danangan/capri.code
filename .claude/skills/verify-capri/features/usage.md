@@ -22,11 +22,11 @@ Steps:
 
 - **See it empty.** Run `v click link "Usage"`, `v wait "Total tokens used" 15`, `v snapshot` and `v capture usage/empty`. The total is `0`, `7 days` is pressed in the `Range` group, and the `Tokens per day` chart has 7 days, each 0.
 - **Use some tokens.** Run `v click link "New chat"`, `v fill "Message" "Count my tokens"`, `v press Enter` and `v wait "Stub reply: ok" 30`.
-- **See the total.** Run `v click link "Usage"`, `v wait "Total tokens used"`, `v snapshot`, `v capture usage/used` and `v api GET "/usage?days=7"`. The total is more than 0, and today's day in the API has input and output tokens.
-- **Change the range.** Run `v click button "14 days"`, `v wait "Per day"`, `v snapshot` and `v capture usage/14-days`. `14 days` is pressed, and the chart has 14 days.
+- **See the total.** Run `v click link "Usage"`, `v click button "14 days"`, `v wait "Per day"`, `v snapshot`, `v capture usage/used` and `v api GET "/usage?days=14"`. `14 days` is pressed, the chart has 14 days, the total is more than 0, and today's day in the API has input and output tokens.
 
 ## Gotchas
 
+- Each range's result is cached for an hour, so the 7-day range keeps showing the empty total from the first step. The total step reads the 14-day range, which nothing has loaded yet.
 - The stub counts a prompt's tokens from its length, so check that the total is above 0, not an exact number.
 - Days are in UTC, so today in the chart can be a day before or after the local date.
-- The page refreshes every 30 seconds. Open it again to see a new total sooner.
+- The page refreshes every 30 seconds, but a refresh within the hour gets the cached result.
