@@ -76,7 +76,7 @@ Tasks are for work you want done in the background, once or on a schedule.
    - **One-time** runs right away.
    - **Scheduled** runs every few minutes or hours, daily, or weekly on the days you pick. Every few minutes or hours counts from :00 or 00:00, not from when you save it. Schedules only run while capri is open, and nap while your Mac sleeps. Anything that came due while it was closed runs once when you open it.
 3. Write the **Instruction**, like "Bump the minor versions of our npm dependencies and fix whatever breaks". Be as specific as you'd be with a teammate.
-4. Optionally open **Advanced** to set a **Timeout** (in minutes) or a **System prompt** to give the agent a role or an output format. You can also add a **Title** to make the task easier to spot.
+4. Optionally add a **Title** to make the task easier to spot, and open **Advanced** to set a **Timeout** (in minutes) or a **System prompt** to give the agent a role or an output format.
 5. Create it.
 
 When the task changes code, it pushes a `capri/<short-name>` branch and opens a draft pull request if you asked for one. It never pushes to your default branch.
