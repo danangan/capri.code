@@ -32,6 +32,7 @@ import { RecentSection } from './RecentSection'
 import { SidebarLink } from './SidebarLink'
 import { SidebarMenu } from './SidebarMenu'
 import { ThemeSwitcher } from './ThemeSwitcher'
+import { VersionInfo } from './VersionInfo'
 
 interface Recent<T> {
   data: T[] | null
@@ -137,8 +138,9 @@ export function SidebarContent({
           error={tasks.error}
         />
       </nav>
-      <div className="border-sidebar-border mx-5 border-t py-3">
+      <div className="border-sidebar-border mx-5 space-y-3 border-t py-3">
         <ThemeSwitcher />
+        <VersionInfo />
       </div>
     </div>
   )
