@@ -92,6 +92,7 @@ function App() {
               key={route.id}
               id={route.id}
               onSent={refreshPinnedChats}
+              onPinned={refreshPinnedChats}
               onDeleted={() => openChat(newHref('chat'))}
             />
           )

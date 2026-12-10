@@ -36,10 +36,11 @@ interface Props {
   id: string
   onSent: () => void
   onDeleted: () => void
+  onPinned: () => void
 }
 
 /** Use the chat ID as the key, so its state isn't kept when another chat opens. */
-export function Chat({ id, onSent, onDeleted }: Props) {
+export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
   const fetcher = useCallback(() => getChat(id), [id])
   // Replies stream, so it's only loaded again after them
   const { data: chat, error, refresh } = usePolling(fetcher, null)
@@ -138,6 +139,7 @@ export function Chat({ id, onSent, onDeleted }: Props) {
               <ChatOptions
                 chat={chat}
                 onRenamed={refresh}
+                onPinned={async () => { await refresh(); onPinned() }}
                 onDeleted={onDeleted}
               />
             </div>
