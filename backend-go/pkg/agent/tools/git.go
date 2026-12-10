@@ -11,7 +11,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
-// AddCreds adds credentials to each `git` invocation in a (possibly chained) command,
+// AddCreds applies auth to each `git` invocation in a (possibly chained) command,
 // leaving shell operators and non-git commands intact.
 func AddCreds(command string, auth func([]string) ([]string, error)) (string, error) {
 	var out []string
@@ -128,13 +128,18 @@ func RunGithubCommand() agent.ToolBinding {
 			if err := EnsureSandbox(toolContext); err != nil {
 				return "", err
 			}
-			if requireCreds, _ := args["require_creds"].(bool); requireCreds {
-				withCreds, err := AddCreds(command, toolContext.GitHelper.AuthCommand)
-				if err != nil {
-					return "", err
-				}
-				command = withCreds
+			// Every commit is authored as Capri, so the agent never sets an identity of its own
+			rewrite := func(args []string) ([]string, error) {
+				return toolContext.GitHelper.IdentityCommand(args), nil
 			}
+			if requireCreds, _ := args["require_creds"].(bool); requireCreds {
+				rewrite = toolContext.GitHelper.AuthCommand
+			}
+			rewritten, err := AddCreds(command, rewrite)
+			if err != nil {
+				return "", err
+			}
+			command = rewritten
 			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command)
 			return FormatResult(result), nil
 		},

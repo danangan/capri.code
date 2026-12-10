@@ -10,6 +10,8 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
+	"github.com/danangan/capri/backend-go/pkg/git"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
@@ -132,6 +134,7 @@ type fakeGit struct{}
 
 func (fakeGit) Request(string, string, any) (any, error)    { return nil, nil }
 func (fakeGit) AuthCommand(args []string) ([]string, error) { return args, nil }
+func (fakeGit) IdentityCommand(args []string) []string      { return args }
 func (fakeGit) DefaultBranch(string) (string, error)        { return "main", nil }
 
 func TestNonPushGitCommandsWorkWithoutARepo(t *testing.T) {
@@ -219,5 +222,43 @@ func TestGhCommandQuotesArgsAndKeepsTheTokenInGhsEnvironment(t *testing.T) {
 	}
 	if strings.Count(command, "ghp_secret") != 1 {
 		t.Errorf("token appears more than once: %s", command)
+	}
+}
+
+type recordingSandbox struct{ commands []string }
+
+func (*recordingSandbox) Instructions() string { return "" }
+func (*recordingSandbox) Create(string) error  { return nil }
+func (*recordingSandbox) Stop(string) error    { return nil }
+func (s *recordingSandbox) RunCommand(_ context.Context, _ string, command string) agent.CommandResult {
+	s.commands = append(s.commands, command)
+	return agent.CommandResult{}
+}
+
+func TestEveryGitCommandIsAuthoredAsCapri(t *testing.T) {
+	helper := git.NewGitHubHelper(func() (settings.GitHubConfig, error) {
+		return settings.GitHubConfig{APIToken: "token"}, nil
+	}, "Capri", "capri@users.noreply.github.com")
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: helper, SandboxProvider: sandbox}
+	identity := "git -c user.name=Capri -c user.email=capri@users.noreply.github.com "
+	cases := []struct {
+		args map[string]any
+		want []string
+	}{
+		{map[string]any{"command": "git commit -m fix"}, []string{identity + "commit -m fix"}},
+		{map[string]any{"command": "git add . && git commit -m fix"}, []string{identity + "add .", identity + "commit -m fix"}},
+		{map[string]any{"command": "git fetch origin", "require_creds": true}, []string{"extraheader=", "user.name=Capri", "fetch origin"}},
+	}
+	for _, testCase := range cases {
+		if _, err := RunGithubCommand().Run(context.Background(), toolContext, testCase.args); err != nil {
+			t.Fatal(err)
+		}
+		got := sandbox.commands[len(sandbox.commands)-1]
+		for _, part := range testCase.want {
+			if !strings.Contains(got, part) {
+				t.Errorf("%v ran %q, missing %q", testCase.args["command"], got, part)
+			}
+		}
 	}
 }
