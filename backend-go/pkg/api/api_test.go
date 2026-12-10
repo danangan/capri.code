@@ -412,7 +412,7 @@ func TestWorkerRunsLimit(t *testing.T) {
 
 	// A limit outside 1-5 is refused, and the saved one stays
 	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 0}, http.StatusUnprocessableEntity)
-	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 6}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 11}, http.StatusUnprocessableEntity)
 	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": -1}, http.StatusUnprocessableEntity)
 	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
 	if config.Worker.MaxConcurrentRuns != 3 {

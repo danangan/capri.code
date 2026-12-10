@@ -37,7 +37,7 @@ func TestMaxConcurrentRunsIsSavedAndDefaultsToOne(t *testing.T) {
 // A database from a version without the setting, or one someone edited by hand, falls
 // back to one run at a time instead of stopping the worker.
 func TestMaxConcurrentRunsFallsBackWhenItIsNotValid(t *testing.T) {
-	for _, saved := range []string{`{}`, `{"max_concurrent_runs":0}`, `{"max_concurrent_runs":9}`, `{"max_concurrent_runs":-2}`} {
+	for _, saved := range []string{`{}`, `{"max_concurrent_runs":0}`, `{"max_concurrent_runs":11}`, `{"max_concurrent_runs":-2}`} {
 		path := filepath.Join(t.TempDir(), "settings.db")
 		store, err := OpenUserConfigStore(path)
 		if err != nil {
@@ -56,7 +56,7 @@ func TestMaxConcurrentRunsFallsBackWhenItIsNotValid(t *testing.T) {
 }
 
 func TestValidMaxConcurrentRuns(t *testing.T) {
-	for runs, want := range map[int]bool{-1: false, 0: false, 1: true, 3: true, 5: true, 6: false} {
+	for runs, want := range map[int]bool{-1: false, 0: false, 1: true, 5: true, 10: true, 11: false} {
 		if got := ValidMaxConcurrentRuns(runs); got != want {
 			t.Errorf("ValidMaxConcurrentRuns(%d) = %v, want %v", runs, got, want)
 		}
