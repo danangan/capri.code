@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
@@ -66,4 +67,22 @@ func (promptTestProvider) Create(string) error  { return nil }
 func (promptTestProvider) Stop(string) error    { return nil }
 func (promptTestProvider) RunCommand(context.Context, string, string) CommandResult {
 	return CommandResult{}
+}
+
+// A task run's agent reads its own run and the earlier ones, so the prompt names them.
+func TestRunContextPromptOnlyWithTheTools(t *testing.T) {
+	withTools := []ToolBinding{{
+		Definition: llm.Tool{Function: llm.ToolFunction{Name: "get_current_run"}},
+	}}
+	if !HasRunContextTools(withTools) {
+		t.Fatal("get_current_run isn't recognized")
+	}
+	if HasRunContextTools(nil) {
+		t.Fatal("tools are recognized without any")
+	}
+	for _, name := range []string{"get_current_run", "get_previous_runs", "get_run_detail"} {
+		if !strings.Contains(RunContextPrompt, name) {
+			t.Fatalf("the prompt doesn't mention %s:\n%s", name, RunContextPrompt)
+		}
+	}
 }

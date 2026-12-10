@@ -6,6 +6,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
 	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
 // CreateTools returns every tool the agent has. The API integrations' and skills' only
@@ -31,4 +32,17 @@ func CreateTools(
 		tools = append(tools, SkillToolBindings(&skills.SkillTools{Skills: skillList, MaxChars: contextWindow / 4})...)
 	}
 	return tools
+}
+
+// CreateTaskTools is CreateTools with the tools about the run too, which only a task run
+// gets: a chat has no run to read.
+func CreateTaskTools(
+	model *llm.OpenAIChat,
+	contextWindow int,
+	integrations []api_integration.ApiIntegration,
+	skillList []skills.Skill,
+	runTools *tasks.RunContextTools,
+) []agent.ToolBinding {
+	created := CreateTools(model, contextWindow, integrations, skillList)
+	return append(created, RunContextToolBindings(runTools)...)
 }

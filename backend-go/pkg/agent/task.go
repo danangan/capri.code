@@ -69,7 +69,13 @@ func NewTaskAgent(
 	baseURLs := map[string]string{"git_base_url": gitBaseURL, "api_base_url": apiBaseURL}
 
 	parts := createTaskPrompt(systemPrompt, repos, baseURLs)
-	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets))
+	end := []string{}
+	// Only the agent with the run tools is told about them
+	if HasRunContextTools(agentTools) {
+		end = append(end, RunContextPrompt)
+	}
+	end = append(end, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets))
+	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, end...)
 
 	headers := map[string]string{}
 	if strings.Contains(strings.ToLower(llmConfig.APIURL), "opencode") {
@@ -189,4 +195,15 @@ func resumeMessages(messages []llm.ChatMessage) []llm.ChatMessage {
 	}
 	resumed = append(resumed, llm.ChatMessage{Role: "user", Content: ResumePrompt})
 	return resumed
+}
+
+// HasRunContextTools is whether the agent can read its own run, which only a task run
+// can. The system prompt only mentions the tools when they're there.
+func HasRunContextTools(agentTools []ToolBinding) bool {
+	for _, binding := range agentTools {
+		if binding.Definition.Function.Name == "get_current_run" {
+			return true
+		}
+	}
+	return false
 }

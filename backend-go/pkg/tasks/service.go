@@ -236,6 +236,20 @@ func (s *TaskService) GetRun(runID string) (*RunDTO, error) {
 	return toRun(runID, task, nil), nil
 }
 
+// GetRunRow returns a run as it's stored, for the tools that read a run's context.
+func (s *TaskService) GetRunRow(runID string) (*Run, error) {
+	return s.RunStore.GetRun(runID)
+}
+
+// ListEarlierRuns returns the task's runs other than currentID, newest first.
+func (s *TaskService) ListEarlierRuns(
+	taskID, currentID string,
+	limit int,
+	status *RunStatus,
+) ([]RunSummary, error) {
+	return s.RunStore.ListEarlierRuns(taskID, currentID, limit, status)
+}
+
 func (s *TaskService) IsCancelling(runID string) bool {
 	cancelling, err := s.RunStore.IsCancelling(runID)
 	return err == nil && cancelling
