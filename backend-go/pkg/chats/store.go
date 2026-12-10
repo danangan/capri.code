@@ -117,15 +117,18 @@ func (s *ChatStore) AddUsage(chatID string, inputTokens, outputTokens, contextTo
 }
 
 // ListChats returns a page of matching chats, latest activity first, and the total.
-func (s *ChatStore) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[ChatSummary], error) {
+func (s *ChatStore) ListChats(limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
 	condition, args := db.Contains(search, "title", "repo")
-	query := s.DB.Model(&Chat{}).Select("id", "title", "repo", "updated_at").Where(condition, args...)
+	query := s.DB.Model(&Chat{}).Select("id", "title", "repo", "pinned", "pinned_at", "updated_at").Where(condition, args...)
 	if hasRepo != nil {
 		if *hasRepo {
 			query = query.Where("repo IS NOT NULL")
 		} else {
 			query = query.Where("repo IS NULL")
 		}
+	}
+	if pinned != nil {
+		query = query.Where("pinned = ?", *pinned)
 	}
 	return db.GetPage[ChatSummary](query, "updated_at DESC, rowid DESC", limit, offset)
 }
@@ -146,6 +149,15 @@ func (s *ChatStore) UpdateRepos(chatID string, repos []string, baseBranch string
 
 func (s *ChatStore) RenameChat(chatID, title string) (bool, error) {
 	return s.updateChat(chatID, map[string]any{"title": title})
+}
+
+// SetPinned returns false if the chat doesn't exist.
+func (s *ChatStore) SetPinned(chatID string, pinned bool) (bool, error) {
+	values := map[string]any{"pinned": pinned, "pinned_at": nil}
+	if pinned {
+		values["pinned_at"] = db.Now()
+	}
+	return s.updateChat(chatID, values)
 }
 
 // ReplaceTitle returns false if the title isn't old anymore, e.g. because the user

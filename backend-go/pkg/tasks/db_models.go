@@ -18,6 +18,8 @@ type Task struct {
 	Timezone       *string  `json:"timezone"`
 	NextRunAt      *string  `json:"next_run_at"`
 	Disabled       bool     `json:"disabled"`
+	Pinned         bool     `json:"pinned"`
+	PinnedAt       *string  `json:"pinned_at"`
 	CreatedAt      string   `json:"created_at"`
 	UpdatedAt      string   `json:"updated_at"`
 }

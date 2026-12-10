@@ -371,8 +371,8 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 	return cached.Agent, nil
 }
 
-func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool) (db.Page[ChatSummary], error) {
-	return s.ChatStore.ListChats(limit, offset, search, hasRepo)
+func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
+	return s.ChatStore.ListChats(limit, offset, search, hasRepo, pinned)
 }
 
 func (s *ChatService) GetChat(chatID string) (*Chat, error) {
@@ -410,6 +410,14 @@ func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (*Chat, error)
 
 func (s *ChatService) RenameChat(chatID, title string) (*Chat, error) {
 	changed, err := s.ChatStore.RenameChat(chatID, title)
+	if err != nil || !changed {
+		return nil, err
+	}
+	return s.GetChat(chatID)
+}
+
+func (s *ChatService) SetPinned(chatID string, pinned bool) (*Chat, error) {
+	changed, err := s.ChatStore.SetPinned(chatID, pinned)
 	if err != nil || !changed {
 		return nil, err
 	}

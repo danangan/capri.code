@@ -110,6 +110,11 @@ func TestUpgradeFromThePreviousRevision(t *testing.T) {
 	if err := upgraded.DB.QueryRow("SELECT count(*) FROM tasks").Scan(&tasks); err != nil || tasks != 1 {
 		t.Fatalf("tasks = %d, %v", tasks, err)
 	}
+	var pinned bool
+	var pinnedAt *string
+	if err := upgraded.DB.QueryRow("SELECT pinned, pinned_at FROM tasks WHERE id = 'task'").Scan(&pinned, &pinnedAt); err != nil || pinned || pinnedAt != nil {
+		t.Fatalf("task after pin migration = pinned %v, pinned_at %v, %v", pinned, pinnedAt, err)
+	}
 	if _, err := upgraded.DB.Exec(`INSERT INTO agent_secrets (id, name, description, value, created_at, updated_at)
 		VALUES ('secret', 'KEY', 'One', 'encrypted', 'now', 'now')`); err != nil {
 		t.Fatalf("agent_secrets: %v", err)

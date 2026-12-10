@@ -8,6 +8,7 @@ A user can start a chat or task, and open the history, skills and settings.
 - `menu-history` opens chat and task history from `Chats` and `Tasks`.
 - `menu-settings` opens each settings page from the `Settings` submenu, without tabs.
 - `menu-recent` shows the 5 latest chats and tasks, highlights the open one, and opens and closes each list.
+- `menu-pinning` pins chats and tasks, keeps them after a reload, and unpins or deletes them from the pinned list.
 - `menu-small` puts the menu in a drawer in a small window.
 
 ## How to get to it (user POV)
@@ -30,6 +31,9 @@ Steps:
 - **Open the API integration form.** Run `v click link "New API integration"`, `v wait "Authentication method"` and `v capture menu/api-integration-form`. `API integrations` stays highlighted.
 - **Close the settings submenu.** Run `v click button "Settings"`, `v snapshot`, `v capture menu/settings-closed`, `v click button "Settings"`, `v click link "General"` and `v wait "LLM server"`. When it's closed, its links are hidden, the page doesn't change, and `Settings` is highlighted. It can be opened again.
 - **Use the recent lists.** Run `v api POST /chats '{"message":"Talk about menus","model":"verify-model"}'`, `for i in 1 2 3 4 5 6; do v api POST /tasks "{\"instruction\":\"Recent job $i\",\"repos\":[\"verify/example\"],\"schedule\":\"0 9 * * 1\",\"model\":\"verify-model\"}"; done`, `v click link "New task"`, `v wait "Recent job 6" 15`, `v wait "Recent job 2"`, `v gone "Recent job 1"`, `v click link "Talk about menus"`, `v wait "Stub reply: ok" 30`, `v click-text "Stub reply: ok"`, `v capture menu/recent`, `v click link "New task"`, `v click button "Recent chats"`, `v gone "Talk about menus"`, `v wait "Recent job 6"`, `v click button "Recent tasks"`, `v gone "Recent job 6"`, `v snapshot`, `v capture menu/recent-closed`, `v click button "Recent chats"`, `v wait "Talk about menus"`, `v click button "Recent tasks"`, `v wait "Recent job 6"`, `v click button "Recent chats"`, `v click button "Recent tasks"`, `v gone "Recent job 6"`, `v reload`, `v wait "Talk about menus"` and `v wait "Recent job 6"`. Only the latest 5 tasks are listed, and the open chat is highlighted. Each list closes and opens separately, and a reload opens both.
+- **Pin a chat and a task.** After creating the recent items, run `v click-first button "Options for Talk about menus"`, `v click button "Pin"`, `v wait "Pinned items"`, `v click-first button "Options for Recent job 6"`, `v click button "Pin"` and `v capture menu/pinned`. **Pinned items** lists both, above the recent lists. Open the pinned chat and capture `menu/pinned-open`; its link stays active. Run `v reload`, `v wait "Pinned items"`, `v restart api`, `v wait "Pinned items"` and `v db "SELECT title, pinned, pinned_at IS NOT NULL AS has_pinned_at FROM chats UNION ALL SELECT title, pinned, pinned_at IS NOT NULL FROM tasks WHERE pinned = 1"`. Both stay pinned after the reload and API restart.
+- **Unpin and delete from the pinned list.** Run `v click-first button "Options for Talk about menus"`, `v click button "Unpin"`, `v api GET "/chats?pinned=true"`, `v click-first button "Options for Recent job 6"` and `v click button "Unpin"`. The section disappears after the last unpin. Pin the chat again, choose **Delete** from its pinned item's options, confirm the dialog, and run `v db "SELECT count(*) AS chats FROM chats"`. Deleting removes it from the pinned list and from the database.
+
 - **Use a small window.** Make the window as small as the app allows. Run `v resize 480 600`, `v gone "New chat"`, `v capture menu/small`, `v click button "Menu"`, `v wait "API integrations"`, `v snapshot`, `v capture menu/drawer`, `v click link "Tasks"`, `v gone "New chat"`, `v wait "verify/example"` and `v capture menu/drawer-closed`. The page uses most of the window. The menu is a drawer with every link, and nothing is wider than the window. Choosing a page closes it.
 - **Close the drawer in other ways.** Run `v click button "Menu"`, `v wait "New chat"`, `v press Escape`, `v gone "New chat"`, `v capture menu/drawer-focus`, `v press Enter`, `v wait "New chat"`, `v click link "Tasks"`, `v gone "New chat"`, `v click button "Menu"`, `v wait "New chat"`, `v resize 1200 800`, `v click link "New chat"`, `v wait "Choose a repository to let the agent work on it"` and `v capture menu/wide`. Escape closes it and focuses the menu button, so Enter opens it again. Choosing the page that's already open also closes it. In a wide window, it's closed and the normal menu works.
 
@@ -37,7 +41,7 @@ Steps:
 
 - A link under the pointer looks different, which can hide its highlight. Click something else before the capture.
 - The limit of 5 chats and an open task's highlight in the recent lists aren't covered.
-- Each recent row's `Options` menu can delete it; these steps don't open that menu.
+- Each recent row's `Options` menu can pin or delete it. The pinned rows have the same menu, with **Unpin** instead.
 - Use exact names. `Chats` and `Tasks` are links in the menu, while `Recent chats` and `Recent tasks` are buttons that open and close those lists. A list with nothing in it isn't shown.
 - Reloading the page opens Settings and both recent lists again.
 - Errors in the recent lists can't be caused here, so they aren't covered.
