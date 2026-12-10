@@ -571,9 +571,9 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		Model    string `json:"model"`
 		Stream   bool   `json:"stream"`
 		Messages []struct {
-			Role    string `json:"role"`
-			Name    string `json:"name"`
-			Content any    `json:"content"`
+			Role       string `json:"role"`
+			ToolCallID string `json:"tool_call_id"`
+			Content    any    `json:"content"`
 		} `json:"messages"`
 		Tools []struct {
 			Function struct {
@@ -612,10 +612,10 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		if message.Role != "tool" {
 			continue
 		}
-		switch message.Name {
-		case "find_skills":
+		switch message.ToolCallID {
+		case "call_find":
 			found = text(message.Content)
-		case "load_skills":
+		case "call_load":
 			loaded = text(message.Content)
 		}
 	}
