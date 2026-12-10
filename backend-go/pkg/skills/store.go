@@ -30,7 +30,7 @@ func (s *SkillStore) ListSkills() ([]Skill, error) {
 	}
 	list := make([]Skill, 0, len(rows))
 	for _, row := range rows {
-		list = append(list, Skill{Name: row.Name, Description: row.Description, Location: row.Location, Folder: row.Folder})
+		list = append(list, Skill(row))
 	}
 	return list, nil
 }
