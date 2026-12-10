@@ -5,6 +5,7 @@ import { LlmGate } from '@/components/app/LlmGate'
 import { NewChat } from '@/components/chat/NewChat'
 import { Settings } from '@/components/settings/Settings'
 import { Skills } from '@/components/skills/Skills'
+import { Usage } from '@/components/usage/Usage'
 import { Sidebar } from '@/components/sidebar/Sidebar'
 import { TaskDetail } from '@/components/task/TaskDetail'
 import { TaskEdit } from '@/components/task/TaskEdit'
@@ -37,6 +38,7 @@ function App() {
 
   function renderPage() {
     if (route.section === 'skills') return isEnabled('skills') ? <Skills /> : null
+    if (route.section === 'usage') return <Usage />
     if (route.section === 'settings') {
       return <Settings page={route.page} adding={route.adding} editing={route.editing} />
     }

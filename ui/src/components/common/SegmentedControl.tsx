@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-interface Props<T extends string> {
+interface Props<T extends string | number> {
   label: string
   options: { value: T; label: string }[]
   value: T | null
@@ -11,7 +11,7 @@ interface Props<T extends string> {
   onChange: (value: T) => void
 }
 
-export function SegmentedControl<T extends string>({ label, options, value, fill = false, onChange }: Props<T>) {
+export function SegmentedControl<T extends string | number>({ label, options, value, fill = false, onChange }: Props<T>) {
   return (
     <div
       role="group"

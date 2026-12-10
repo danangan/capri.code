@@ -11,6 +11,7 @@ export type Route =
   /** A run's logs, on their own page so a long run isn't rendered at once. */
   | { section: 'task'; view: 'logs'; id: string; runId: string }
   | { section: 'skills' }
+  | { section: 'usage' }
   | {
       section: 'settings'
       page: SettingsPage
@@ -23,6 +24,7 @@ export type Route =
 const PATHS: Record<Section, string> = { chat: '#/chats', task: '#/tasks' }
 
 export const skillsHref = '#/skills'
+export const usageHref = '#/usage'
 const settingsHref = '#/settings'
 export const settingsPageHref = (page: SettingsPage) =>
   page === 'general' ? settingsHref : `${settingsHref}/${page}`
@@ -40,6 +42,7 @@ export const runLogsHref = (taskId: string, runId: string) =>
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
+  if (hash === usageHref) return { section: 'usage' }
   // The page, then /new for the form, or /{id}/edit for a saved secret's
   const settings = hash.match(
     /^#\/settings(?:\/(api-integrations|secrets)(?:\/(new)|\/(.+)\/edit)?)?$/,

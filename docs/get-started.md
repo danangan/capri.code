@@ -90,6 +90,10 @@ From the task page you can:
 
 **Tasks** in the sidebar lists everything, with search and status filters.
 
+## Watching what it costs
+
+**Usage** in the sidebar is your token bill: the total your tasks and chats have used, and a bar for each day, for the last 7, 14 or 30 days. A quiet day is a zero bar, not a hole, so you can tell a weekend from a day you never opened capri. For where the numbers come from, see [UI](../ui/README.md#usage).
+
 ## Tips
 
 - Start small. A one-time task on a single repo is the quickest way to see how capri thinks.
