@@ -143,6 +143,11 @@ func (s *TaskStore) SetPinned(taskID string, pinned bool) (bool, error) {
 	return result.RowsAffected > 0, result.Error
 }
 
+// SetPinnedAt updates the pinned order timestamp for a pinned task.
+func (s *TaskStore) SetPinnedAt(taskID string, pinnedAt string) error {
+	return s.DB.Model(&Task{}).Where("id = ? AND pinned = ?", taskID, true).Update("pinned_at", pinnedAt).Error
+}
+
 // ListStartableTasks returns the tasks a run can start for.
 func (s *TaskStore) ListStartableTasks() ([]TaskWithStatus, error) {
 	tasks := []TaskWithStatus{}

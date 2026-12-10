@@ -161,6 +161,10 @@ export function SidebarContent({
           route={route}
           items={pinnedWithActions}
           error={pinnedChats.error ?? pinnedTasks.error}
+          onReordered={() => {
+            onPinnedChatsChanged()
+            onPinnedTasksChanged()
+          }}
         />
         <RecentSection
           section="chat"

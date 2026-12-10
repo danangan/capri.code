@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import { detailHref, type Section } from '@/hooks/useHashRoute'
 import { cn } from '@/lib/utils'
 import { RecentItemMenu, type RecentItemActions } from './RecentItemMenu'
 import { SidebarLink } from './SidebarLink'
 
-interface Props {
+interface Props extends HTMLAttributes<HTMLLIElement> {
   section: Section
   id: string
   label: string
@@ -13,9 +13,9 @@ interface Props {
   actions?: RecentItemActions
 }
 
-export function SidebarItem({ section, id, label, selected, icon, actions }: Props) {
+export function SidebarItem({ section, id, label, selected, icon, actions, className, ...liProps }: Props) {
   return (
-    <li className="group relative min-w-0">
+    <li className={cn('group relative min-w-0', className)} {...liProps}>
       <SidebarLink
         href={detailHref(section, id)}
         active={selected}

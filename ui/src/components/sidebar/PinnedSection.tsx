@@ -1,22 +1,106 @@
 import { Pin } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import { Button } from '@/components/ui/button'
 import type { Route } from '@/hooks/useHashRoute'
+import { reorderPinnedItems } from '@/api'
 import type { PinnedItem } from './pinned'
 import type { RecentItemActions } from './RecentItemMenu'
 import { SidebarItem } from './SidebarItem'
 
+type Item = PinnedItem & { actions: RecentItemActions }
+
 interface Props {
   route: Route
-  items: (PinnedItem & { actions: RecentItemActions })[]
+  items: Item[]
   error: string | null
+  onReordered: () => void
 }
 
-export function PinnedSection({ route, items, error }: Props) {
+export function PinnedSection({ route, items, error, onReordered }: Props) {
   const [open, setOpen] = useState(true)
+  const [local, setLocal] = useState(items)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const dragId = useRef<string | null>(null)
+  const localRef = useRef(items)
+  const suppressClick = useRef(false)
   const contentId = useId()
-  if (items.length === 0 && !error) return null
+
+  useEffect(() => {
+    setLocal(items)
+    localRef.current = items
+  }, [items])
+
+  if (local.length === 0 && !error) return null
+
+  const keyOf = (item: Item) => `${item.section}-${item.id}`
+
+  function onDragStart(id: string) {
+    dragId.current = id
+    setDragging(id)
+    suppressClick.current = true
+  }
+
+  function onDragOver(e: React.DragEvent, overId: string) {
+    e.preventDefault()
+    const from = dragId.current
+    if (!from || from === overId) return
+    setLocal((prev) => {
+      const fromIndex = prev.findIndex((it) => keyOf(it) === from)
+      const toIndex = prev.findIndex((it) => keyOf(it) === overId)
+      if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return prev
+      const next = [...prev]
+      const [moved] = next.splice(fromIndex, 1)
+      next.splice(toIndex, 0, moved)
+      localRef.current = next
+      return next
+    })
+  }
+
+  async function onDrop(e: React.DragEvent) {
+    e.preventDefault()
+    const from = dragId.current
+    dragId.current = null
+    setDragging(null)
+    // keep suppressClick true briefly so the link click from drop doesn't navigate
+    window.setTimeout(() => {
+      suppressClick.current = false
+    }, 0)
+    if (!from) return
+    const next = localRef.current
+    // Only persist if order changed relative to props.
+    const nextKeys = next.map(keyOf)
+    const prevKeys = items.map(keyOf)
+    if (nextKeys.join('|') === prevKeys.join('|')) return
+    try {
+      await reorderPinnedItems(next.map((it) => ({ kind: it.section, id: it.id })))
+      onReordered()
+    } catch {
+      // revert on failure
+      setLocal(items)
+      localRef.current = items
+    }
+  }
+
+  function onDragEnd() {
+    if (dragId.current) {
+      // cancelled drag (no drop)
+      dragId.current = null
+      setLocal(items)
+      localRef.current = items
+    }
+    setDragging(null)
+    window.setTimeout(() => {
+      suppressClick.current = false
+    }, 0)
+  }
+
+  function onClickCapture(e: React.MouseEvent) {
+    if (suppressClick.current) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
 
   return (
     <section>
@@ -36,22 +120,31 @@ export function PinnedSection({ route, items, error }: Props) {
             {error}
           </p>
         )}
-        {items.length > 0 && (
+        {local.length > 0 && (
           <ul className="grid gap-1" aria-label="Pinned items">
-            {items.map((item) => {
+            {local.map((item) => {
+              const key = keyOf(item)
               const selected =
                 route.section === item.section &&
                 (route.view === 'detail' || route.view === 'edit' || route.view === 'logs') &&
                 route.id === item.id
               return (
                 <SidebarItem
-                  key={`${item.section}-${item.id}`}
+                  key={key}
                   section={item.section}
                   id={item.id}
                   label={item.label}
                   selected={selected}
                   icon={item.status ? <StatusIcon status={item.status} /> : undefined}
                   actions={item.actions}
+                  draggable
+                  onDragStart={() => onDragStart(key)}
+                  onDragOver={(e) => onDragOver(e, key)}
+                  onDrop={onDrop}
+                  onDragEnd={onDragEnd}
+                  onClickCapture={onClickCapture}
+                  className={dragging === key ? 'opacity-50' : undefined}
+                  data-testid={`pinned-${key}`}
                 />
               )
             })}

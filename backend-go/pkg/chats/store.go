@@ -160,6 +160,11 @@ func (s *ChatStore) SetPinned(chatID string, pinned bool) (bool, error) {
 	return s.updateChat(chatID, values)
 }
 
+// SetPinnedAt updates the pinned order timestamp for a pinned chat.
+func (s *ChatStore) SetPinnedAt(chatID string, pinnedAt string) error {
+	return s.DB.Model(&Chat{}).Where("id = ? AND pinned = ?", chatID, true).Update("pinned_at", pinnedAt).Error
+}
+
 // ReplaceTitle returns false if the title isn't old anymore, e.g. because the user
 // renamed the chat.
 func (s *ChatStore) ReplaceTitle(chatID, old, new string) (bool, error) {
