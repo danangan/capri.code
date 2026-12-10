@@ -27,6 +27,8 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
   const contentId = useId()
 
   useEffect(() => {
+    // The sidebar refreshes every few seconds, which would undo a drag in progress
+    if (dragId.current) return
     setLocal(items)
     localRef.current = items
   }, [items])
@@ -35,7 +37,10 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
 
   const keyOf = (item: Item) => `${item.section}-${item.id}`
 
-  function onDragStart(id: string) {
+  function onDragStart(e: React.DragEvent, id: string) {
+    // WebKit, as in the app's window, may not start a drag without data
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', id)
     dragId.current = id
     setDragging(id)
     suppressClick.current = true
@@ -43,6 +48,7 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
 
   function onDragOver(e: React.DragEvent, overId: string) {
     e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
     const from = dragId.current
     if (!from || from === overId) return
     setLocal((prev) => {
@@ -138,7 +144,7 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
                   icon={item.status ? <StatusIcon status={item.status} /> : undefined}
                   actions={item.actions}
                   draggable
-                  onDragStart={() => onDragStart(key)}
+                  onDragStart={(e) => onDragStart(e, key)}
                   onDragOver={(e) => onDragOver(e, key)}
                   onDrop={onDrop}
                   onDragEnd={onDragEnd}
