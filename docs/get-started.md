@@ -65,7 +65,7 @@ A few things to know:
 
 - The agent works in the chat's own sandbox. Files in its folder stick around between replies, but anything installed outside it doesn't.
 - Hit **Stop** to cut a reply short.
-- Use the **⋯** menu on a chat to rename or delete it, or the **⋯** next to it in the sidebar. You can also pin a chat there so it stays handy.
+- Use the **⋯** menu on a chat to rename, pin or delete it. The same menu shows up next to it in the sidebar, and you can drag pinned items to reorder them.
 
 ## 4. Hand it a task
 
@@ -91,7 +91,7 @@ From the task page you can:
 - **Retry** a failed or cancelled run, or **Run again** after a successful one.
 - **Disable** a scheduled task to pause it, and **Enable** it to pick back up.
 - **Edit** the task, or delete it from the **⋯** menu.
-- Pin a task from the sidebar's **⋯** menu so it stays at the top.
+- Pin a task from the sidebar's **⋯** menu, or with **Pin** on the task page, so it stays at the top.
 
 **Tasks** in the sidebar lists everything, with search and status filters. You can also control how many tasks run at once under **Settings → General** (**Tasks at once**, up to 5).
 
