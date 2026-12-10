@@ -36,8 +36,8 @@ func CreateTools(
 	return tools
 }
 
-// CreateTaskTools is CreateTools with the tools about the run too, which only a task run
-// gets: a chat has no run to read.
+// CreateTaskTools is CreateTools with the tools about the run and other tasks too,
+// which only a task run gets: a chat has no run to read.
 func CreateTaskTools(
 	model *llm.OpenAIChat,
 	contextWindow int,
@@ -45,7 +45,14 @@ func CreateTaskTools(
 	skillList []skills.Skill,
 	secretMetas []agent.SecretMeta,
 	runTools *tasks.RunContextTools,
+	discovery *tasks.TaskDiscoveryTools,
 ) []agent.ToolBinding {
 	created := CreateTools(model, contextWindow, integrations, skillList, secretMetas)
-	return append(created, RunContextToolBindings(runTools)...)
+	if runTools != nil {
+		created = append(created, RunContextToolBindings(runTools)...)
+	}
+	if discovery != nil {
+		created = append(created, TaskDiscoveryToolBindings(discovery)...)
+	}
+	return created
 }

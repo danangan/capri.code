@@ -307,6 +307,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	agentTools := tools.CreateTaskTools(
 		chatModel, contextWindow, integrations, skillList, secretMetas,
 		&tasks.RunContextTools{TaskService: w.TaskService, RunID: run.ID},
+		&tasks.TaskDiscoveryTools{TaskService: w.TaskService},
 	)
 	gitHelper := git.NewGitHubHelper(userConfigStore.GetGitHub, w.Config.GitHubAuthorName, w.Config.GitHubAuthorEmail)
 	return agent.NewTaskAgent(

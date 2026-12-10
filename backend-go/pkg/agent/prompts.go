@@ -33,6 +33,7 @@ var (
 	SkillPrompt           = prompt("SKILL_PROMPT")
 	SecretPrompt          = prompt("SECRET_PROMPT")
 	RunContextPrompt      = prompt("RUN_CONTEXT_PROMPT")
+	TaskDiscoveryPrompt   = prompt("TASK_DISCOVERY_PROMPT")
 	TaskRepoPrompt        = prompt("TASK_REPO_PROMPT")
 	TaskReposPrompt       = prompt("TASK_REPOS_PROMPT")
 	ChatPrompt            = prompt("CHAT_PROMPT")

@@ -1,0 +1,1 @@
+You can also discover other tasks in this workspace with list_tasks and get_task, see a task's runs with list_task_runs and get_task_run, and inspect a run's logs with get_task_run_logs. Use them when the work depends on another task, or to understand what other tasks have done. These are read-only and may be out of date, so check the repository before relying on them.

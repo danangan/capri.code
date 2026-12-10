@@ -75,6 +75,9 @@ func NewTaskAgent(
 	if HasRunContextTools(agentTools) {
 		end = append(end, RunContextPrompt)
 	}
+	if HasTaskDiscoveryTools(agentTools) {
+		end = append(end, TaskDiscoveryPrompt)
+	}
 	end = append(end, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets))
 	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, end...)
 
@@ -204,6 +207,16 @@ func resumeMessages(messages []llm.ChatMessage) []llm.ChatMessage {
 func HasRunContextTools(agentTools []ToolBinding) bool {
 	for _, binding := range agentTools {
 		if binding.Definition.Function.Name == "get_current_run" {
+			return true
+		}
+	}
+	return false
+}
+
+// HasTaskDiscoveryTools is whether the agent can discover other tasks.
+func HasTaskDiscoveryTools(agentTools []ToolBinding) bool {
+	for _, binding := range agentTools {
+		if binding.Definition.Function.Name == "list_tasks" {
 			return true
 		}
 	}
