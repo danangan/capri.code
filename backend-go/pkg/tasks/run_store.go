@@ -28,8 +28,8 @@ func NewRunStore(path string) (*RunStore, error) {
 
 // CreateRun adds a running one, and returns its ID. It fails if the task already has an
 // unfinished one.
-func (s *RunStore) CreateRun(taskID string) (string, error) {
-	run := Run{ID: db.UUID(), TaskID: taskID, Status: RunRunning, StartedAt: db.Now()}
+func (s *RunStore) CreateRun(taskID string, model *string) (string, error) {
+	run := Run{ID: db.UUID(), TaskID: taskID, Model: model, Status: RunRunning, StartedAt: db.Now()}
 	return run.ID, s.DB.Omit("history", "interruptions").Create(&run).Error
 }
 
@@ -48,7 +48,7 @@ func (s *RunStore) ListRuns(
 	order string,
 ) (db.Page[RunSummary], error) {
 	query := s.DB.Model(&Run{}).Select("id", "status", "result", "started_at", "finished_at",
-		"input_tokens", "output_tokens", "context_tokens").
+		"model", "input_tokens", "output_tokens", "context_tokens").
 		Where("task_id = ?", taskID)
 	if status != nil {
 		query = query.Where("status = ?", *status)
@@ -72,7 +72,7 @@ func (s *RunStore) ListEarlierRuns(
 	status *RunStatus,
 ) ([]RunSummary, error) {
 	query := s.DB.Model(&Run{}).
-		Select("id", "status", "result", "started_at", "finished_at").
+		Select("id", "model", "status", "result", "started_at", "finished_at").
 		Where("task_id = ? AND id <> ?", taskID, currentID)
 	if status != nil {
 		query = query.Where("status = ?", *status)
@@ -186,7 +186,7 @@ func (s *RunStore) GetRunSummary(runID string) (*RunSummary, error) {
 	var summary RunSummary
 	found, err := db.Found(&summary, s.DB.Model(&Run{}).
 		Select("id", "status", "result", "started_at", "finished_at",
-			"input_tokens", "output_tokens", "context_tokens").
+			"model", "input_tokens", "output_tokens", "context_tokens").
 		Take(&summary, "id = ?", runID).Error)
 	if err != nil || found == nil {
 		return nil, err

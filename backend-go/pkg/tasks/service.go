@@ -100,7 +100,7 @@ func (s *TaskService) resumeNextRun() (*RunDTO, error) {
 		if err != nil {
 			return nil, err
 		}
-		return toRun(runID, task, history), nil
+		return toRun(runID, task, history, run.Model), nil
 	}
 	return nil, nil
 }
@@ -113,7 +113,7 @@ func (s *TaskService) startRun(taskID string) (*RunDTO, error) {
 	if task == nil {
 		return nil, nil
 	}
-	runID, err := s.RunStore.CreateRun(taskID)
+	runID, err := s.RunStore.CreateRun(taskID, task.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (s *TaskService) startRun(taskID string) (*RunDTO, error) {
 		_ = s.RunStore.DeleteRun(runID)
 		return nil, nil
 	}
-	return toRun(runID, task, nil), nil
+	return toRun(runID, task, nil, task.Model), nil
 }
 
 // FinishRun does nothing if the run has already ended.
@@ -233,7 +233,7 @@ func (s *TaskService) GetRun(runID string) (*RunDTO, error) {
 	if err != nil || task == nil {
 		return nil, err
 	}
-	return toRun(runID, task, nil), nil
+	return toRun(runID, task, nil, run.Model), nil
 }
 
 // GetRunRow returns a run as it's stored, for the tools that read a run's context.
@@ -306,15 +306,15 @@ func (s *TaskService) ListRuns(
 	status *RunStatus,
 	order string,
 ) (db.Page[RunSummary], error) {
-	task, err := s.GetTask(taskID)
-	if err != nil {
+	if _, err := s.GetTask(taskID); err != nil {
 		return db.Page[RunSummary]{}, err
 	}
 	page, err := s.RunStore.ListRuns(taskID, limit, offset, status, order)
-	if err == nil && s.ContextWindow != nil && task.Model != nil {
-		window := s.ContextWindow(*task.Model)
+	if err == nil && s.ContextWindow != nil {
 		for i := range page.Items {
-			page.Items[i].ContextWindow = window
+			if page.Items[i].Model != nil {
+				page.Items[i].ContextWindow = s.ContextWindow(*page.Items[i].Model)
+			}
 		}
 	}
 	return page, err
@@ -459,10 +459,10 @@ func toTask(task TaskWithStatus) TaskDTO {
 	}
 }
 
-func toRun(runID string, task *TaskWithStatus, history []llm.ChatMessage) *RunDTO {
+func toRun(runID string, task *TaskWithStatus, history []llm.ChatMessage, model *string) *RunDTO {
 	return &RunDTO{
 		ID: runID, TaskID: task.ID, Instruction: task.Instruction, Repo: task.Repo,
-		Repos: task.Repos, Model: task.Model, SystemPrompt: task.SystemPrompt,
+		Repos: task.Repos, Model: model, SystemPrompt: task.SystemPrompt,
 		TimeoutMinutes: task.TimeoutMinutes, History: history,
 	}
 }

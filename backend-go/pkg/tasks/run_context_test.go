@@ -31,7 +31,7 @@ func newRunContextTask(t *testing.T) (*TaskService, string) {
 // only have one of.
 func startRun(t *testing.T, service *TaskService, taskID string) *RunContextTools {
 	t.Helper()
-	runID, err := service.RunStore.CreateRun(taskID)
+	runID, err := service.RunStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestRunDetailRefusesAnotherTasksRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherRunID, err := service.RunStore.CreateRun(otherTaskID)
+	otherRunID, err := service.RunStore.CreateRun(otherTaskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestPreviousRunsAreNewestFirstAndLeaveOutTheCurrentOne(t *testing.T) {
 	service, taskID := newRunContextTask(t)
 	earlier := []string{}
 	for i := 0; i < 3; i++ {
-		runID, err := service.RunStore.CreateRun(taskID)
+		runID, err := service.RunStore.CreateRun(taskID, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,14 +125,14 @@ func TestPreviousRunsAreNewestFirstAndLeaveOutTheCurrentOne(t *testing.T) {
 
 func TestPreviousRunsFiltersAndLimits(t *testing.T) {
 	service, taskID := newRunContextTask(t)
-	successful, err := service.RunStore.CreateRun(taskID)
+	successful, err := service.RunStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := service.FinishRun(successful, RunSuccess, nil); err != nil {
 		t.Fatal(err)
 	}
-	failed, err := service.RunStore.CreateRun(taskID)
+	failed, err := service.RunStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestPreviousRunsSaysWhenThereAreNone(t *testing.T) {
 // The result is what an earlier run leaves for the next one to build on.
 func TestRunDetailReturnsTheResultAndUsage(t *testing.T) {
 	service, taskID := newRunContextTask(t)
-	earlier, err := service.RunStore.CreateRun(taskID)
+	earlier, err := service.RunStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestRunDetailSaysWhenTheRunDoesNotExist(t *testing.T) {
 func TestPreviousRunsListsAtMostFifty(t *testing.T) {
 	service, taskID := newRunContextTask(t)
 	for i := 0; i < MaxRunContextRuns+2; i++ {
-		runID, err := service.RunStore.CreateRun(taskID)
+		runID, err := service.RunStore.CreateRun(taskID, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
