@@ -288,3 +288,120 @@ func TestUpdateTaskDisablingNonQueuedScheduledTask(t *testing.T) {
 		t.Fatalf("after disable: disabled=%v queued=%v status=%s", task.Disabled, task.Queued, task.Status)
 	}
 }
+
+func TestUpdateTaskConvertingScheduledToOneTimeQueuesNeverRunTask(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule := "0 9 * * *"
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Daily", Schedule: &schedule, TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil || task.Status != TaskScheduled || task.Queued {
+		t.Fatalf("before update: %+v, %v", task, err)
+	}
+
+	changed, err := store.UpdateTask(taskID, TaskDTO{Instruction: "Daily", Schedule: nil, TimeoutMinutes: 5})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err = store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != TaskPending || !task.Queued || task.Schedule != nil || task.Disabled {
+		t.Fatalf("after update: status=%s queued=%v schedule=%v disabled=%v", task.Status, task.Queued, task.Schedule, task.Disabled)
+	}
+	startable, err := store.ListStartableTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(startable) != 1 || startable[0].ID != taskID {
+		t.Fatalf("startable = %+v", startable)
+	}
+}
+
+func TestUpdateTaskConvertingDisabledScheduledToOneTimeQueuesNeverRunTask(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule, disabled := "0 9 * * *", true
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Daily", Schedule: &schedule, TimeoutMinutes: 5, Disabled: &disabled})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := store.UpdateTask(taskID, TaskDTO{Instruction: "Daily", Schedule: nil, TimeoutMinutes: 5})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != TaskPending || !task.Queued || task.Disabled {
+		t.Fatalf("after update: status=%s queued=%v disabled=%v", task.Status, task.Queued, task.Disabled)
+	}
+}
+
+func TestUpdateTaskConvertingScheduledWithQueuedRunKeepsQueued(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule := "0 9 * * *"
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Daily", Schedule: &schedule, TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a queued scheduled task (e.g. retried/queued).
+	if err := store.DB.Model(&Task{}).Where("id = ?", taskID).Update("queued", true).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := store.UpdateTask(taskID, TaskDTO{Instruction: "Daily", Schedule: nil, TimeoutMinutes: 5})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != TaskPending || !task.Queued {
+		t.Fatalf("after update: status=%s queued=%v", task.Status, task.Queued)
+	}
+}
+
+func TestUpdateTaskConvertingOneTimeToScheduledStillWorks(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Once", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil || task.Status != TaskPending || !task.Queued {
+		t.Fatalf("before update: %+v, %v", task, err)
+	}
+
+	schedule := "0 9 * * *"
+	changed, err := store.UpdateTask(taskID, TaskDTO{Instruction: "Once", Schedule: &schedule, TimeoutMinutes: 5})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err = store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A one-time task converted to scheduled behaves like a created scheduled task:
+	// it follows its schedule instead of being queued for an immediate run.
+	if task.Status != TaskScheduled || task.Queued || task.Schedule == nil || task.NextRunAt == nil {
+		t.Fatalf("after update: status=%s queued=%v schedule=%v next=%v", task.Status, task.Queued, task.Schedule, task.NextRunAt)
+	}
+}

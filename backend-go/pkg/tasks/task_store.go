@@ -60,6 +60,7 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 		if err != nil || task == nil {
 			return err
 		}
+		becomingOneTime := task.Schedule != nil && fields.Schedule == nil
 		becomingScheduled := task.Schedule == nil && fields.Schedule != nil
 		disabled := task.Disabled
 		if fields.Disabled != nil {
@@ -79,6 +80,18 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 		// disabled scheduled conversion from keeping a leftover queued flag.
 		if becomingScheduled {
 			updates["queued"] = false
+		}
+		// Converting a scheduled task to one-time should behave like creating a
+		// one-time task: queued for an immediate run when it never ran, so it
+		// doesn't end up derived as cancelled and unrunnable.
+		if becomingOneTime && !task.Queued {
+			var runs int64
+			if err := tx.Model(&Run{}).Where("task_id = ?", taskID).Count(&runs).Error; err != nil {
+				return err
+			}
+			if runs == 0 {
+				updates["queued"] = true
+			}
 		}
 		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(updates).Error; err != nil {
 			return err
