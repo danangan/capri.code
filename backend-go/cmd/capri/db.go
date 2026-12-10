@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -26,12 +26,12 @@ func Migrate() int {
 	}
 	needsUpgrade, err := db.NeedsUpgrade(configuration.DatabasePath)
 	if err != nil {
-		log.Printf("Could not check the database: %v", err)
+		slog.Error("Could not check the database", "err", err)
 		return 1
 	}
 	if needsUpgrade {
 		if err := db.Upgrade(configuration.DatabasePath); err != nil {
-			log.Printf("Could not upgrade the database: %v", err)
+			slog.Error("Could not upgrade the database", "err", err)
 			return 1
 		}
 	}

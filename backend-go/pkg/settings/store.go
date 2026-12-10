@@ -3,7 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"regexp"
 	"strings"
 
@@ -64,7 +64,7 @@ func (s *UserConfigStore) Get() UserConfig {
 			}
 			decrypted, err := s.cipher.Decrypt(token)
 			if err != nil {
-				log.Printf("Could not decrypt %s.%s, enter it again in Settings", section, field)
+				slog.Warn("Could not decrypt a setting, enter it again in Settings", "setting", section+"."+field)
 				drop = true
 				break
 			}
@@ -86,7 +86,7 @@ func (s *UserConfigStore) Get() UserConfig {
 		if json.Unmarshal(value, &llm) == nil && apiURLPattern.MatchString(llm.APIURL) && llm.APIKey != "" {
 			config.LLM = &llm
 		} else {
-			log.Printf("Dropped invalid llm settings, enter them again")
+			slog.Warn("Dropped invalid llm settings, enter them again")
 		}
 	}
 	if value, ok := raw["github"]; ok {
@@ -95,7 +95,7 @@ func (s *UserConfigStore) Get() UserConfig {
 			github.APIToken = strings.TrimSpace(github.APIToken)
 			config.GitHub = &github
 		} else {
-			log.Printf("Dropped invalid github settings, enter them again")
+			slog.Warn("Dropped invalid github settings, enter them again")
 		}
 	}
 	if value, ok := raw["worker"]; ok {
@@ -103,7 +103,7 @@ func (s *UserConfigStore) Get() UserConfig {
 		if json.Unmarshal(value, &worker) == nil && ValidMaxConcurrentRuns(worker.MaxConcurrentRuns) {
 			config.Worker = worker
 		} else {
-			log.Printf("Dropped invalid worker settings, so the worker does one run at a time")
+			slog.Warn("Dropped invalid worker settings, so the worker does one run at a time")
 		}
 	}
 	if value, ok := raw["sandbox"]; ok {
@@ -212,7 +212,7 @@ func (s *UserConfigStore) save(section string, config any, secretField, secretVa
 func (s *UserConfigStore) readRaw() map[string]json.RawMessage {
 	var row UserConfigRow
 	if err := s.DB.Limit(1).Find(&row, "id = 1").Error; err != nil {
-		log.Printf("Could not read the settings: %v", err)
+		slog.Error("Could not read the settings", "err", err)
 	}
 	if row.Config == nil {
 		return map[string]json.RawMessage{}

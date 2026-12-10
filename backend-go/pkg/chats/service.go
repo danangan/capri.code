@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"log"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -115,9 +115,9 @@ func (s *ChatService) Interrupt() {
 	}
 	s.lock.Unlock()
 	for chatID, reply := range replies {
-		log.Printf("The reply in chat %s was interrupted", chatID)
+		slog.Info("The reply was interrupted", "chat", chatID)
 		if err := s.ChatStore.AddFailedReply(chatID, reply.Message, interruptedMessage, reply.Steps, ReplyInterrupted); err != nil {
-			log.Printf("Could not save the reply in chat %s: %v", chatID, err)
+			slog.Error("Could not save the reply", "chat", chatID, "err", err)
 		}
 	}
 }
@@ -249,7 +249,7 @@ func (s *ChatService) stream(ctx context.Context, chatContext *ChatContext, repl
 			}
 			return
 		}
-		log.Printf("Chat %s failed to reply: %v", chatContext.ChatID, runErr)
+		slog.Warn("The chat failed to reply", "chat", chatContext.ChatID, "err", runErr)
 		message := security.Redact(runErr.Error())
 		if message == "" {
 			message = "The reply failed"
@@ -280,7 +280,7 @@ func (s *ChatService) stream(ctx context.Context, chatContext *ChatContext, repl
 		content = result[len(result)-1].Content
 	}
 	if err := s.ChatStore.AddReply(chatContext.ChatID, reply.Message, content, reply.Steps, result); err != nil {
-		log.Printf("Could not save the reply in chat %s: %v", chatContext.ChatID, err)
+		slog.Error("Could not save the reply", "chat", chatContext.ChatID, "err", err)
 	}
 	select {
 	case events <- chunk(map[string]any{}, "stop"):
@@ -388,7 +388,7 @@ func (s *ChatService) addUsage(chatID string, inputTokens, outputTokens, context
 		return
 	}
 	if err := s.ChatStore.AddUsage(chatID, inputTokens, outputTokens, contextTokens); err != nil {
-		log.Printf("Could not save the token usage of chat %s: %v", chatID, err)
+		slog.Error("Could not save the token usage", "chat", chatID, "err", err)
 	}
 }
 
@@ -458,7 +458,7 @@ func (s *ChatService) fail(chatContext *ChatContext, message, errorText string, 
 	s.lock.Unlock()
 	retire(agents)
 	if err := s.ChatStore.AddFailedReply(chatContext.ChatID, message, errorText, steps, ReplyFailed); err != nil {
-		log.Printf("Could not save the failed reply in chat %s: %v", chatContext.ChatID, err)
+		slog.Error("Could not save the failed reply", "chat", chatContext.ChatID, "err", err)
 	}
 }
 
@@ -466,7 +466,7 @@ func (s *ChatService) writeTitle(chatAgent *agent.ChatAgent, chatContext *ChatCo
 	title, usage, err := chatAgent.WriteTitle(message, content)
 	s.addUsage(chatContext.ChatID, usage.InputTokens, usage.OutputTokens, 0)
 	if err != nil {
-		log.Printf("Couldn't write a title for chat %s: %s", chatContext.ChatID, security.Redact(err.Error()))
+		slog.Warn("Couldn't write a title", "chat", chatContext.ChatID, "err", security.Redact(err.Error()))
 		return
 	}
 	title = cleanTitle(title)

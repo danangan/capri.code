@@ -87,6 +87,11 @@ func (c *OpenAIChat) requestMessage(message ChatMessage) map[string]any {
 	}
 	out["content"] = message.Content
 	if message.Role == "tool" {
+		// Gateways that translate to the Responses API send an empty result as a null
+		// output, which it rejects
+		if message.Content == "" {
+			out["content"] = "(no output)"
+		}
 		out["tool_call_id"] = message.ToolCallID
 		if message.Name != "" {
 			out["name"] = message.Name

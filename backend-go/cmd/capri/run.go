@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/api"
+	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/logging"
 	"github.com/danangan/capri/backend-go/pkg/sandbox"
 	"github.com/danangan/capri/backend-go/pkg/worker"
 )
@@ -14,6 +16,11 @@ import (
 func run() int {
 	args := os.Args[1:]
 	command := strings.Join(args, " ")
+	component := "cli"
+	if len(args) > 0 {
+		component = args[0]
+	}
+	logging.Setup(os.Stderr, component, config.Load().Debug)
 	switch command {
 	case "api start":
 		return api.Run()

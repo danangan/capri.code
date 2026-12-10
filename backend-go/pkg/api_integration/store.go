@@ -1,7 +1,7 @@
 package api_integration
 
 import (
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/db"
@@ -44,7 +44,7 @@ func (s *ApiIntegrationStore) ListWithSecrets() ([]ApiIntegration, error) {
 	for _, row := range rows {
 		secret, err := s.cipher.Decrypt(row.Secret)
 		if err != nil {
-			log.Printf("Could not decrypt %s, add it again", row.Name)
+			slog.Warn("Could not decrypt an API integration, add it again", "integration", row.Name)
 			continue
 		}
 		integrations = append(integrations, ApiIntegration{

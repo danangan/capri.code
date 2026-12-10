@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -86,7 +86,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	// Skill files may have changed while the app was closed
 	go func() {
 		if _, err := skillService.Rescan(); err != nil {
-			log.Printf("Could not index the skill folders: %v", err)
+			slog.Error("Could not index the skill folders", "err", err)
 		}
 	}()
 
@@ -169,25 +169,22 @@ func WithMiddleware(configuration config.Config, next http.Handler) http.Handler
 func Run() int {
 	apiToken, err := TakeToken()
 	if err != nil {
-		log.Print(err)
+		slog.Error("Could not read the API token", "err", err)
 		return 1
 	}
 	configuration := config.Load()
-	if debugEnv(configuration.Debug) {
-		log.SetFlags(log.LstdFlags | log.Lshortfile)
-	}
 	needsUpgrade, err := db.NeedsUpgrade(configuration.DatabasePath)
 	if err != nil {
-		log.Printf("Could not check the database: %v", err)
+		slog.Error("Could not check the database", "err", err)
 		return 1
 	}
 	if needsUpgrade {
-		log.Print("The database is from an older version. Run `main db migrate` first.")
+		slog.Error("The database is from an older version. Run `capri db migrate` first.")
 		return 1
 	}
 	app, err := CreateApp(configuration, apiToken)
 	if err != nil {
-		log.Printf("Could not start the API: %v", err)
+		slog.Error("Could not start the API", "err", err)
 		return 1
 	}
 	server := &http.Server{
@@ -206,7 +203,7 @@ func Run() int {
 	select {
 	case err := <-serverErrors:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("The API stopped: %v", err)
+			slog.Error("The API stopped", "err", err)
 			return 1
 		}
 	case <-signals:
@@ -220,8 +217,6 @@ func Run() int {
 	app.ChatService.Close()
 	return 0
 }
-
-func debugEnv(debug bool) bool { return debug }
 
 func itoa(value int) string {
 	if value == 0 {

@@ -3,7 +3,7 @@ package agent
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync"
 )
 
@@ -71,11 +71,11 @@ func (c *AgentContext) Close() {
 	if c.SandboxCreated {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				log.Printf("Failed to stop sandbox %s: %v", c.TaskID, recovered)
+				slog.Error("Failed to stop the sandbox", "task", c.TaskID, "panic", recovered)
 			}
 		}()
 		if err := c.SandboxProvider.Stop(c.TaskID); err != nil {
-			log.Printf("Failed to stop sandbox %s: %v", c.TaskID, err)
+			slog.Error("Failed to stop the sandbox", "task", c.TaskID, "err", err)
 		}
 	}
 }
