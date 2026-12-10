@@ -3,8 +3,8 @@ import { LoadError } from '@/components/common/LoadError'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
-import { SkillCard } from './SkillCard'
 import { SkillFolders } from './SkillFolders'
+import { SkillList } from './SkillList'
 
 const loadSkillsPage = () => Promise.all([listSkillFolders(), listSkills()])
 
@@ -22,20 +22,7 @@ export function Skills() {
       {!data && !error && <Skeleton className="h-48" />}
       {leftOut.length > 0 && <LeftOutWarning folders={leftOut} />}
       {folders && <SkillFolders folders={folders} onChanged={refresh} />}
-      {skills && (
-        <section className="grid gap-3">
-          <h2 className="text-muted-foreground text-sm">Skills</h2>
-          {skills.length === 0 && (
-            <p className="text-muted-foreground text-sm">
-              No skills yet. Add a folder with SKILL.md files to teach the agent how you like a kind
-              of work done.
-            </p>
-          )}
-          {skills.map((skill) => (
-            <SkillCard key={skill.name} skill={skill} />
-          ))}
-        </section>
-      )}
+      {skills && <SkillList skills={skills} />}
     </PageLayout>
   )
 }
