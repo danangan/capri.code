@@ -12,6 +12,7 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
 	"github.com/danangan/capri/backend-go/pkg/agent/tools"
+	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
 	"github.com/danangan/capri/backend-go/pkg/db"
 	"github.com/danangan/capri/backend-go/pkg/llm"
@@ -55,6 +56,7 @@ type ChatService struct {
 	UserConfigStore       *settings.UserConfigStore
 	GitHelper             agent.GitHelper
 	ApiIntegrationService *api_integration.ApiIntegrationService
+	AgentSecretService    *agent_secret.AgentSecretService
 	SkillStore            *skills.SkillStore
 	GetContextWindow      func(string) int
 	Debug                 bool
@@ -72,13 +74,14 @@ func NewChatService(
 	userConfigStore *settings.UserConfigStore,
 	gitHelper agent.GitHelper,
 	apiIntegrationService *api_integration.ApiIntegrationService,
+	agentSecretService *agent_secret.AgentSecretService,
 	skillStore *skills.SkillStore,
 	getContextWindow func(string) int,
 	debug bool,
 ) *ChatService {
 	service := &ChatService{
 		ChatStore: chatStore, UserConfigStore: userConfigStore,
-		GitHelper: gitHelper, ApiIntegrationService: apiIntegrationService,
+		GitHelper: gitHelper, ApiIntegrationService: apiIntegrationService, AgentSecretService: agentSecretService,
 		SkillStore: skillStore, GetContextWindow: getContextWindow, Debug: debug,
 		busy: map[string]bool{}, replies: map[string]*replyState{},
 		agents: map[string]*CachedAgent{}, closed: make(chan struct{}),
@@ -343,6 +346,10 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		if err != nil {
 			return nil, err
 		}
+		secrets, err := s.agentSecrets()
+		if err != nil {
+			return nil, err
+		}
 		chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, chatContext.Model)
 		repos := chatContext.Repos
 		if len(repos) == 0 && chatContext.Repo != nil {
@@ -353,7 +360,7 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 			chatContext.ChatID, repos, chatContext.BaseBranch, chatContext.Model,
 			agent.ChatAgentConfig{ContextWindow: contextWindow, APIURL: llmConfig.APIURL, APIKey: llmConfig.APIKey, Debug: s.Debug},
 			s.GitHelper, sandboxProvider, agentTools, integrations, skillList,
-			"https://github.com", "https://api.github.com",
+			"https://github.com", "https://api.github.com", secrets,
 		)
 		cached = &CachedAgent{Agent: chatAgent, Checksum: checksum, UsedAt: time.Now()}
 	}
@@ -555,6 +562,15 @@ func cleanTitle(text string) string {
 		line = string(runes[:MaxTitleChars])
 	}
 	return strings.TrimSpace(line)
+}
+
+// agentSecrets is what the sandbox's commands find in the environment, as of now, so a
+// new reply gets the secrets the user has changed since.
+func (s *ChatService) agentSecrets() ([]agent.SecretEnv, error) {
+	if s.AgentSecretService == nil {
+		return nil, nil
+	}
+	return s.AgentSecretService.Environment()
 }
 
 func sandboxProviderFor(store *settings.UserConfigStore) (agent.SandboxProvider, error) {

@@ -24,6 +24,10 @@ func EnsureSandbox(toolContext *agent.AgentContext) error {
 	if toolContext.SandboxReady {
 		return nil
 	}
+	// Before it exists, since a VM gets its command's environment from its provider
+	if provider, ok := toolContext.SandboxProvider.(agent.KeyValueProvider); ok {
+		provider.SetSecretEnv(toolContext.Secrets)
+	}
 	// Set first, so a sandbox that fails to start is still cleaned up
 	toolContext.SandboxCreated = true
 	if err := toolContext.SandboxProvider.Create(toolContext.TaskID); err != nil {

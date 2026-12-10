@@ -9,6 +9,7 @@ Here's the deal:
 - When the run ends, the VM is stopped and thrown away. Chats keep their folder between replies, but get a new VM each time, so anything installed outside the folder disappears. Delete a chat and its folder goes with it.
 - The base image gets built the first time you need it, and again only when its template changes. The first run takes a while; later ones are quick.
 - Your GitHub token is passed to each git command, never saved to disk. Force-pushes and pushes to the default branch get refused.
+- The secrets you save under **Settings → Secrets** are in the environment of each command, without their values going to the model or into the command line. Turn the sandbox off and they're no longer set.
 
 ## Turning it off
 

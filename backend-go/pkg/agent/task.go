@@ -40,6 +40,7 @@ func NewTaskAgent(
 	skillList []skills.Skill,
 	history []llm.ChatMessage,
 	agentTools []ToolBinding,
+	secrets []SecretEnv,
 ) *TaskAgent {
 	repo := ""
 	if len(repos) > 0 {
@@ -68,7 +69,7 @@ func NewTaskAgent(
 	baseURLs := map[string]string{"git_base_url": gitBaseURL, "api_base_url": apiBaseURL}
 
 	parts := createTaskPrompt(systemPrompt, repos, baseURLs)
-	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, ResultsPrompt)
+	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets))
 
 	headers := map[string]string{}
 	if strings.Contains(strings.ToLower(llmConfig.APIURL), "opencode") {
@@ -78,6 +79,7 @@ func NewTaskAgent(
 	chatModel.Headers = headers
 
 	context := AgentContextScope(taskID, repo, gitHelper, sandboxProvider, nil)
+	context.Secrets = secrets
 	return &TaskAgent{
 		TaskID: taskID, Repo: repo, Repos: repos, Instruction: instruction,
 		Messages: messages, Logged: logged, SystemPrompt: fullPrompt, Context: context,

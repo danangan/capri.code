@@ -43,7 +43,7 @@ It's on by default, and it should stay on. Each chat and task gets its own VM, s
 
 Some commands need a key. Save it once under **Settings → Secrets**: give it a name like `OPENAI_API_KEY`, say what it's for, and paste the value. capri keeps it encrypted and never shows it again, so you don't have to paste it into a task every time.
 
-Nothing uses them yet: handing them to the agent's commands, and letting the agent see which ones exist, come next.
+The agent's commands then find each one in the environment, so a task or chat can use it without you pasting it in: the agent sees a variable's name in its instructions and reads `$OPENAI_API_KEY` where it needs it. The values never reach the model, and what a command prints has them redacted. This needs the sandbox: with it off, commands run on your own computer without the secrets.
 
 ### API integrations (optional)
 

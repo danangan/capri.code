@@ -68,7 +68,7 @@ Each chat and task uses its model's context window ([context_window.go](../backe
 
 ### Secrets and variables
 
-These are for other features to use, such as integrations. Secrets are encrypted like the [LLM API key](#data), and the API never returns them. Variables are saved as plain text. Neither is in the environment of the agent's commands. With the sandbox off, those commands can still read the database and its key file.
+These are for other features to use, such as integrations. Secrets are encrypted like the [LLM API key](#data), and the API never returns them. Variables are saved as plain text. A secret is in the environment of the agent's commands in the [sandbox](#sandbox), and the agent is told its name but never its value. With the sandbox off, the secrets aren't set, since those commands can still read the database and its key file.
 
 ### API integrations
 
