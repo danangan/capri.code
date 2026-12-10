@@ -379,6 +379,34 @@ func mustCipher(t *testing.T, path string) *security.SecretCipher {
 	return cipher
 }
 
+func TestWorkerRunsLimit(t *testing.T) {
+	c, _ := newTestApp(t)
+	var config struct {
+		Worker struct {
+			MaxConcurrentRuns int `json:"max_concurrent_runs"`
+		} `json:"worker"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Worker.MaxConcurrentRuns != 1 {
+		t.Fatalf("max_concurrent_runs = %d, want 1 before it's set", config.Worker.MaxConcurrentRuns)
+	}
+
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 3}, http.StatusNoContent)
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Worker.MaxConcurrentRuns != 3 {
+		t.Fatalf("max_concurrent_runs = %d, want 3", config.Worker.MaxConcurrentRuns)
+	}
+
+	// A limit outside 1-5 is refused, and the saved one stays
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 0}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 6}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": -1}, http.StatusUnprocessableEntity)
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Worker.MaxConcurrentRuns != 3 {
+		t.Fatalf("max_concurrent_runs = %d after a refused change, want 3", config.Worker.MaxConcurrentRuns)
+	}
+}
+
 func TestTaskRunsAndLogs(t *testing.T) {
 	c, configuration := newTestApp(t)
 	taskStore, err := tasks.NewTaskStore(configuration.DatabasePath)

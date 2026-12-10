@@ -16,7 +16,7 @@ CAPRI_API_TOKEN=$(openssl rand -hex 16) ./capri-go api start
 | Command | What it does |
 | --- | --- |
 | `api start` | The HTTP API on `HOST`:`PORT`, which requires `Authorization: Bearer $CAPRI_API_TOKEN` |
-| `worker start` | Runs due tasks, one at a time |
+| `worker start` | Runs due tasks, as many at once as `Settings → General`'s **Tasks at once** (1 to 5) |
 | `db migrate` | Creates or upgrades the database |
 | `cleanup-sandboxes [--hours N] [--delete]` | Deletes stale VMs and workspaces; see [Sandbox cleanup](#sandbox-cleanup) |
 

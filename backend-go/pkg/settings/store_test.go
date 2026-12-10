@@ -1,0 +1,63 @@
+package settings
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestMaxConcurrentRunsIsSavedAndDefaultsToOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.db")
+	store, err := OpenUserConfigStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Get().Worker.MaxConcurrentRuns; got != 1 {
+		t.Fatalf("max_concurrent_runs = %d before it's set, want 1", got)
+	}
+
+	for _, runs := range []int{1, 3, 5} {
+		if err := store.SaveWorker(WorkerConfig{MaxConcurrentRuns: runs}); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.Get().Worker.MaxConcurrentRuns; got != runs {
+			t.Fatalf("max_concurrent_runs = %d, want %d", got, runs)
+		}
+	}
+
+	// The agent's own settings keep the worker's
+	if err := store.SaveAgent(AgentConfig{DefaultModel: nil, ContextWindows: map[string]int{}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Get().Worker.MaxConcurrentRuns; got != 5 {
+		t.Fatalf("max_concurrent_runs = %d after the agent's settings changed, want 5", got)
+	}
+}
+
+// A database from a version without the setting, or one someone edited by hand, falls
+// back to one run at a time instead of stopping the worker.
+func TestMaxConcurrentRunsFallsBackWhenItIsNotValid(t *testing.T) {
+	for _, saved := range []string{`{}`, `{"max_concurrent_runs":0}`, `{"max_concurrent_runs":9}`, `{"max_concurrent_runs":-2}`} {
+		path := filepath.Join(t.TempDir(), "settings.db")
+		store, err := OpenUserConfigStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.DB.Exec(
+			"INSERT OR REPLACE INTO user_config (id, config, updated_at) VALUES (1, ?, ?)",
+			`{"worker": `+saved+`}`, "2026-01-01T00:00:00Z",
+		).Error; err != nil {
+			t.Fatal(err)
+		}
+		if got := store.Get().Worker.MaxConcurrentRuns; got != DefaultMaxConcurrentRuns {
+			t.Errorf("%s gave max_concurrent_runs = %d, want %d", saved, got, DefaultMaxConcurrentRuns)
+		}
+	}
+}
+
+func TestValidMaxConcurrentRuns(t *testing.T) {
+	for runs, want := range map[int]bool{-1: false, 0: false, 1: true, 3: true, 5: true, 6: false} {
+		if got := ValidMaxConcurrentRuns(runs); got != want {
+			t.Errorf("ValidMaxConcurrentRuns(%d) = %v, want %v", runs, got, want)
+		}
+	}
+}

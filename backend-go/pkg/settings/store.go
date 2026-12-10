@@ -98,6 +98,14 @@ func (s *UserConfigStore) Get() UserConfig {
 			log.Printf("Dropped invalid github settings, enter them again")
 		}
 	}
+	if value, ok := raw["worker"]; ok {
+		var worker WorkerConfig
+		if json.Unmarshal(value, &worker) == nil && ValidMaxConcurrentRuns(worker.MaxConcurrentRuns) {
+			config.Worker = worker
+		} else {
+			log.Printf("Dropped invalid worker settings, so the worker does one run at a time")
+		}
+	}
 	if value, ok := raw["sandbox"]; ok {
 		var sandbox SandboxConfig
 		if json.Unmarshal(value, &sandbox) == nil {
@@ -150,6 +158,10 @@ func (s *UserConfigStore) SaveGitHub(github GitHubConfig) error {
 
 func (s *UserConfigStore) SaveSandbox(sandbox SandboxConfig) error {
 	return s.save("sandbox", sandbox, "", "")
+}
+
+func (s *UserConfigStore) SaveWorker(worker WorkerConfig) error {
+	return s.save("worker", worker, "", "")
 }
 
 func (s *UserConfigStore) SaveAgent(agent AgentConfig) error {

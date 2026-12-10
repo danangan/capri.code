@@ -6,6 +6,7 @@ import { AgentSettings } from './AgentSettings'
 import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
 import { SandboxSettings } from './SandboxSettings'
+import { WorkerSettings } from './WorkerSettings'
 
 export function GeneralSettings() {
   const { data: config, error, refresh } = usePolling(getConfig, null)
@@ -28,6 +29,7 @@ export function GeneralSettings() {
           />
           <GitHubSettings saved={config.github} onSaved={refresh} />
           <SandboxSettings saved={config.sandbox} onSaved={refresh} />
+          <WorkerSettings saved={config.worker} onSaved={refresh} />
         </>
       )}
     </>

@@ -64,8 +64,8 @@ Steps:
 
 ## Gotchas
 
-- An idle worker can take up to 60 seconds to find a task. After finishing a run, it immediately looks for another.
-- Runs happen one at a time. A retried task keeps its original place in the queue, so run the `[slow]` steps last.
+- An idle worker can take up to 60 seconds to find a task. After finishing a run, it starts another at once.
+- Runs happen one at a time unless `Settings → General`'s `Tasks at once` is higher, which the settings steps set back to 1. A retried task keeps its original place in the queue, so run the `[slow]` steps last.
 - The stub's `[slow]` reply takes 2 minutes. Finish the steps from starting the long task to cancelling it before then.
 - The UI shows a `running` task as `In progress`.
 - In the sidebar, a task link's name starts with its status, such as `Success Sum job [calc]`. In the history, it also has the repository and time, so use `v open`.
