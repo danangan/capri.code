@@ -29,6 +29,14 @@ type SecretEnv struct {
 	Value string
 }
 
+// SecretMeta describes a saved secret for the agent without exposing its value.
+type SecretMeta struct {
+	Name        string
+	Description string
+	// SetInEnv is whether this secret is present in this run's sandbox environment.
+	SetInEnv bool
+}
+
 // KeyValueProvider is a sandbox that hands its commands the secrets as environment
 // variables. The workspace one doesn't, since its commands run on the user's computer,
 // where the agent could read what it shouldn't.
@@ -59,7 +67,10 @@ type AgentContext struct {
 	Todos []map[string]any
 	// Secrets are what the sandbox's commands find in the environment, as the user
 	// saved them when this run or reply started, without their values.
-	Secrets     []SecretEnv
+	Secrets []SecretEnv
+	// SecretMetas describes saved secrets (name/description only) so the agent can
+	// discover what is available without seeing values.
+	SecretMetas []SecretMeta
 	SandboxLock sync.Mutex
 }
 

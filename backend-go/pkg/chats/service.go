@@ -382,17 +382,21 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		if err != nil {
 			return nil, err
 		}
+		secretMetas, err := s.agentSecretMetas()
+		if err != nil {
+			return nil, err
+		}
 		chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, chatContext.Model)
 		repos := chatContext.Repos
 		if len(repos) == 0 && chatContext.Repo != nil {
 			repos = []string{*chatContext.Repo}
 		}
-		agentTools := tools.CreateTools(chatModel, contextWindow, integrations, skillList)
+		agentTools := tools.CreateTools(chatModel, contextWindow, integrations, skillList, secretMetas)
 		chatAgent := agent.NewChatAgent(
 			chatContext.ChatID, repos, chatContext.BaseBranch, chatContext.Model,
 			agent.ChatAgentConfig{ContextWindow: contextWindow, APIURL: llmConfig.APIURL, APIKey: llmConfig.APIKey, Debug: s.Debug},
 			s.GitHelper, sandboxProvider, agentTools, integrations, skillList,
-			"https://github.com", "https://api.github.com", secrets,
+			"https://github.com", "https://api.github.com", secrets, secretMetas,
 		)
 		cached = &CachedAgent{Agent: chatAgent, Checksum: checksum, UsedAt: time.Now()}
 	}
@@ -625,6 +629,31 @@ func (s *ChatService) agentSecrets() ([]agent.SecretEnv, error) {
 		return nil, nil
 	}
 	return s.AgentSecretService.Environment()
+}
+
+// agentSecretMetas describes saved secrets (name/description only) for the agent's
+// list_secrets tool, with whether each is set in this run's environment.
+func (s *ChatService) agentSecretMetas() ([]agent.SecretMeta, error) {
+	if s.AgentSecretService == nil {
+		return nil, nil
+	}
+	rows, err := s.AgentSecretService.ListSecrets()
+	if err != nil {
+		return nil, err
+	}
+	env, err := s.AgentSecretService.Environment()
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for _, secret := range env {
+		set[secret.Name] = true
+	}
+	metas := make([]agent.SecretMeta, 0, len(rows))
+	for _, row := range rows {
+		metas = append(metas, agent.SecretMeta{Name: row.Name, Description: row.Description, SetInEnv: set[row.Name]})
+	}
+	return metas, nil
 }
 
 func sandboxProviderFor(store *settings.UserConfigStore) (agent.SandboxProvider, error) {

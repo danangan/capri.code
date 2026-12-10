@@ -1,5 +1,7 @@
 package settings
 
+import "time"
+
 // SettingsError means the change is incomplete. The message says what's missing.
 type SettingsError struct{ Message string }
 
@@ -50,9 +52,18 @@ func (s *SettingsService) UpdateSandbox(sandbox SandboxConfig) error {
 
 func (s *SettingsService) UpdateWorker(worker WorkerConfig) error {
 	if !ValidMaxConcurrentRuns(worker.MaxConcurrentRuns) {
-		return &SettingsError{Message: "max_concurrent_runs must be a whole number from 1 to 5"}
+		return &SettingsError{Message: "max_concurrent_runs must be a whole number from 1 to 10"}
 	}
 	return s.UserConfigStore.SaveWorker(worker)
+}
+
+func (s *SettingsService) UpdateUpdater(updater UpdaterConfig) error {
+	updater.LastCheckedAt = nil
+	return s.UserConfigStore.SaveUpdater(updater)
+}
+
+func (s *SettingsService) CheckUpdater() (bool, error) {
+	return s.UserConfigStore.ClaimUpdaterCheck(time.Now())
 }
 
 func (s *SettingsService) UpdateAgent(agent AgentConfig) error {

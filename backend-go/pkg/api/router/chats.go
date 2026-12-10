@@ -149,7 +149,11 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 	})
 
 	r.Handle(http.MethodPatch, "/chats/{chat_id}/model", func(w http.ResponseWriter, request *http.Request, params Params) {
-		model := request.URL.Query().Get("model")
+		model := strings.TrimSpace(request.URL.Query().Get("model"))
+		if model == "" {
+			WriteValidation(w, "model must not be empty")
+			return
+		}
 		chat, err := service.UpdateModel(params["chat_id"], model)
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())

@@ -17,6 +17,8 @@ wheels/
 # Auth keys
 *.pem
 *.key
+# The updater signing key pair from scripts/updater-key.sh
+/scripts/*.key.pub
 
 # Evals
 .deepeval/

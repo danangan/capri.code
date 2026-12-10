@@ -34,4 +34,12 @@ xcrun stapler staple dist/Capri-0.1.0-arm64.dmg
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Tag a commit on main that CI ran on, such as main's latest. The release waits for that CI run, downloads the Apple Silicon and Intel `.app`s it built, then signs and packages each with `package --skip-build` on a macOS runner, so it ships what CI tested. It attaches both DMGs and `SHA256SUMS.txt`; the PKG is left out for now. A tag with a hyphen, such as `v0.1.0-beta.1`, makes a prerelease. To sign and notarize, add the repository secrets listed at the top of the workflow; without them, the app is signed ad hoc.
+Tag a commit on main that CI ran on, such as main's latest. The release waits for that CI run, downloads the Apple Silicon and Intel `.app`s it built, then signs and packages each with `package --skip-build` on a macOS runner, so it ships what CI tested. It attaches both DMGs, their updater archives and signatures, `latest.json`, and `SHA256SUMS.txt`; the PKG is left out for now. A tag with a hyphen, such as `v0.1.0-beta.1`, makes a prerelease. To sign and notarize the app, add the Apple repository secrets listed at the top of the workflow; without them, the app is signed ad hoc.
+
+### Updater signing
+
+The built app checks the latest release's `latest.json` at most once every 24 hours. It installs an update only after the user chooses **Update now**, then relaunches. The **Settings → General → Updates** checkbox is on by default; turning it off stops the checks. Development builds don't check.
+
+The updater's signature key is separate from the Apple certificate. Set `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if needed) in the repository's Actions secrets before tagging a release with updater support. Its public half is already in `ui/src-tauri/tauri.conf.json`. The release fails early if the private key is missing. Keep this private key across releases; changing it means installing a build with the new public key by hand before automatic updates can resume.
+
+`package --skip-build --app /path/to/Capri.app --sign-updater` re-signs that app with `--sign-identity` (or ad hoc), archives the whole `.app`, and writes its version-bound updater signature. The release does this before packaging the DMG, so the updater gets the same signed app CI built. It maps `arm64` and `x64` to Tauri's `darwin-aarch64-app` and `darwin-x86_64-app` targets in `latest.json`.

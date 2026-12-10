@@ -17,6 +17,8 @@ const USAGE = `usage: verify [--run <name>] <command>
   click-first <role> <name>       The first match, when the page has several
   click-nav <role> <name>         The same, within the main navigation
   click-text <text>               Click the visible text, such as a section to open
+  drag <from> <to> [seconds]      Drag a link onto another, by their exact names, holding
+                                  over it this long before dropping (default: 0)
   open <text>                     Click the link in the main area that contains text
   fill <label> <value>            Fill in a field by its exact label
   select <label> <option>         Choose an option by the field's and option's exact labels
@@ -41,7 +43,7 @@ const USAGE = `usage: verify [--run <name>] <command>
                                   long before starting it (default: 0).
   logs <api|worker|llm|browser|supervisor>`
 
-const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-first', 'click-nav', 'click-text', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api', 'restart']
+const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-first', 'click-nav', 'click-text', 'drag', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api', 'restart']
 const LOGS = ['api', 'worker', 'llm', 'browser', 'supervisor']
 const UP_MS = 240_000
 const DOWN_MS = 30_000

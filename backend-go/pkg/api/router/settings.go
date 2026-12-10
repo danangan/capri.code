@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/settings"
@@ -17,6 +18,11 @@ type llmConfigPublic struct {
 
 type sandboxConfig struct {
 	Enabled bool `json:"enabled"`
+}
+
+type updaterConfig struct {
+	Enabled       bool       `json:"enabled"`
+	LastCheckedAt *time.Time `json:"last_checked_at"`
 }
 
 type agentConfig struct {
@@ -38,6 +44,7 @@ type userConfigPublic struct {
 	Sandbox sandboxConfig    `json:"sandbox"`
 	Agent   agentConfig      `json:"agent"`
 	Worker  workerConfig     `json:"worker"`
+	Updater updaterConfig    `json:"updater"`
 }
 
 type llmConfigUpdate struct {
@@ -83,9 +90,13 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			WriteValidation(w, "api_url must be an http or https URL")
 			return
 		}
-		if body.APIKey != nil && *body.APIKey == "" {
-			WriteValidation(w, "api_key must not be empty")
-			return
+		if body.APIKey != nil {
+			key := strings.TrimSpace(*body.APIKey)
+			if key == "" {
+				WriteValidation(w, "api_key must not be empty")
+				return
+			}
+			body.APIKey = &key
 		}
 		if err := service.UpdateLLM(settings.LLMConfigUpdate{APIURL: url, APIKey: body.APIKey}); err != nil {
 			if settingsError, ok := err.(*settings.SettingsError); ok {
@@ -150,14 +161,39 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
+	r.Handle(http.MethodPut, "/config/updater", func(w http.ResponseWriter, request *http.Request, params Params) {
+		var body updaterConfig
+		if !DecodeJSON(w, request, &body) {
+			return
+		}
+		if err := service.UpdateUpdater(settings.UpdaterConfig{Enabled: body.Enabled}); err != nil {
+			WriteError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	r.Handle(http.MethodPost, "/config/updater/check", func(w http.ResponseWriter, request *http.Request, params Params) {
+		check, err := service.CheckUpdater()
+		if err != nil {
+			WriteError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]bool{"check": check})
+	})
+
 	r.Handle(http.MethodPut, "/config/agent", func(w http.ResponseWriter, request *http.Request, params Params) {
 		var body agentConfigUpdate
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
-		if body.DefaultModel != nil && *body.DefaultModel == "" {
-			WriteValidation(w, "default_model must not be empty")
-			return
+		if body.DefaultModel != nil {
+			model := strings.TrimSpace(*body.DefaultModel)
+			if model == "" {
+				WriteValidation(w, "default_model must not be empty")
+				return
+			}
+			body.DefaultModel = &model
 		}
 		windows := map[string]int{}
 		for model, window := range body.ContextWindows {
@@ -182,6 +218,7 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 		Sandbox: sandboxConfig{Enabled: config.Sandbox.Enabled},
 		Agent:   agentConfig{DefaultModel: config.Agent.DefaultModel, ContextWindows: config.Agent.ContextWindows},
 		Worker:  workerConfig{MaxConcurrentRuns: config.Worker.MaxConcurrentRuns},
+		Updater: updaterConfig{Enabled: config.Updater.Enabled, LastCheckedAt: config.Updater.LastCheckedAt},
 	}
 	if public.Agent.ContextWindows == nil {
 		public.Agent.ContextWindows = map[string]int{}

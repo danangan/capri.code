@@ -60,6 +60,7 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 		if err != nil || task == nil {
 			return err
 		}
+		becomingScheduled := task.Schedule == nil && fields.Schedule != nil
 		disabled := task.Disabled
 		if fields.Disabled != nil {
 			disabled = *fields.Disabled
@@ -67,12 +68,19 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 		setEditable(&task.Task, fields)
 		// Removing the schedule makes it a one-time task, which can't be disabled
 		task.Disabled = disabled && fields.Schedule != nil
-		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(map[string]any{
+		updates := map[string]any{
 			"title": task.Title, "instruction": task.Instruction, "system_prompt": task.SystemPrompt,
 			"repo": task.Repo, "repos": db.JSON(task.Repos), "base_branch": task.BaseBranch,
 			"model": task.Model, "timeout_minutes": task.TimeoutMinutes, "schedule": task.Schedule,
 			"timezone": task.Timezone, "disabled": task.Disabled, "queued": task.Queued && !task.Disabled,
-		}).Error; err != nil {
+		}
+		// Converting a one-time task to scheduled should behave like creating a
+		// scheduled task: not queued for an immediate run. This also prevents a
+		// disabled scheduled conversion from keeping a leftover queued flag.
+		if becomingScheduled {
+			updates["queued"] = false
+		}
+		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(updates).Error; err != nil {
 			return err
 		}
 		changed = true
@@ -130,7 +138,7 @@ func (s *TaskStore) ListTasks(
 	if pinned != nil {
 		query = query.Where("pinned = ?", *pinned)
 	}
-	return db.GetPage[TaskWithStatus](query, "created_at DESC, rowid DESC", limit, offset)
+	return db.GetPage[TaskWithStatus](query, "updated_at DESC, created_at DESC, rowid DESC", limit, offset)
 }
 
 // SetPinned returns false if the task doesn't exist.

@@ -56,6 +56,7 @@ func NewChatAgent(
 	skillList []skills.Skill,
 	gitBaseURL, apiBaseURL string,
 	secrets []SecretEnv,
+	secretMetas []SecretMeta,
 ) *ChatAgent {
 	repo := ""
 	if len(repos) > 0 {
@@ -96,6 +97,7 @@ func NewChatAgent(
 
 	context := AgentContextScope(chatID, repo, gitHelper, sandboxProvider, baseBranch)
 	context.Secrets = secrets
+	context.SecretMetas = secretMetas
 	return &ChatAgent{
 		ChatID: chatID, Repo: repo, BaseBranch: baseBranch, Model: model,
 		Config: config, Context: context, chatModel: chatModel,
