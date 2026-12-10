@@ -50,7 +50,7 @@ Replies run in the API, at the same time as tasks and as each other. Quitting th
 
 ## Sidebar
 
-The sidebar lists the five most recent chats and tasks. Use **Options** next to one, then **Pin**, to keep it in **Pinned items** above the recent lists. Chats and tasks share that list in the order they were pinned, and you can drag pinned items to reorder them. The section is hidden when nothing is pinned. Use **Unpin** to remove an item from it, or **Delete** to delete the chat or task. Pins are saved in the database, so they remain after restarting the app.
+The sidebar lists the five most recent chats and tasks. Use **Options** next to one, then **Pin**, to keep it in **Pinned items** above the recent lists. Chats and tasks share that list in the order they were pinned, and you can drag pinned items to reorder them. The section is hidden when nothing is pinned. Use **Unpin** to remove an item from it, or **Delete** to delete the chat or task. You can also pin or unpin a chat or task from its own **⋯** menu on the detail page (chats also offer rename there). Pins are saved in the database, so they remain after restarting the app.
 
 ## Theme
 
