@@ -70,7 +70,7 @@ Tasks are for work you want done in the background, once or on a schedule.
 1. Click **New task**.
 2. Pick **Repositories** (optional) and a **Type**:
    - **One-time** runs right away.
-   - **Scheduled** runs every few minutes, hourly, daily, weekly or monthly. Schedules only run while capri is open, and nap while your Mac sleeps. Anything that came due while it was closed runs once when you open it.
+   - **Scheduled** runs every few minutes or hours, daily, or weekly on the days you pick. Every few minutes or hours counts from :00 or 00:00, not from when you save it. Schedules only run while capri is open, and nap while your Mac sleeps. Anything that came due while it was closed runs once when you open it.
 3. Write the **Instruction**, like "Bump the minor versions of our npm dependencies and fix whatever breaks". Be as specific as you'd be with a teammate.
 4. Optionally add a **Title**, a **Timeout** and a **System prompt** to give the agent a role or an output format.
 5. Create it.

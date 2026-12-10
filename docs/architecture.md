@@ -120,7 +120,7 @@ A task has no stored status. It is derived at read time from its latest run: `qu
 
 ### runs
 
-One row per attempt. `status` is `running`, `success`, `failed`, `cancelling`, `cancelled`, or `interrupted`. A partial unique index allows only one unfinished (running, cancelling or interrupted) run per task. `history` is the agent's messages while it's unfinished, and `interruptions` counts how often the worker stopped during it. `input_tokens` and `output_tokens` add up every model call of the run, including summaries, and `context_tokens` is the conversation's size at the last one. A task's totals are summed from its runs when it's read. `result` is the agent's final message; the UI parses a fenced `results` JSON block from it for labelled outcomes and finds pull request URLs.
+One row per attempt. `model` is the model selected when the run starts, so it stays the same if the task's model changes later; it is `NULL` for runs saved before models were recorded. `status` is `running`, `success`, `failed`, `cancelling`, `cancelled`, or `interrupted`. A partial unique index allows only one unfinished (running, cancelling or interrupted) run per task. `history` is the agent's messages while it's unfinished, and `interruptions` counts how often the worker stopped during it. `input_tokens` and `output_tokens` add up every model call of the run, including summaries, and `context_tokens` is the conversation's size at the last one. A task's totals are summed from its runs when it's read. `result` is the agent's final message; the UI parses a fenced `results` JSON block from it for labelled outcomes and finds pull request URLs.
 
 ### logs
 

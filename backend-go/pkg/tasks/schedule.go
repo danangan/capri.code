@@ -7,14 +7,19 @@ import (
 	"time"
 )
 
-// CheckCron validates the schedule: a 5-field cron with a minute, * or */N minutes, and
-// every month. It returns the normalized schedule. Hour steps (0 */3 * * *) are accepted
-// for intervals of several hours, and a weekday step on a single weekday (0 9 * * 1/2)
-// is capri's way of writing a schedule every N weeks on that weekday.
+// CheckCron validates the schedule: a 5-field cron with a minute, * or */N minutes, every
+// day of the month and every month, and weekdays without a step. It returns the
+// normalized schedule. Hour steps (0 */3 * * *) are accepted for intervals of several
+// hours. So the API only accepts what the task form offers: every N minutes or hours,
+// daily, or weekly on chosen days.
+//
+// NextRun still runs schedules saved before this, on a day of the month or every N weeks
+// (0 9 * * 1/2).
 func CheckCron(cron string) (string, error) {
 	fields := strings.Fields(cron)
-	if len(fields) != 5 || !checkMinutes(fields[0]) || fields[3] != "*" {
-		return "", fmt.Errorf("must be a 5-field cron schedule with a minute, * or */N minutes, and every month")
+	if len(fields) != 5 || !checkMinutes(fields[0]) || fields[2] != "*" || fields[3] != "*" ||
+		strings.Contains(fields[4], "/") {
+		return "", fmt.Errorf("must be a 5-field cron schedule with a minute, * or */N minutes, every day of the month, every month, and weekdays without a step")
 	}
 	if _, err := parseCron(fields); err != nil {
 		return "", fmt.Errorf("not a valid cron schedule")

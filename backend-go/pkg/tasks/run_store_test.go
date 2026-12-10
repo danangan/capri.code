@@ -19,7 +19,7 @@ func TestLatestLogIsTheNewestOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runID, err := runStore.CreateRun(taskID)
+	runID, err := runStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runID, err := runStore.CreateRun(taskID)
+	runID, err := runStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherRunID, err := runStore.CreateRun(otherTaskID)
+	otherRunID, err := runStore.CreateRun(otherTaskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,5 +112,70 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	}
 	if empty.Total != 0 || len(empty.Items) != 0 {
 		t.Fatalf("another run's logs = %+v, want none", empty.Items)
+	}
+}
+
+func TestRunKeepsItsModelWhenTheTaskChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.db")
+	taskStore, err := NewTaskStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewTaskService(taskStore, runStore)
+	service.ContextWindow = func(model string) int {
+		return map[string]int{"first-model": 100000, "second-model": 200000}[model]
+	}
+	firstModel := "first-model"
+	taskID, err := service.CreateTask(TaskDTO{Instruction: "Do it", Model: &firstModel, TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := service.StartNextRun()
+	if err != nil || run == nil {
+		t.Fatalf("start = %v, %v", run, err)
+	}
+	if interrupted, err := runStore.InterruptRun(run.ID); err != nil || !interrupted {
+		t.Fatalf("interrupt = %v, %v", interrupted, err)
+	}
+
+	secondModel := "second-model"
+	if _, err := service.UpdateTask(taskID, TaskDTO{Instruction: "Do it", Model: &secondModel, TimeoutMinutes: 5}); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := service.StartNextRun()
+	if err != nil || resumed == nil {
+		t.Fatalf("resume = %v, %v", resumed, err)
+	}
+	if resumed.Model == nil || *resumed.Model != firstModel {
+		t.Fatalf("resumed model = %v, want %q", resumed.Model, firstModel)
+	}
+	current, err := service.GetRun(run.ID)
+	if err != nil || current.Model == nil || *current.Model != firstModel {
+		t.Fatalf("current run model = %v, %v", current, err)
+	}
+	page, err := service.ListRuns(taskID, 10, 0, nil, "desc")
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("runs = %+v, %v", page, err)
+	}
+	if got := page.Items[0]; got.Model == nil || *got.Model != firstModel || got.ContextWindow != 100000 {
+		t.Fatalf("stored run = %+v, want the first model and its context window", got)
+	}
+
+	if err := service.FinishRun(run.ID, RunSuccess, nil); err != nil {
+		t.Fatal(err)
+	}
+	if retried, err := taskStore.RetryTask(taskID); err != nil || !retried {
+		t.Fatalf("retry = %v, %v", retried, err)
+	}
+	next, err := service.StartNextRun()
+	if err != nil || next == nil {
+		t.Fatalf("next run = %v, %v", next, err)
+	}
+	if next.Model == nil || *next.Model != secondModel {
+		t.Fatalf("next run model = %v, want %q", next.Model, secondModel)
 	}
 }

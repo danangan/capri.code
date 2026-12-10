@@ -43,6 +43,7 @@ type TaskWithStatus struct {
 type Run struct {
 	ID            string    `json:"id" gorm:"primaryKey"`
 	TaskID        string    `json:"task_id"`
+	Model         *string   `json:"model"`
 	Status        RunStatus `json:"status"`
 	Result        *string   `json:"result"`
 	StartedAt     string    `json:"started_at"`
@@ -60,6 +61,7 @@ func (Run) TableName() string { return "runs" }
 // RunSummary is a run in a task's list, with what its result reports.
 type RunSummary struct {
 	ID            string    `json:"id"`
+	Model         *string   `json:"model"`
 	Status        RunStatus `json:"status"`
 	Result        *string   `json:"result"`
 	StartedAt     string    `json:"started_at"`
@@ -67,7 +69,7 @@ type RunSummary struct {
 	InputTokens   int       `json:"input_tokens"`
 	OutputTokens  int       `json:"output_tokens"`
 	ContextTokens int       `json:"context_tokens"`
-	// The task's model's, which isn't stored
+	// The run's model's, which isn't stored
 	ContextWindow int         `json:"context_window" gorm:"-"`
 	PRURL         *string     `json:"pr_url" gorm:"-"`
 	Results       []RunResult `json:"results" gorm:"-"`

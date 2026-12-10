@@ -26,7 +26,9 @@ type bulkDeleteTaskBody struct {
 	IDs []string `json:"ids"`
 }
 
-func parseTaskBody(w http.ResponseWriter, body taskBody) (tasks.TaskDTO, bool) {
+// parseTaskBody validates a task. current is the task's saved schedule, which an update
+// may keep even if CheckCron no longer accepts it.
+func parseTaskBody(w http.ResponseWriter, body taskBody, current *string) (tasks.TaskDTO, bool) {
 	dto := tasks.TaskDTO{
 		Instruction: strings.TrimSpace(body.Instruction), Repos: body.Repos,
 		Model: stringPtr(strings.TrimSpace(body.Model)), TimeoutMinutes: tasks.DefaultTimeoutMinutes,
@@ -79,6 +81,9 @@ func parseTaskBody(w http.ResponseWriter, body taskBody) (tasks.TaskDTO, bool) {
 	if body.Schedule != nil {
 		schedule := strings.TrimSpace(*body.Schedule)
 		normalized, err := tasks.CheckCron(schedule)
+		if err != nil && current != nil && strings.Join(strings.Fields(schedule), " ") == *current {
+			normalized, err = *current, nil
+		}
 		if err != nil {
 			WriteValidation(w, err.Error())
 			return tasks.TaskDTO{}, false
@@ -101,7 +106,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
-		dto, ok := parseTaskBody(w, body)
+		dto, ok := parseTaskBody(w, body, nil)
 		if !ok {
 			return
 		}
@@ -164,7 +169,12 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
-		dto, ok := parseTaskBody(w, body)
+		existing, err := service.GetTask(params["task_id"])
+		if err != nil {
+			writeTaskError(w, err)
+			return
+		}
+		dto, ok := parseTaskBody(w, body, existing.Schedule)
 		if !ok {
 			return
 		}

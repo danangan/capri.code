@@ -1,28 +1,26 @@
-import { Button } from '@/components/ui/button'
+import { CalendarClock } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { describeCron, toCron, WEEKDAYS, type Frequency, type Schedule } from '@/lib/schedule'
-import { SegmentedControl } from '@/components/common/SegmentedControl'
+import { describeCron, describeRunTimes, toCron, WEEKDAYS, type Frequency, type Schedule } from '@/lib/schedule'
+import { cn } from '@/lib/utils'
 
 const FREQUENCIES: { value: Frequency; label: string }[] = [
-  { value: 'minutes', label: 'Minutes' },
-  { value: 'hours', label: 'Hours' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'biweekly', label: 'Biweekly' },
+  { value: 'minutes', label: 'Every few minutes' },
+  { value: 'hours', label: 'Every few hours' },
+  { value: 'daily', label: 'Every day' },
+  { value: 'weekly', label: 'Every week' },
 ]
 
-const PRESETS: { label: string; schedule: Schedule }[] = [
-  { label: 'Every 15 minutes', schedule: { frequency: 'minutes', interval: 15, hours: 3, time: '09:00', weekdays: [1] } },
-  { label: 'Every hour', schedule: { frequency: 'hours', interval: 15, hours: 1, time: '09:00', weekdays: [1] } },
-  { label: 'Daily at 09:00', schedule: { frequency: 'daily', interval: 15, hours: 3, time: '09:00', weekdays: [1] } },
-  { label: 'Biweekly on Monday 09:00', schedule: { frequency: 'biweekly', interval: 15, hours: 3, time: '09:00', weekdays: [1] } },
-]
-
-const INTERVALS = [1, 5, 10, 15, 20, 30, 60]
+const INTERVALS = [1, 5, 10, 15, 20, 30]
 const HOUR_INTERVALS = [1, 2, 3, 4, 6, 8, 12]
+// Starts on Monday
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
+const WEEKDAYS_ONLY = [1, 2, 3, 4, 5]
+
+// A saved schedule may use a step the list doesn't offer
+const withValue = (options: number[], value: number) =>
+  options.includes(value) ? options : [...options, value].sort((a, b) => a - b)
 
 interface Props {
   value: Schedule
@@ -31,10 +29,11 @@ interface Props {
 }
 
 export function SchedulePicker({ value, timezone, onChange }: Props) {
-  const presetIndex = PRESETS.findIndex(
-    (preset) => JSON.stringify(preset.schedule) === JSON.stringify(value),
-  )
+  const runTimes = describeRunTimes(value)
   const update = (change: Partial<Schedule>) => onChange({ ...value, ...change })
+  const { frequency } = value
+  const isWeekdaysOnly =
+    value.weekdays.length === WEEKDAYS_ONLY.length && WEEKDAYS_ONLY.every((day) => value.weekdays.includes(day))
 
   function toggleWeekday(day: number) {
     const weekdays = value.weekdays.includes(day)
@@ -46,100 +45,118 @@ export function SchedulePicker({ value, timezone, onChange }: Props) {
 
   return (
     <div className="grid gap-4">
+      <div className="border-highlight/40 bg-highlight/5 flex items-start gap-3 rounded-lg border p-3" aria-live="polite">
+        <CalendarClock aria-hidden className="text-highlight mt-0.5 size-4 shrink-0" />
+        <div className="grid gap-0.5 text-sm">
+          <span className="font-medium">{describeCron(toCron(value))}</span>
+          {runTimes && <span className="text-muted-foreground">{runTimes}</span>}
+          <span className="text-muted-foreground text-xs">{timezone} time</span>
+        </div>
+      </div>
+
       <div className="grid gap-2">
-        <Label>Preset</Label>
+        <Label htmlFor="schedule-frequency">Repeats</Label>
         <NativeSelect
-          id="schedule-preset"
-          value={presetIndex >= 0 ? String(presetIndex) : ''}
-          onChange={(e) => {
-            const preset = PRESETS[Number(e.target.value)]
-            if (preset) onChange(preset.schedule)
-          }}
+          id="schedule-frequency"
+          containerClassName="w-full"
+          value={frequency}
+          onChange={(e) => update({ frequency: e.target.value as Frequency })}
         >
-          <option value="">Custom…</option>
-          {PRESETS.map((preset, index) => (
-            <option key={preset.label} value={index}>
-              {preset.label}
+          {FREQUENCIES.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </NativeSelect>
       </div>
-      <SegmentedControl
-        fill
-        label="Frequency"
-        options={FREQUENCIES}
-        value={value.frequency}
-        onChange={(frequency) => update({ frequency })}
-      />
-      {(value.frequency === 'weekly' || value.frequency === 'biweekly') && (
-        <div role="group" aria-label="Days" className="flex flex-wrap gap-1">
-          {WEEK.map((day) => {
-            const selected = value.weekdays.includes(day)
-            return (
-              <Button
-                key={day}
-                type="button"
-                size="sm"
-                variant={selected ? 'default' : 'outline'}
-                className="flex-1 px-1"
-                aria-label={WEEKDAYS[day]}
-                aria-pressed={selected}
-                onClick={() => toggleWeekday(day)}
-              >
-                {WEEKDAYS[day].slice(0, 3)}
-              </Button>
-            )
-          })}
+
+      {frequency === 'minutes' && (
+        <div className="grid gap-2">
+          <Label htmlFor="schedule-interval">Every</Label>
+          <NativeSelect
+            id="schedule-interval"
+            containerClassName="w-full"
+            value={value.interval}
+            onChange={(e) => update({ interval: Number(e.target.value) })}
+          >
+            {withValue(INTERVALS, value.interval).map((interval) => (
+              <option key={interval} value={interval}>
+                {interval === 1 ? 'minute' : `${interval} minutes`}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
       )}
-      <div className="flex flex-wrap gap-4">
-        {value.frequency === 'minutes' ? (
-          <div className="grid gap-2">
-            <Label htmlFor="schedule-interval">Every</Label>
-            <NativeSelect
-              id="schedule-interval"
-              value={value.interval}
-              onChange={(e) => update({ interval: Number(e.target.value) })}
+
+      {frequency === 'hours' && (
+        <div className="grid gap-2">
+          <Label htmlFor="schedule-hours">Every</Label>
+          <NativeSelect
+            id="schedule-hours"
+            containerClassName="w-full"
+            value={value.hours}
+            onChange={(e) => update({ hours: Number(e.target.value) })}
+          >
+            {withValue(HOUR_INTERVALS, value.hours).map((hours) => (
+              <option key={hours} value={hours}>
+                {hours === 1 ? 'hour' : `${hours} hours`}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+
+      {frequency === 'weekly' && (
+        <div className="grid gap-2">
+          <div className="flex items-baseline justify-between">
+            <Label asChild>
+              <span id="schedule-days">Days</span>
+            </Label>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline disabled:no-underline disabled:opacity-50"
+              disabled={isWeekdaysOnly}
+              onClick={() => update({ weekdays: WEEKDAYS_ONLY })}
             >
-              {INTERVALS.map((interval) => (
-                <option key={interval} value={interval}>
-                  {interval === 1 ? 'minute' : `${interval} minutes`}
-                </option>
-              ))}
-            </NativeSelect>
+              Weekdays
+            </button>
           </div>
-        ) : value.frequency === 'hours' ? (
-          <div className="grid gap-2">
-            <Label htmlFor="schedule-hours">Every</Label>
-            <NativeSelect
-              id="schedule-hours"
-              value={value.hours}
-              onChange={(e) => update({ hours: Number(e.target.value) })}
-            >
-              {HOUR_INTERVALS.map((hours) => (
-                <option key={hours} value={hours}>
-                  {hours === 1 ? 'hour' : `${hours} hours`}
-                </option>
-              ))}
-            </NativeSelect>
+          <div role="group" aria-labelledby="schedule-days" className="grid grid-cols-7 gap-1">
+            {WEEK.map((day) => {
+              const selected = value.weekdays.includes(day)
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  aria-label={WEEKDAYS[day]}
+                  aria-pressed={selected}
+                  className={cn(
+                    'border-control bg-muted text-muted-foreground h-9 rounded-md border text-xs font-medium transition-colors',
+                    'hover:text-foreground focus-visible:ring-ring-halo focus-visible:border-ring outline-none focus-visible:ring-3',
+                    selected && 'border-highlight bg-highlight/15 text-foreground',
+                  )}
+                  onClick={() => toggleWeekday(day)}
+                >
+                  {WEEKDAYS[day].slice(0, 3)}
+                </button>
+              )
+            })}
           </div>
-        ) : (
-          <div className="grid gap-2">
-            <Label htmlFor="schedule-time">Time</Label>
-            <Input
-              id="schedule-time"
-              type="time"
-              className="w-fit"
-              value={value.time}
-              onChange={(e) => update({ time: e.target.value })}
-              required
-            />
-          </div>
-        )}
-      </div>
-      <p className="text-muted-foreground text-sm">
-        {describeCron(toCron(value))} ({timezone})
-      </p>
+        </div>
+      )}
+
+      {(frequency === 'daily' || frequency === 'weekly') && (
+        <div className="grid gap-2">
+          <Label htmlFor="schedule-time">Time</Label>
+          <Input
+            id="schedule-time"
+            type="time"
+            value={value.time}
+            onChange={(e) => update({ time: e.target.value })}
+            required
+          />
+        </div>
+      )}
     </div>
   )
 }

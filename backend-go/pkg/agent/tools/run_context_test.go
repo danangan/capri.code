@@ -26,7 +26,7 @@ func runToolsFixture(t *testing.T) []agent.ToolBinding {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runID, err := runStore.CreateRun(taskID)
+	runID, err := runStore.CreateRun(taskID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

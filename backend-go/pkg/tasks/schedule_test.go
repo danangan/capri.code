@@ -6,13 +6,17 @@ import (
 )
 
 func TestCheckCron(t *testing.T) {
-	valid := []string{"* * * * *", "*/5 * * * *", "30 9 * * 1-5", "0 0 1 * *"}
+	valid := []string{"* * * * *", "*/5 * * * *", "0 */3 * * *", "30 9 * * 1-5", "30 10 * * 1,3"}
 	for _, cron := range valid {
 		if _, err := CheckCron(cron); err != nil {
 			t.Errorf("%q was rejected: %v", cron, err)
 		}
 	}
-	invalid := []string{"*/61 * * * *", "* * * 1 *", "60 * * * *", "* * * *", "0 0 0 0 0"}
+	invalid := []string{
+		"*/61 * * * *", "* * * 1 *", "60 * * * *", "* * * *", "0 0 0 0 0",
+		// A day of the month or every N weeks, which the form no longer offers
+		"0 0 1 * *", "0 9 15 * *", "0 9 * * 1/2", "0 9 * * */2",
+	}
 	for _, cron := range invalid {
 		if _, err := CheckCron(cron); err == nil {
 			t.Errorf("%q was accepted", cron)
@@ -53,14 +57,7 @@ func TestCheckTimezone(t *testing.T) {
 	}
 }
 
-func TestCheckCronAcceptsHourAndBiweeklySteps(t *testing.T) {
-	for _, cron := range []string{"0 */3 * * *", "0 9 * * 1/2"} {
-		if _, err := CheckCron(cron); err != nil {
-			t.Errorf("%q was rejected: %v", cron, err)
-		}
-	}
-}
-
+// Tasks saved before CheckCron rejected weekday steps still run every 2 weeks
 func TestNextRunBiweekly(t *testing.T) {
 	// 2026-01-01 is a Thursday. The first Monday is the 5th, then the 19th.
 	after := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

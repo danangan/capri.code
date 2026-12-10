@@ -665,3 +665,31 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	}
 	_, _ = io.WriteString(w, "data: [DONE]\n\n")
 }
+
+func TestTasksOnlyTakeTheSchedulesTheFormOffers(t *testing.T) {
+	c, configuration := newTestApp(t)
+	for _, schedule := range []string{"0 9 15 * *", "0 9 * * 1/2"} {
+		c.mustStatus(http.MethodPost, "/tasks", map[string]any{
+			"instruction": "Report", "model": "test-model", "schedule": schedule,
+		}, http.StatusUnprocessableEntity)
+	}
+
+	// A task saved before then keeps its schedule when it's edited
+	store, err := tasks.NewTaskStore(configuration.DatabasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, model, timezone := "0 9 * * 1/2", "test-model", "UTC"
+	taskID, err := store.CreateTask(tasks.TaskDTO{
+		Instruction: "Old report", Model: &model, TimeoutMinutes: 15, Schedule: &old, Timezone: &timezone,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.mustStatus(http.MethodPatch, "/tasks/"+taskID, map[string]any{
+		"instruction": "Renamed report", "model": "test-model", "schedule": old, "timezone": "UTC",
+	}, http.StatusOK)
+	c.mustStatus(http.MethodPatch, "/tasks/"+taskID, map[string]any{
+		"instruction": "Renamed report", "model": "test-model", "schedule": "0 9 15 * *", "timezone": "UTC",
+	}, http.StatusUnprocessableEntity)
+}

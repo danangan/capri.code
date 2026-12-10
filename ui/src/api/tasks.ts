@@ -35,6 +35,8 @@ export interface Task {
 
 export interface Run {
   id: string
+  /** The model this run used, or null for a run saved before models were recorded. */
+  model: string | null
   status: RunStatus
   result: string | null
   /** The pull request the agent reported, if any. */
@@ -47,7 +49,7 @@ export interface Run {
   output_tokens: number
   /** The conversation's size at the last model call, 0 if the LLM server didn't report it */
   context_tokens: number
-  /** The task's model's */
+  /** The run's model's */
   context_window: number
 }
 

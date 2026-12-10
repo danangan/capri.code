@@ -54,7 +54,7 @@ Choose System, Light or Dark in the sidebar. It's saved in the app's `localStora
 
 ## Skills
 
-Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. After adding or removing a `SKILL.md`, choose **Rescan folders**: each skill shows when a scan last saw it, and a `SKILL.md` the last scan left out is listed above the folders, with the reason, until a scan picks it up.
+Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. Skills are listed alphabetically, ten per page; **Search skills** matches their names and descriptions. After adding or removing a `SKILL.md`, choose **Rescan folders**: each skill shows when a scan last saw it, and a `SKILL.md` the last scan left out is listed above the folders, with the reason, until a scan picks it up.
 
 The agent lists (`list_all_skills`) and searches (`find_skills`) them by name and description, and reads one when it picks it (`load_skills`), so adding many doesn't weigh on every reply. The agent also sees the other files in a skill's folder, and can read the text ones, such as references. They stay on your Mac, so it can't run a skill's scripts. Skills can ask it to run commands, so only add ones from people you trust, and read them first.
 
@@ -63,6 +63,8 @@ The agent lists (`list_all_skills`) and searches (`find_skills`) them by name an
 The **Usage** page in the sidebar adds up the tokens your tasks and chats used, from the `input_tokens` and `output_tokens` the LLM server reports for each run and each reply. **Total tokens used** is the total so far, and **Per day** is a bar for each UTC day, with the one you point at in a tooltip.
 
 Choose the last **7 days**, **14 days** or **30 days**, and the chart follows. A day with no use is a zero bar rather than a gap, so a quiet day is easy to spot. The page asks the API ([api/router/usage.go](../backend-go/pkg/api/router/usage.go)) every 30 seconds, so a run that ends shows up without a reload. The total covers everything, whatever range you pick.
+
+Switching the range loads it right away, and until its numbers arrive the page keeps the last range's, dimmed, with **Loading the last 14 days…** in place of the subtitle, so you can tell the numbers on screen aren't the ones you asked for. A range that fails to load shows the retry instead.
 
 A task's runs count on the day each run started, not on the day the task was created, and a chat counts on the day you started it, with its tokens added as its replies go, so a long chat across midnight all lands on its first day.
 
