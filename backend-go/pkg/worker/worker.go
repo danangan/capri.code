@@ -291,7 +291,10 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 		return nil, err
 	}
 	chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, *run.Model)
-	agentTools := tools.CreateTools(chatModel, contextWindow, integrations, skillList)
+	agentTools := tools.CreateTaskTools(
+		chatModel, contextWindow, integrations, skillList,
+		&tasks.RunContextTools{TaskService: w.TaskService, RunID: run.ID},
+	)
 	gitHelper := git.NewGitHubHelper(userConfigStore.GetGitHub, w.Config.GitHubAuthorName, w.Config.GitHubAuthorEmail)
 	return agent.NewTaskAgent(
 		// Not the task's ID, since each run needs an empty folder and its own VM

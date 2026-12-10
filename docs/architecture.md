@@ -156,6 +156,12 @@ The agent gets two tools while there's at least one: `discover_api_integrations`
 
 The agent gets three tools while there's at least one skill: `list_all_skills`, `find_skills`, which matches every word of the search in the names and descriptions, and `load_skills`, which reads the file without its front matter, in parts that fit the context window, and lists the other files in the skill's folder. With a `file`, `load_skills` reads one of those instead ([skill_files.go](../backend-go/pkg/skills/skill_files.go)): a text file of up to 1 MB, inside the skill's folder after resolving symbolic links, and not in a hidden folder. None uses the sandbox, so the agent can read a skill's scripts but not run them. The skill list is taken when the agent is made, but `load_skills` reads the file when called, so edits show at once. The system prompt says to search before starting, without every skill's description in it.
 
+### Run context tools
+
+[run_context.go](../backend-go/pkg/tasks/run_context.go), bound in [agent/tools/run_context.go](../backend-go/pkg/agent/tools/run_context.go)
+
+A task run's agent can read its own run and the task's earlier ones, so a scheduled task builds on what its last run found instead of starting over. `get_current_run` returns the run's ID, its task's ID, its status, its start time and how long it has been going, and `get_previous_runs` lists the task's other runs newest first, each with its status and start and finish times, optionally filtered by status and up to 50 at a time. `get_run_detail` returns one of them with its token totals and its final `result`, and refuses a run of another task. They read the database only, so they need no sandbox, and a chat gets none of them, since a chat has no run. `CreateTaskTools` adds them to `CreateTools`, and the system prompt says they exist only when they've been added.
+
 ### system_data
 
 Key-value store for app-generated data. Currently the encryption salt.

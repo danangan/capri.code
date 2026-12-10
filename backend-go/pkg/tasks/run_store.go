@@ -64,6 +64,24 @@ func (s *RunStore) ListRuns(
 	return page, err
 }
 
+// ListEarlierRuns returns the task's runs other than currentID, newest first, up to
+// limit, without their history. A status of nil lists every status.
+func (s *RunStore) ListEarlierRuns(
+	taskID, currentID string,
+	limit int,
+	status *RunStatus,
+) ([]RunSummary, error) {
+	query := s.DB.Model(&Run{}).
+		Select("id", "status", "result", "started_at", "finished_at").
+		Where("task_id = ? AND id <> ?", taskID, currentID)
+	if status != nil {
+		query = query.Where("status = ?", *status)
+	}
+	runs := []RunSummary{}
+	err := query.Order("started_at DESC, rowid DESC").Limit(limit).Find(&runs).Error
+	return runs, err
+}
+
 // ListUnfinishedRuns is oldest first.
 func (s *RunStore) ListUnfinishedRuns() ([]Run, error) {
 	runs := []Run{}
