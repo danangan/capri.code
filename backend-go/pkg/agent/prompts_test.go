@@ -42,6 +42,9 @@ func TestSecretsPromptNamesTheVariablesWithoutValues(t *testing.T) {
 	if strings.Contains(got, "sk-test-value") {
 		t.Fatalf("the prompt has the value:\n%s", got)
 	}
+	if !strings.Contains(got, "list_secrets") {
+		t.Fatalf("the prompt doesn't tell the agent to use list_secrets:\n%s", got)
+	}
 }
 
 func TestSecretsPromptIsLeftOutWithoutSecrets(t *testing.T) {

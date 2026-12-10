@@ -61,7 +61,7 @@ func TestRunContextToolsAreBound(t *testing.T) {
 
 // A chat has no run, so it gets none of them.
 func TestChatToolsHaveNoRunContextTools(t *testing.T) {
-	created := CreateTools(nil, 1024, nil, nil)
+	created := CreateTools(nil, 1024, nil, nil, nil)
 	for _, tool := range created {
 		switch tool.Definition.Function.Name {
 		case "get_current_run", "get_previous_runs", "get_run_detail":
@@ -71,9 +71,9 @@ func TestChatToolsHaveNoRunContextTools(t *testing.T) {
 }
 
 func TestTaskToolsAddTheRunContextTools(t *testing.T) {
-	created := CreateTools(nil, 1024, nil, nil)
+	created := CreateTools(nil, 1024, nil, nil, nil)
 	withRun := runToolsFixture(t)
-	taskTools := CreateTaskTools(nil, 1024, nil, nil, &tasks.RunContextTools{})
+	taskTools := CreateTaskTools(nil, 1024, nil, nil, nil, &tasks.RunContextTools{})
 	if len(taskTools) != len(created)+len(withRun) {
 		t.Fatalf("task tools = %d, chat tools = %d, run tools = %d", len(taskTools), len(created), len(withRun))
 	}

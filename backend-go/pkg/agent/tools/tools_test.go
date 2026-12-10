@@ -156,7 +156,7 @@ func TestSkillToolsAreBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	skillList := []skills.Skill{{Name: "review-code", Description: "Review a change", Location: location}}
-	created := CreateTools(nil, 1024, nil, skillList)
+	created := CreateTools(nil, 1024, nil, skillList, nil)
 	byName := map[string]agent.ToolBinding{}
 	for _, tool := range created {
 		byName[tool.Definition.Function.Name] = tool
@@ -178,8 +178,41 @@ func TestSkillToolsAreBound(t *testing.T) {
 	if err != nil || !strings.Contains(got, "# Review") || strings.Contains(got, "description:") {
 		t.Fatalf("load_skills = %q, %v", got, err)
 	}
-	if len(CreateTools(nil, 1024, nil, nil)) != len(created)-3 {
+	if len(CreateTools(nil, 1024, nil, nil, nil)) != len(created)-3 {
 		t.Fatal("the skill tools are there without skills")
+	}
+}
+
+func TestListSecretsToolIsOfferedOnlyWhenSecretsExist(t *testing.T) {
+	without := CreateTools(nil, 1024, nil, nil, nil)
+	for _, tool := range without {
+		if tool.Definition.Function.Name == "list_secrets" {
+			t.Fatal("list_secrets is offered without secrets")
+		}
+	}
+	metas := []agent.SecretMeta{{Name: "OPENAI_API_KEY", Description: "Key for evals", SetInEnv: true}, {Name: "NOT_SET", Description: "missing", SetInEnv: false}}
+	withSecrets := CreateTools(nil, 1024, nil, nil, metas)
+	byName := map[string]agent.ToolBinding{}
+	for _, tool := range withSecrets {
+		byName[tool.Definition.Function.Name] = tool
+	}
+	tool, ok := byName["list_secrets"]
+	if !ok {
+		t.Fatal("list_secrets isn't there")
+	}
+	got, err := tool.Run(context.Background(), &agent.AgentContext{SecretMetas: metas}, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"OPENAI_API_KEY", "Key for evals", "set_in_env", "NOT_SET"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("list_secrets missing %q: %s", want, got)
+		}
+	}
+	for _, bad := range []string{"sk-", "value", "secret_value"} {
+		if strings.Contains(strings.ToLower(got), bad) {
+			t.Fatalf("list_secrets leaked %q: %s", bad, got)
+		}
 	}
 }
 
