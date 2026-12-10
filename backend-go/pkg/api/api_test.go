@@ -243,6 +243,17 @@ func TestSkillFolders(t *testing.T) {
 	if len(list) != 1 || list[0]["name"] != "review-code" || list[0]["folder"] != folder {
 		t.Fatalf("skills = %+v", list)
 	}
+	// The page shows when each skill was last seen, and what the scan left out
+	if seen, _ := list[0]["last_seen_at"].(string); seen == "" {
+		t.Fatalf("skill with no last_seen_at = %+v", list[0])
+	}
+	var folders []struct {
+		Problems []string `json:"problems"`
+	}
+	c.decode(http.MethodGet, "/skill-folders", http.StatusOK, &folders)
+	if len(folders) != 1 || folders[0].Problems == nil || len(folders[0].Problems) != 0 {
+		t.Fatalf("folders = %+v", folders)
+	}
 	c.mustStatus(http.MethodPost, "/skill-folders", map[string]any{"path": "relative"}, http.StatusUnprocessableEntity)
 	c.mustStatus(http.MethodPost, "/skill-folders/rescan", nil, http.StatusOK)
 	c.mustStatus(http.MethodDelete, "/skill-folders?path="+url.QueryEscape(folder), nil, http.StatusNoContent)

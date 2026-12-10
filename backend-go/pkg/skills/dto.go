@@ -9,12 +9,16 @@ type Skill struct {
 	Location string `json:"location"`
 	// The folder it was found in.
 	Folder string `json:"folder"`
+	// When a scan last found the file.
+	LastSeenAt string `json:"last_seen_at"`
 }
 
 type SkillFolder struct {
 	Path       string `json:"path"`
 	AddedAt    string `json:"added_at"`
 	SkillCount int    `json:"skill_count"`
+	// The files the last scan of this folder left out, and why.
+	Problems []string `json:"problems"`
 }
 
 // ScanResult is a folder after indexing it, with the files that couldn't be used.

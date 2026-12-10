@@ -35,13 +35,34 @@ func (s *SkillStore) ListSkills() ([]Skill, error) {
 	return list, nil
 }
 
-// ListFolders is in the order they were added.
+// ListFolders is in the order they were added, with each folder's skill count and the
+// files its last scan left out.
 func (s *SkillStore) ListFolders() ([]SkillFolder, error) {
-	folders := []SkillFolder{}
-	err := s.DB.Raw(`SELECT f.path, f.added_at,
-		(SELECT COUNT(*) FROM skills WHERE skills.folder = f.path) AS skill_count
-		FROM skill_folders f ORDER BY f.added_at, f.path`).Scan(&folders).Error
-	return folders, err
+	var rows []SkillFolderRow
+	if err := s.DB.Order("added_at, path").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	var counts []struct {
+		Folder string
+		Count  int
+	}
+	if err := s.DB.Model(&SkillRow{}).Select("folder, count(*) AS count").Group("folder").Scan(&counts).Error; err != nil {
+		return nil, err
+	}
+	byFolder := make(map[string]int, len(counts))
+	for _, count := range counts {
+		byFolder[count.Folder] = count.Count
+	}
+	folders := make([]SkillFolder, 0, len(rows))
+	for _, row := range rows {
+		folders = append(folders, SkillFolder{
+			Path:       row.Path,
+			AddedAt:    row.AddedAt,
+			SkillCount: byFolder[row.Path],
+			Problems:   row.Problems,
+		})
+	}
+	return folders, nil
 }
 
 func (s *SkillStore) GetFolder(path string) (*SkillFolder, error) {
@@ -60,7 +81,7 @@ func (s *SkillStore) GetFolder(path string) (*SkillFolder, error) {
 // AddFolder does nothing if it's already there.
 func (s *SkillStore) AddFolder(path string) error {
 	return s.DB.Clauses(clause.OnConflict{DoNothing: true}).
-		Create(&SkillFolderRow{Path: path, AddedAt: db.Now()}).Error
+		Create(&SkillFolderRow{Path: path, AddedAt: db.Now(), Problems: []string{}}).Error
 }
 
 // RemoveFolder removes its skills too.
@@ -77,12 +98,20 @@ func (s *SkillStore) RemoveFolder(path string) (bool, error) {
 	return removed, err
 }
 
-// ReplaceFolderSkills makes found the folder's skills. A name another folder already
-// has stays with that folder, and is returned as a problem.
-func (s *SkillStore) ReplaceFolderSkills(folder string, found []Skill) ([]string, error) {
-	var problems []string
+// ClearFolderSkills drops a folder's skills, so a rescan can index every folder from
+// scratch before adding any back. It keeps the files the last scan left out.
+func (s *SkillStore) ClearFolderSkills(folder string) error {
+	return s.DB.Delete(&SkillRow{}, "folder = ?", folder).Error
+}
+
+// IndexFolder makes found the folder's skills, each seen now, and records what the scan
+// left out. A name another folder already has stays with that folder, and is left out
+// too. It returns everything left out, the scan's problems and the shared names.
+func (s *SkillStore) IndexFolder(folder string, found []Skill, problems []string) ([]string, error) {
+	seen := db.Now()
+	leftOut := make([]string, 0, len(problems)+len(found))
+	leftOut = append(leftOut, problems...)
 	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
-		problems = nil
 		if err := tx.Delete(&SkillRow{}, "folder = ?", folder).Error; err != nil {
 			return err
 		}
@@ -93,15 +122,22 @@ func (s *SkillStore) ReplaceFolderSkills(folder string, found []Skill) ([]string
 				return err
 			}
 			if taken != nil {
-				problems = append(problems, fmt.Sprintf("%s: %s is already the name of %s", skill.Location, skill.Name, other.Location))
+				leftOut = append(leftOut, fmt.Sprintf("%s: %s is already the name of %s", skill.Location, skill.Name, other.Location))
 				continue
 			}
-			row := SkillRow{Name: skill.Name, Description: skill.Description, Location: skill.Location, Folder: folder}
+			row := SkillRow{
+				Name:        skill.Name,
+				Description: skill.Description,
+				Location:    skill.Location,
+				Folder:      folder,
+				LastSeenAt:  seen,
+			}
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
 		}
-		return nil
+		return tx.Model(&SkillFolderRow{}).Where("path = ?", folder).
+			Update("problems", db.MarshalJSON(leftOut)).Error
 	})
-	return problems, err
+	return leftOut, err
 }

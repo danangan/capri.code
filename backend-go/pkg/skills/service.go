@@ -20,6 +20,8 @@ func (s *SkillService) ListSkills() ([]Skill, error) {
 	return s.Store.ListSkills()
 }
 
+// ListFolders is in the order they were added, with what each folder's last scan left
+// out.
 func (s *SkillService) ListFolders() ([]SkillFolder, error) {
 	return s.Store.ListFolders()
 }
@@ -65,7 +67,7 @@ func (s *SkillService) Rescan() ([]ScanResult, error) {
 	for _, folder := range folders {
 		// Clear every folder first, so a name only moves to a later folder if the
 		// earlier one dropped it
-		if _, err := s.Store.ReplaceFolderSkills(folder.Path, nil); err != nil {
+		if err := s.Store.ClearFolderSkills(folder.Path); err != nil {
 			return nil, err
 		}
 	}
@@ -87,7 +89,7 @@ func (s *SkillService) index(path string) (ScanResult, error) {
 	} else {
 		found, problems = scanFolder(path)
 	}
-	taken, err := s.Store.ReplaceFolderSkills(path, found)
+	leftOut, err := s.Store.IndexFolder(path, found, problems)
 	if err != nil {
 		return ScanResult{}, err
 	}
@@ -98,9 +100,5 @@ func (s *SkillService) index(path string) (ScanResult, error) {
 	if folder == nil {
 		return ScanResult{}, &FolderNotFoundError{}
 	}
-	problems = append(problems, taken...)
-	if problems == nil {
-		problems = []string{}
-	}
-	return ScanResult{Folder: *folder, Problems: problems}, nil
+	return ScanResult{Folder: *folder, Problems: leftOut}, nil
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0008_skill_folders"
+const Head = "0009_skill_last_seen"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -172,6 +172,11 @@ var migrations = []migration{
 			folder TEXT NOT NULL
 		)`,
 		`CREATE INDEX skills_folder ON skills (folder)`,
+	}},
+	// The Skills page says which files a scan left out, and when each skill was last seen
+	{"0009_skill_last_seen", []string{
+		`ALTER TABLE skill_folders ADD COLUMN problems TEXT NOT NULL DEFAULT '[]'`,
+		`ALTER TABLE skills ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''`,
 	}},
 }
 
