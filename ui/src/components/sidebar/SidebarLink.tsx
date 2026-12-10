@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 /** The bar is easier to see than the background. Both stay the same on hover. */
 export const ACTIVE_STYLE =
-  'bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--brand)] hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
+  'bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--highlight)] hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
 
 interface Props {
   href: string

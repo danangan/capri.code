@@ -63,7 +63,7 @@ export function RunItem({ taskId, run, active, defaultOpen }: Props) {
     <li className="bg-card min-w-0 rounded-xl border">
       <button
         type="button"
-        className="hover:bg-accent/50 focus-visible:ring-ring/50 flex w-full min-w-0 items-center gap-3 rounded-xl px-4 py-3 text-left focus-visible:ring-3 focus-visible:outline-none"
+        className="hover:bg-accent/50 focus-visible:ring-ring-halo flex w-full min-w-0 items-center gap-3 rounded-xl px-4 py-3 text-left focus-visible:ring-3 focus-visible:outline-none"
         aria-expanded={open}
         aria-controls={detailsId}
         onClick={() => setToggled(!open)}

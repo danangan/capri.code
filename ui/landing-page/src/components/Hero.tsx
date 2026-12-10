@@ -38,7 +38,10 @@ export function Hero() {
               </a>
             </Button>
           </div>
-          <p className="text-muted-foreground mt-3 text-xs">{download.caption}</p>
+          <p className="text-muted-foreground mt-3 flex items-center gap-2 text-xs">
+            <span className="bg-highlight animate-pulse-dot size-1.5 rounded-full motion-reduce:animate-none" />
+            {download.caption}
+          </p>
         </div>
 
         <div className="animate-rise mx-auto w-full max-w-2xl [animation-delay:140ms] xl:mx-0 xl:max-w-none">

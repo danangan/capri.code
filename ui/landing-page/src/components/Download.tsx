@@ -65,7 +65,7 @@ function DownloadOption({
         <span className="flex items-center gap-2 text-sm font-medium">
           {arch.label}
           {recommended && (
-            <span className="bg-primary/15 text-primary rounded-full px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+            <span className="bg-highlight/15 text-highlight rounded-full px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
               Recommended
             </span>
           )}

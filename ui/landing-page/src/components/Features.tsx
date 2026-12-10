@@ -69,8 +69,10 @@ function Card({
   children: React.ReactNode
 }) {
   return (
-    <div className="border-border bg-card/60 rounded-xl border p-5">
-      <Icon className="text-primary size-5" />
+    <div className="border-border bg-card/60 hover:border-highlight/40 rounded-xl border p-5 transition-colors">
+      <div className="bg-highlight/10 text-highlight flex size-9 items-center justify-center rounded-lg">
+        <Icon className="size-5" />
+      </div>
       <h3 className="font-heading mt-4 text-base font-semibold">{title}</h3>
       <p className="text-muted-foreground mt-2 text-sm leading-6">{children}</p>
     </div>

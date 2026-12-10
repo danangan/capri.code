@@ -26,9 +26,9 @@ export function SegmentedControl<T extends string>({ label, options, value, fill
           variant="ghost"
           className={cn(
             fill && 'flex-1',
-            // Neutral, so magenta stays for primary actions
+            // Green marks the selection, so magenta stays for primary actions
             option.value === value &&
-              'bg-background text-foreground hover:bg-background dark:bg-input dark:hover:bg-input shadow-sm',
+              'bg-background text-foreground hover:bg-background dark:bg-input dark:hover:bg-input shadow-[inset_0_-2px_0_var(--highlight)]',
           )}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}

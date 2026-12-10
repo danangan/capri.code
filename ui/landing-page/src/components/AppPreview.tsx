@@ -43,6 +43,7 @@ export function AppPreview({ className }: { className?: string }) {
   return (
     <div className={cn('relative min-w-0', className)} aria-hidden="true">
       <div className="bg-primary/20 absolute -inset-6 -z-10 rounded-[2rem] blur-3xl" />
+      <div className="bg-highlight/10 absolute -bottom-10 -left-10 -z-10 size-48 rounded-full blur-3xl" />
       <div className="app-shadow bg-sidebar w-full overflow-hidden rounded-2xl">
         {/* Window chrome */}
         <div className="flex h-9 items-center gap-2 px-3.5">
@@ -164,11 +165,16 @@ function TaskPage() {
         </div>
         <div className="border-border border-t px-3 py-2.5">
           <div className="bg-muted inline-flex rounded-md p-0.5 text-[10px]">
-            <span className="bg-background rounded px-2 py-0.5 font-medium">Activity</span>
+            <span className="bg-background rounded px-2 py-0.5 font-medium shadow-[inset_0_-2px_0_var(--highlight)]">
+              Activity
+            </span>
             <span className="text-muted-foreground px-2 py-0.5">Logs</span>
           </div>
           <div className="bg-muted mt-2 rounded-lg p-3">
-            <p className="text-[11px] font-medium">Using run_command</p>
+            <p className="flex items-center gap-1.5 text-[11px] font-medium">
+              <span className="bg-highlight animate-pulse-dot size-1.5 rounded-full motion-reduce:animate-none" />
+              Using run_command
+            </p>
             <p className="text-muted-foreground mt-0.5 text-[10px]">
               Running for 8m 12s · Last update 3s ago
             </p>

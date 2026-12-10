@@ -52,7 +52,7 @@ export function MessageInput({ onSend, disabled = false, onStop, replyState = 'i
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      <div className="bg-card border-control focus-within:border-ring focus-within:ring-ring/50 grid gap-1 rounded-2xl border p-2 transition-colors focus-within:ring-3">
+      <div className="bg-card border-control focus-within:border-ring focus-within:ring-ring-halo grid gap-1 rounded-2xl border p-2 transition-colors focus-within:ring-3">
         <Textarea
           aria-label="Message"
           value={message}

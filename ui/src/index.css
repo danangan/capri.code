@@ -21,12 +21,14 @@
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
     --color-brand: var(--brand);
+    --color-highlight: var(--highlight);
     --color-code: var(--code);
     --color-success: var(--success);
     --color-warning: var(--warning);
     --color-info: var(--info);
     --color-control: var(--control);
     --color-ring: var(--ring);
+    --color-ring-halo: var(--ring-halo);
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
@@ -83,9 +85,15 @@
     --control: #6e6885;
     --border: #e6e3ee;
     --input: #d3cfdf;
-    /* Magenta for text and outlines: 5.2:1 on the sidebar */
-    --ring: #c0136f;
+    /* Magenta for brand text and links: 5.2:1 on the sidebar */
     --brand: #c0136f;
+    /* Second accent, for what's selected or focused: #76f282 darkened to 4.5:1 on
+       white and 4:1 on fields and the sidebar. Focus is green, so it isn't mistaken
+       for a magenta button. */
+    --highlight: #20882a;
+    --ring: var(--highlight);
+    /* The 3px focus halo, at least 3:1 by itself: a half-transparent one would be 2:1 */
+    --ring-halo: var(--highlight);
     --code: #f1eff6;
     --radius: 0.5rem;
     --sidebar: #f1eff6;
@@ -119,8 +127,12 @@
     --control: #6e6885;
     --border: #262134;
     --input: #3b3550;
-    --ring: #ff5fae;
     --brand: #ff5fae;
+    /* Over 12:1 on every dark surface */
+    --highlight: #76f282;
+    --ring: var(--highlight);
+    /* Half-transparent is still 4:1 here, and solid neon is too loud */
+    --ring-halo: color-mix(in oklab, var(--highlight) 50%, transparent);
     --code: #07060b;
     --sidebar: #07060b;
     --sidebar-foreground: #f4f1fa;
@@ -163,7 +175,7 @@
     cursor: pointer;
     }
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     }
   body {
     @apply bg-background text-foreground;

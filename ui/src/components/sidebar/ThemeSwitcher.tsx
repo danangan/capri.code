@@ -20,7 +20,7 @@ export function ThemeSwitcher() {
           key={value}
           size="icon-sm"
           variant="ghost"
-          className="text-muted-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent aria-pressed:border-brand aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground"
+          className="text-muted-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent aria-pressed:border-highlight aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground"
           aria-label={label}
           title={label}
           aria-pressed={value === theme}
