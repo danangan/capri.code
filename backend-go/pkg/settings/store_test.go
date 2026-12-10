@@ -112,3 +112,27 @@ func TestUpdaterDefaultsOnAndItsCheckIsOnceADay(t *testing.T) {
 		t.Fatal("a disabled updater claimed a check")
 	}
 }
+
+func TestQuitWarningDefaultsOffAndIsKeptByOtherSettings(t *testing.T) {
+	store, err := OpenUserConfigStore(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.Get().QuitWarning.Disabled {
+		t.Fatal("quit warning is disabled before it's ever saved")
+	}
+
+	if err := store.SaveQuitWarning(QuitWarningConfig{Disabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !store.Get().QuitWarning.Disabled {
+		t.Fatal("quit warning was not saved")
+	}
+
+	if err := store.SaveWorker(WorkerConfig{MaxConcurrentRuns: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if !store.Get().QuitWarning.Disabled {
+		t.Fatal("another setting reset the quit warning")
+	}
+}

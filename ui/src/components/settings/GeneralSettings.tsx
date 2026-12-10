@@ -6,6 +6,7 @@ import { AboutSettings } from './AboutSettings'
 import { AgentSettings } from './AgentSettings'
 import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
+import { QuitWarningSettings } from './QuitWarningSettings'
 import { SandboxSettings } from './SandboxSettings'
 import { UpdaterSettings } from './UpdaterSettings'
 import { WorkerSettings } from './WorkerSettings'
@@ -32,6 +33,7 @@ export function GeneralSettings() {
           />
           <GitHubSettings saved={config.github} onSaved={refresh} />
           <UpdaterSettings saved={config.updater} onSaved={refresh} />
+          <QuitWarningSettings saved={config.quit_warning} onSaved={refresh} />
           <SandboxSettings saved={config.sandbox} onSaved={refresh} />
           <WorkerSettings saved={config.worker} onSaved={refresh} />
         </>

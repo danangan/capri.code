@@ -52,13 +52,13 @@ type WorkerConfig struct {
 }
 
 type UserConfig struct {
-	LLM          *LLMConfig         `json:"llm"`
-	GitHub       *GitHubConfig      `json:"github"`
-	Sandbox      SandboxConfig      `json:"sandbox"`
-	Agent        AgentConfig        `json:"agent"`
-	Worker       WorkerConfig       `json:"worker"`
-	Updater      UpdaterConfig      `json:"updater"`
-	QuitWarning  QuitWarningConfig  `json:"quit_warning"`
+	LLM         *LLMConfig        `json:"llm"`
+	GitHub      *GitHubConfig     `json:"github"`
+	Sandbox     SandboxConfig     `json:"sandbox"`
+	Agent       AgentConfig       `json:"agent"`
+	Worker      WorkerConfig      `json:"worker"`
+	Updater     UpdaterConfig     `json:"updater"`
+	QuitWarning QuitWarningConfig `json:"quit_warning"`
 }
 
 func DefaultUserConfig() UserConfig {

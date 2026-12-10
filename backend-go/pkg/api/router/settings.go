@@ -43,13 +43,13 @@ type workerConfigUpdate struct {
 }
 
 type userConfigPublic struct {
-	LLM         *llmConfigPublic   `json:"llm"`
-	GitHub      any                `json:"github"`
-	Sandbox     sandboxConfig      `json:"sandbox"`
-	Agent       agentConfig        `json:"agent"`
-	Worker      workerConfig       `json:"worker"`
-	Updater     updaterConfig      `json:"updater"`
-	QuitWarning quitWarningConfig  `json:"quit_warning"`
+	LLM         *llmConfigPublic  `json:"llm"`
+	GitHub      any               `json:"github"`
+	Sandbox     sandboxConfig     `json:"sandbox"`
+	Agent       agentConfig       `json:"agent"`
+	Worker      workerConfig      `json:"worker"`
+	Updater     updaterConfig     `json:"updater"`
+	QuitWarning quitWarningConfig `json:"quit_warning"`
 }
 
 type llmConfigUpdate struct {

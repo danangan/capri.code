@@ -47,6 +47,11 @@ export interface WorkerConfig {
   max_concurrent_runs: number
 }
 
+export interface QuitWarningConfig {
+  /** The warning before quitting with work running was turned off for good */
+  disabled: boolean
+}
+
 export interface ContextWindows {
   /** What the LLM server reports, in tokens. The key "*" applies to every model. */
   detected: Record<string, number>
@@ -61,6 +66,7 @@ export interface UserConfig {
   agent: AgentConfig
   worker: WorkerConfig
   updater: UpdaterConfig
+  quit_warning: QuitWarningConfig
 }
 
 export const getConfig = () => request<UserConfig>('/config')
@@ -86,6 +92,9 @@ export const updateAgentConfig = (config: AgentConfig) =>
 
 export const updateWorkerConfig = (config: WorkerConfig) =>
   request<void>('/config/worker', { method: 'PUT', body: JSON.stringify(config) })
+
+export const updateQuitWarningConfig = (config: QuitWarningConfig) =>
+  request<void>('/config/quit-warning', { method: 'PUT', body: JSON.stringify(config) })
 
 export const listModels = () => request<ModelList>('/models')
 
