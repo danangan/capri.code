@@ -183,9 +183,13 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
-		if body.DefaultModel != nil && *body.DefaultModel == "" {
-			WriteValidation(w, "default_model must not be empty")
-			return
+		if body.DefaultModel != nil {
+			model := strings.TrimSpace(*body.DefaultModel)
+			if model == "" {
+				WriteValidation(w, "default_model must not be empty")
+				return
+			}
+			body.DefaultModel = &model
 		}
 		windows := map[string]int{}
 		for model, window := range body.ContextWindows {
