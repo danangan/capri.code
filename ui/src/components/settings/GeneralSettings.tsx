@@ -6,6 +6,7 @@ import { AgentSettings } from './AgentSettings'
 import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
 import { SandboxSettings } from './SandboxSettings'
+import { UpdaterSettings } from './UpdaterSettings'
 import { WorkerSettings } from './WorkerSettings'
 
 export function GeneralSettings() {
@@ -28,6 +29,7 @@ export function GeneralSettings() {
             onSaved={refresh}
           />
           <GitHubSettings saved={config.github} onSaved={refresh} />
+          <UpdaterSettings saved={config.updater} onSaved={refresh} />
           <SandboxSettings saved={config.sandbox} onSaved={refresh} />
           <WorkerSettings saved={config.worker} onSaved={refresh} />
         </>

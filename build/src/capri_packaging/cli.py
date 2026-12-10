@@ -14,6 +14,8 @@ from .pipeline import (
     make_dmg,
     make_pkg,
     sign_app,
+    sign_updater_archive,
+    updater_asset_name,
 )
 
 
@@ -57,6 +59,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Developer ID Installer identity; signs the PKG (defaults to --sign-identity)",
     )
     parser.add_argument(
+        "--sign-updater",
+        action="store_true",
+        help="only sign the app, then create and sign its updater archive (requires the updater key)",
+    )
+    parser.add_argument(
         "--no-install",
         action="store_true",
         help="do not install pnpm or uv dependencies when they are missing",
@@ -67,6 +74,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     formats = {part.strip().lower() for part in args.formats.split(",") if part.strip()}
+    if args.sign_updater and not args.skip_build:
+        sys.exit("error: --sign-updater needs --skip-build, so it archives the finished app")
     if not formats:
         sys.exit("error: --formats needs at least one of: dmg, pkg")
     unknown = formats - {"dmg", "pkg"}
@@ -87,6 +96,13 @@ def main(argv: list[str] | None = None) -> None:
         # built elsewhere. Ad hoc without an identity, so the bundle verifies.
         sign_app(app, args.sign_identity or "-")
         out = args.out.resolve() if args.out else repo / "build/dist"
+        if args.sign_updater:
+            artifacts = [
+                sign_updater_archive(app, out / updater_asset_name(app), repo=repo)
+            ]
+            for artifact in artifacts:
+                print(artifact)
+            return
         installer_identity = args.installer_identity or args.sign_identity
         artifacts = []
         if "dmg" in formats:

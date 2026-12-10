@@ -6,11 +6,14 @@ name: Release
 # waits for that CI run, then signs and packages the apps it built, so it ships what CI
 # tested.
 #
-# Signing and notarizing are optional. Without these secrets, the app is signed ad hoc,
-# and macOS warns on first open:
+# Signing and notarizing the app are optional. Without these secrets, the app is signed
+# ad hoc, and macOS warns on first open:
 #   APPLE_CERTIFICATE           base64 .p12 with the Developer ID Application identity
 #   APPLE_CERTIFICATE_PASSWORD  the .p12's password
 #   APPLE_SIGNING_IDENTITY      "Developer ID Application: Name (TEAMID)"
+#   TAURI_SIGNING_PRIVATE_KEY     required updater private key (not the Apple certificate)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#                               its password, if it has one
 #   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
 #                               notarize with an app-specific password, optional
 
@@ -85,10 +88,13 @@ jobs:
       actions: read
     env:
       APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
+          node: true
           uv: true
 
       - name: Download the apps CI built
@@ -134,8 +140,29 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm "$certificate"
 
+      - name: Check the updater signing key
+        env:
+          HAS_UPDATER_KEY: ${{ env.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_UPDATER_KEY" != true ]; then
+            echo "::error::Set TAURI_SIGNING_PRIVATE_KEY to the updater private key whose public key is in ui/src-tauri/tauri.conf.json. It is not the Apple certificate."
+            exit 1
+          fi
+
+      # An update replaces the app with the exact one signed above. Sign the archive with the
+      # updater key, a different trust boundary from Apple's Developer ID certificate.
+      - name: Sign the updater archives
+        run: |
+          for app in "$GITHUB_WORKSPACE"/apps/*/Capri.app; do
+            args=(--skip-build --app "$app" --sign-updater)
+            if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+              args+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
+            fi
+            uv run --directory build package "${args[@]}"
+          done
+
       # Each DMG is named after its app's architecture, such as Capri-1.2.0-x64.dmg
-      - name: Sign and package the DMGs
+      - name: Package the DMGs
         working-directory: build
         run: |
           for app in "$GITHUB_WORKSPACE"/apps/*/Capri.app; do
@@ -163,6 +190,23 @@ jobs:
             xcrun stapler staple "$file"
           done
 
+      - name: Write the updater manifest
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          uv run --directory build python - "$GITHUB_REPOSITORY" "$RELEASE_TAG" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          from capri_packaging.pipeline import write_updater_manifest
+
+          version = json.loads(Path("ui/package.json").read_text())["version"]
+          write_updater_manifest(
+              Path("build/dist"), repository=sys.argv[1], tag=sys.argv[2], version=version
+          )
+          PY
+
       - name: Write checksums
         working-directory: build/dist
         run: shasum -a 256 *.dmg > SHA256SUMS.txt
@@ -176,5 +220,6 @@ jobs:
           if [ "$PRERELEASE" = true ]; then
             flags+=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" build/dist/*.dmg build/dist/SHA256SUMS.txt \
+          gh release create "$GITHUB_REF_NAME" build/dist/*.dmg build/dist/*.tar.gz \
+            build/dist/*.tar.gz.sig build/dist/latest.json build/dist/SHA256SUMS.txt \
             "${flags[@]}"

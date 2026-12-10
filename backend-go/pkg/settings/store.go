@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -112,6 +113,12 @@ func (s *UserConfigStore) Get() UserConfig {
 			config.Sandbox = sandbox
 		}
 	}
+	if value, ok := raw["updater"]; ok {
+		var updater UpdaterConfig
+		if json.Unmarshal(value, &updater) == nil {
+			config.Updater = updater
+		}
+	}
 	if value, ok := raw["agent"]; ok {
 		var agent AgentConfig
 		if json.Unmarshal(value, &agent) == nil {
@@ -162,6 +169,55 @@ func (s *UserConfigStore) SaveSandbox(sandbox SandboxConfig) error {
 
 func (s *UserConfigStore) SaveWorker(worker WorkerConfig) error {
 	return s.save("worker", worker, "", "")
+}
+
+func (s *UserConfigStore) SaveUpdater(updater UpdaterConfig) error {
+	return s.save("updater", updater, "", "")
+}
+
+// ClaimUpdaterCheck makes one caller responsible for the next check, even if it fails.
+// The 24-hour interval is based on when the check starts, not on a release's age.
+func (s *UserConfigStore) ClaimUpdaterCheck(now time.Time) (bool, error) {
+	claimed := false
+	err := s.Transaction(context.Background(), func(tx *gorm.DB) error {
+		row := UserConfigRow{ID: 1}
+		if err := tx.Limit(1).Find(&row, "id = 1").Error; err != nil {
+			return err
+		}
+		// A database from before the setting existed opts in by default; a saved
+		// updater section, including enabled=false, is left alone.
+		updater := DefaultUserConfig().Updater
+		if row.Config != nil {
+			if value, ok := row.Config["updater"]; ok {
+				if err := json.Unmarshal(value, &updater); err != nil {
+					return err
+				}
+			}
+		}
+		if !updater.Enabled || (updater.LastCheckedAt != nil && now.Sub(*updater.LastCheckedAt) < 24*time.Hour) {
+			return nil
+		}
+		checkedAt := now.UTC()
+		updater.LastCheckedAt = &checkedAt
+		value, err := json.Marshal(updater)
+		if err != nil {
+			return err
+		}
+		if row.Config == nil {
+			row.Config = map[string]json.RawMessage{}
+		}
+		row.Config["updater"] = value
+		row.UpdatedAt = db.Now()
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"config", "updated_at"}),
+		}).Create(&row).Error; err != nil {
+			return err
+		}
+		claimed = true
+		return nil
+	})
+	return claimed, err
 }
 
 func (s *UserConfigStore) SaveAgent(agent AgentConfig) error {
