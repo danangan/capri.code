@@ -457,24 +457,77 @@ func TestTaskRunsAndLogs(t *testing.T) {
 	if len(runs.Items) != 1 || runs.Items[0].Status != "success" || runs.Items[0].Result == "" {
 		t.Fatalf("runs = %+v", runs)
 	}
-	var logs []map[string]any
+	var logs struct {
+		Items []map[string]any `json:"items"`
+		Total int              `json:"total"`
+		Run   struct {
+			ID         string `json:"id"`
+			Status     string `json:"status"`
+			StartedAt  string `json:"started_at"`
+			FinishedAt string `json:"finished_at"`
+		} `json:"run"`
+	}
 	c.decode(http.MethodGet, "/runs/"+run.ID+"/logs", http.StatusOK, &logs)
+	// The logs page shows which run they belong to, so it needs the run too
+	if logs.Run.ID != run.ID || logs.Run.Status != "success" || logs.Run.StartedAt == "" {
+		t.Fatalf("run = %+v, want run %q", logs.Run, run.ID)
+	}
 	types := map[string]bool{}
-	for _, log := range logs {
+	for _, log := range logs.Items {
 		types[fmt.Sprint(log["type"])] = true
 	}
 	for _, want := range []string{"system", "human", "ai"} {
 		if !types[want] {
-			t.Fatalf("logs are missing %q: %+v", want, logs)
+			t.Fatalf("logs are missing %q: %+v", want, logs.Items)
 		}
+	}
+	if logs.Total != len(logs.Items) {
+		t.Fatalf("total = %d, want %d", logs.Total, len(logs.Items))
 	}
 	// The activity tab polls only the newest log
 	var latest map[string]any
 	c.decode(http.MethodGet, "/runs/"+run.ID+"/logs/latest", http.StatusOK, &latest)
-	if fmt.Sprint(latest["seq"]) != fmt.Sprint(logs[len(logs)-1]["seq"]) {
-		t.Fatalf("latest log = %+v, want the last of %+v", latest, logs)
+	if fmt.Sprint(latest["seq"]) != fmt.Sprint(logs.Items[len(logs.Items)-1]["seq"]) {
+		t.Fatalf("latest log = %+v, want the last of %+v", latest, logs.Items)
 	}
 	c.mustStatus(http.MethodGet, "/runs/missing/logs/latest", nil, http.StatusNotFound)
+
+	// A page of the logs, which the logs page pages through. The default order is oldest first.
+	if logs.Total < 2 {
+		t.Fatalf("logs = %+v, want at least 2 to page", logs.Items)
+	}
+	var firstPage struct {
+		Items []map[string]any `json:"items"`
+		Total int              `json:"total"`
+	}
+	c.decode(http.MethodGet, "/runs/"+run.ID+"/logs?limit=1&offset=0", http.StatusOK, &firstPage)
+	if len(firstPage.Items) != 1 || firstPage.Total != logs.Total {
+		t.Fatalf("first page = %+v, want 1 of %d", firstPage, logs.Total)
+	}
+	if fmt.Sprint(firstPage.Items[0]["seq"]) != fmt.Sprint(logs.Items[0]["seq"]) {
+		t.Fatalf("first page = %+v, want the oldest log first", firstPage.Items)
+	}
+	var secondPage struct {
+		Items []map[string]any `json:"items"`
+	}
+	c.decode(http.MethodGet, "/runs/"+run.ID+"/logs?limit=1&offset=1", http.StatusOK, &secondPage)
+	if len(secondPage.Items) != 1 ||
+		fmt.Sprint(secondPage.Items[0]["seq"]) != fmt.Sprint(logs.Items[1]["seq"]) {
+		t.Fatalf("second page = %+v, want %+v", secondPage.Items, logs.Items[1])
+	}
+	// Newest first, which the logs page can sort by
+	var newestFirst struct {
+		Items []map[string]any `json:"items"`
+	}
+	c.decode(http.MethodGet, "/runs/"+run.ID+"/logs?order=desc", http.StatusOK, &newestFirst)
+	if len(newestFirst.Items) == 0 ||
+		fmt.Sprint(newestFirst.Items[0]["seq"]) != fmt.Sprint(logs.Items[len(logs.Items)-1]["seq"]) {
+		t.Fatalf("order=desc = %+v, want the newest log first", newestFirst.Items)
+	}
+	c.mustStatus(http.MethodGet, "/runs/"+run.ID+"/logs?order=sideways", nil, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodGet, "/runs/"+run.ID+"/logs?limit=0", nil, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodGet, "/runs/missing/logs", nil, http.StatusNotFound)
+
 	c.mustStatus(http.MethodDelete, "/tasks/"+created.ID, nil, http.StatusNoContent)
 	c.decode(http.MethodGet, "/tasks", http.StatusOK, &tasksPage)
 	if len(tasksPage.Items) != 0 {

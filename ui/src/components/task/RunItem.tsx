@@ -6,16 +6,19 @@ import { Markdown } from '@/components/common/Markdown'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { StatusBadge } from '@/components/task/StatusBadge'
+import { Button } from '@/components/ui/button'
+import { runLogsHref } from '@/hooks/useHashRoute'
 import { formatDuration } from '@/lib/duration'
 import { formatTokens } from '@/lib/tokens'
 import { cn } from '@/lib/utils'
 import { RunActivity } from './RunActivity'
-import { RunLogs } from './RunLogs'
 import { RunReceipt } from './RunReceipt'
 
-type Tab = 'activity' | 'result' | 'logs'
+type Tab = 'activity' | 'result'
 
 interface Props {
+  /** The task the run belongs to, which the logs page returns to. */
+  taskId: string
   run: Run
   active: boolean
   defaultOpen: boolean
@@ -37,7 +40,7 @@ function RunTokens({ run }: { run: Run }) {
   )
 }
 
-export function RunItem({ run, active, defaultOpen }: Props) {
+export function RunItem({ taskId, run, active, defaultOpen }: Props) {
   // Follows defaultOpen, such as when a newer run starts, until the user toggles it
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? defaultOpen
@@ -48,8 +51,8 @@ export function RunItem({ run, active, defaultOpen }: Props) {
   // The receipt shows the parsed outcomes, so the raw block isn't repeated
   const text = run.result && run.results.length > 0 ? run.result.replace(RESULTS_BLOCK, '').trim() : run.result
 
-  const tabs: { value: Tab; label: string }[] = [{ value: 'logs', label: 'Logs' }]
-  if (active) tabs.unshift({ value: 'activity', label: 'Activity' })
+  const tabs: { value: Tab; label: string }[] = []
+  if (active) tabs.push({ value: 'activity', label: 'Activity' })
   if (run.result) tabs.unshift({ value: 'result', label: failed ? 'Error' : 'Result' })
   const defaultTab = run.result ? 'result' : active ? 'activity' : null
   // The activity is replaced by the result when it ends
@@ -94,12 +97,20 @@ export function RunItem({ run, active, defaultOpen }: Props) {
             <span className="font-mono"> · {run.id}</span>
           </p>
           <RunTokens run={run} />
-          <SegmentedControl
-            label="Run details"
-            options={tabs}
-            value={tab}
-            onChange={(clicked) => setSelected(clicked === tab ? null : clicked)}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {tabs.length > 0 && (
+              <SegmentedControl
+                label="Run details"
+                options={tabs}
+                value={tab}
+                onChange={(clicked) => setSelected(clicked === tab ? null : clicked)}
+              />
+            )}
+            {/* On a page of their own, so a long run's logs aren't all rendered here */}
+            <Button asChild variant="outline" size="sm" className="ml-auto">
+              <a href={runLogsHref(taskId, run.id)}>See logs</a>
+            </Button>
+          </div>
           {run.result && tab === 'result' && <RunReceipt run={run} />}
           {run.result &&
             tab === 'result' &&
@@ -113,7 +124,6 @@ export function RunItem({ run, active, defaultOpen }: Props) {
               </div>
             ))}
           {tab === 'activity' && <RunActivity run={run} />}
-          {tab === 'logs' && <RunLogs id={run.id} active={active} />}
         </div>
       )}
     </li>

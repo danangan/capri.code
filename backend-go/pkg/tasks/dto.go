@@ -1,7 +1,10 @@
 // Package tasks stores tasks, their runs and schedules.
 package tasks
 
-import "github.com/danangan/capri/backend-go/pkg/llm"
+import (
+	"github.com/danangan/capri/backend-go/pkg/db"
+	"github.com/danangan/capri/backend-go/pkg/llm"
+)
 
 const (
 	DefaultTimeoutMinutes = 15
@@ -54,6 +57,12 @@ type TaskDTO struct {
 	CreatedAt      *string     `json:"created_at"`
 	UpdatedAt      *string     `json:"updated_at"`
 	Repo           *string     `json:"repo"`
+}
+
+// RunLogsPage is a page of a run's logs, and the run they belong to.
+type RunLogsPage struct {
+	Run RunSummary `json:"run"`
+	db.Page[map[string]any]
 }
 
 // RunDTO is what the agent needs to do a run.

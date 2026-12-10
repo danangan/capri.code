@@ -59,12 +59,7 @@ func (s *RunStore) ListRuns(
 	}
 	page, err := db.GetPage[RunSummary](query, "started_at "+direction+", rowid "+direction, limit, offset)
 	for i, run := range page.Items {
-		result := ""
-		if run.Result != nil {
-			result = *run.Result
-		}
-		page.Items[i].PRURL = findPRURL(result)
-		page.Items[i].Results = findResults(result)
+		page.Items[i] = withResultSummary(run)
 	}
 	return page, err
 }
@@ -167,20 +162,44 @@ func (s *RunStore) AddLog(runID string, log map[string]any) error {
 	return s.DB.Create(&Log{RunID: runID, Log: db.MarshalJSON(redacted)}).Error
 }
 
-// GetLogs returns the logs whose seq is greater than after, oldest first. It leaves out
-// logs that aren't valid JSON.
-func (s *RunStore) GetLogs(runID string, after int) ([]map[string]any, error) {
-	var rows []Log
-	if err := s.DB.Where("run_id = ? AND id > ?", runID, after).Order("id").Find(&rows).Error; err != nil {
+// GetRunSummary returns the run as a task's run list shows it, or nil if it doesn't
+// exist.
+func (s *RunStore) GetRunSummary(runID string) (*RunSummary, error) {
+	var summary RunSummary
+	found, err := db.Found(&summary, s.DB.Model(&Run{}).
+		Select("id", "status", "result", "started_at", "finished_at",
+			"input_tokens", "output_tokens", "context_tokens").
+		Take(&summary, "id = ?", runID).Error)
+	if err != nil || found == nil {
 		return nil, err
 	}
-	logs := []map[string]any{}
-	for _, row := range rows {
+	summarized := withResultSummary(summary)
+	return &summarized, nil
+}
+
+// GetLogPage returns a page of the run's logs and their total, oldest first unless order
+// is "desc". It leaves out logs that aren't valid JSON, so a page can be shorter than its
+// limit when the run has any.
+func (s *RunStore) GetLogPage(
+	runID string,
+	limit, offset int,
+	order string,
+) (db.Page[map[string]any], error) {
+	direction := "ASC"
+	if order == "desc" {
+		direction = "DESC"
+	}
+	rows, err := db.GetPage[Log](s.DB.Model(&Log{}).Where("run_id = ?", runID), "id "+direction, limit, offset)
+	page := db.Page[map[string]any]{Items: []map[string]any{}, Total: rows.Total}
+	if err != nil {
+		return page, err
+	}
+	for _, row := range rows.Items {
 		if log, ok := toLog(row); ok {
-			logs = append(logs, log)
+			page.Items = append(page.Items, log)
 		}
 	}
-	return logs, nil
+	return page, nil
 }
 
 // GetLatestLog returns the run's newest log, or nil if it has none. The activity tab
@@ -204,6 +223,17 @@ func toLog(row Log) (map[string]any, bool) {
 	}
 	log["seq"] = row.ID
 	return log, true
+}
+
+// withResultSummary fills a run's summary with what its result reports.
+func withResultSummary(summary RunSummary) RunSummary {
+	result := ""
+	if summary.Result != nil {
+		result = *summary.Result
+	}
+	summary.PRURL = findPRURL(result)
+	summary.Results = findResults(result)
+	return summary
 }
 
 var prURLPattern = regexp.MustCompile(`https://github\.com/[\w.-]+/[\w.-]+/pull/\d+`)

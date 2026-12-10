@@ -113,6 +113,7 @@ function RunPages({
           {runs.map((run, i) => (
             <RunItem
               key={run.id}
+              taskId={taskId}
               run={run}
               active={isUnfinished(run.status)}
               defaultOpen={(i === 0 && page === 0) || isUnfinished(run.status)}

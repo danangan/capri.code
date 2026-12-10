@@ -8,6 +8,8 @@ export type Route =
   | { section: Section; view: 'new' | 'history' }
   | { section: Section; view: 'detail'; id: string }
   | { section: 'task'; view: 'edit'; id: string }
+  /** A run's logs, on their own page so a long run isn't rendered at once. */
+  | { section: 'task'; view: 'logs'; id: string; runId: string }
   | { section: 'skills' }
   | {
       section: 'settings'
@@ -33,6 +35,8 @@ export const newHref = (section: Section) => `${PATHS[section]}/new`
 export const detailHref = (section: Section, id: string) =>
   `${PATHS[section]}/${encodeURIComponent(id)}`
 export const editTaskHref = (id: string) => `${detailHref('task', id)}/edit`
+export const runLogsHref = (taskId: string, runId: string) =>
+  `${detailHref('task', taskId)}/runs/${encodeURIComponent(runId)}/logs`
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
@@ -54,6 +58,15 @@ function parse(hash: string): Route {
   if (match[2] === 'new') return { section, view: 'new' }
   const edit = section === 'task' && match[2].match(/^(.+)\/edit$/)
   if (edit) return { section, view: 'edit', id: decodeURIComponent(edit[1]) }
+  const logs = section === 'task' && match[2].match(/^(.+)\/runs\/(.+)\/logs$/)
+  if (logs) {
+    return {
+      section,
+      view: 'logs',
+      id: decodeURIComponent(logs[1]),
+      runId: decodeURIComponent(logs[2]),
+    }
+  }
   return { section, view: 'detail', id: decodeURIComponent(match[2]) }
 }
 

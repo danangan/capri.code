@@ -64,8 +64,8 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 | Prefix | Routes |
 | --- | --- |
-| `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs, logs |
-| `/runs` | logs by run, and a run's newest log for the activity tab |
+| `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs |
+| `/runs` | a page of a run's logs for the logs page, and a run's newest log for the activity tab |
 | `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |
@@ -122,7 +122,9 @@ One row per attempt. `status` is `running`, `success`, `failed`, `cancelling`, `
 
 ### logs
 
-One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KEY` (the SQLite `rowid`) and the sequence number the UI uses for incremental polling. Logs are redacted before insert.
+One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KEY` (the SQLite `rowid`) and the `seq` the UI reads. Logs are redacted before insert.
+
+`GET /runs/{id}/logs` pages through them like the other lists, with `limit`, `offset` and `order` (`asc`, the default, or `desc`), and returns the page with the run it belongs to. The logs page reads 10 at a time rather than rendering a long run at once. `GET /runs/{id}/logs/latest` returns only the newest one, which the activity tab polls.
 
 ### chats and chat_messages
 

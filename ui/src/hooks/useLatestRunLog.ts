@@ -4,9 +4,9 @@ import { usePolling } from './usePolling'
 
 const POLL_MS = 3000
 
-/** Polls only the run's newest log, which is all the activity shows. The logs tab loads
- * the whole log, and only when the user opens it. `loaded` is false until the first
- * response, so no logs can be told from a pending one.
+/** Polls only the run's newest log, which is all the activity shows. The logs page reads
+ * the logs a page at a time. `loaded` is false until the first response, so no logs can be
+ * told from a pending one.
  * Use the run ID as the component's key, so another run's log isn't kept. */
 export function useLatestRunLog(id: string) {
   // Wrapped, so a run without logs isn't the same as one that hasn't answered yet

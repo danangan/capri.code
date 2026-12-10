@@ -111,8 +111,26 @@ export const listRuns = (
   return request<Page<Run>>(`/tasks/${encodeURIComponent(taskId)}/runs?${params}`)
 }
 
-export const getRunLogs = (id: string, after: number) =>
-  request<RunLog[]>(`/runs/${encodeURIComponent(id)}/logs?after=${after}`)
+/** A page of the run's logs, oldest first unless `order` is desc. */
+export interface RunLogsPage extends Page<RunLog> {
+  /** The run the logs belong to, so the page can show its details. */
+  run: Run
+}
+
+/** A page of the run's logs, oldest first unless `order` is desc. */
+export const getRunLogs = (
+  id: string,
+  limit: number,
+  offset: number,
+  order: 'asc' | 'desc' = 'asc',
+) =>
+  request<RunLogsPage>(
+    `/runs/${encodeURIComponent(id)}/logs?${new URLSearchParams({
+      limit: String(limit),
+      offset: String(offset),
+      order,
+    })}`,
+  )
 
 /** The newest log, or null if the run has none yet. The activity polls this one instead
  * of the whole log. */
