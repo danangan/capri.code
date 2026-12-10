@@ -10,7 +10,6 @@ A user can start a chat or task, and open the history, skills and settings.
 - `menu-recent` shows the 5 latest chats and tasks, highlights the open one, and opens and closes each list.
 - `menu-pinning` pins chats and tasks, keeps them after a reload, and unpins or deletes them from the pinned list.
 - `menu-small` puts the menu in a drawer in a small window.
-- `menu-version` shows the running release version, or `Development build` for a source build, at the bottom of the sidebar.
 
 ## How to get to it (user POV)
 
@@ -25,7 +24,6 @@ Preconditions:
 Steps:
 
 - **Check the order.** Run `v snapshot` and `v capture menu/start`. The menu is in the order above. `Chats`, `Tasks` and `Skills` are links; only `Settings` is a submenu, and it's open.
-- **Check the version.** Run `v wait "Development build"` and `v api GET /healthz`. This source build has a null API version, which the bottom of the sidebar shows as `Development build` instead of a blank label. A packaged build shows `capri v` followed by that API version.
 - **Open the chat history.** Choose `Chats`. Run `v click link "Chats"`, `v wait "No chats yet."` and `v capture menu/chat`. `Chats` is highlighted, with the brand-colored bar.
 - **Open the task history.** Choose `Tasks`. Run `v click link "Tasks"`, `v wait "No tasks yet."` and `v capture menu/task`. Only `Tasks` is highlighted.
 - **Open the other pages.** Choose each one. Run `v click-nav link "New chat"`, `v wait "Choose a repository to let the agent work on it"`, `v click-nav link "New task"`, `v wait "Task options"`, `v click link "General"`, `v wait "LLM server"` and `v capture menu/settings`. Each page opens, and `General` is highlighted. `Skills` opens the skills page and says `No skills yet.`.
