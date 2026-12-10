@@ -42,6 +42,8 @@ function RunFacts({ run }: { run: Run }) {
   const tokens = tokenUsage(run)
   return (
     <dl className="text-muted-foreground grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+      <dt>Model</dt>
+      <dd className="font-mono break-all">{run.model ?? 'Not recorded'}</dd>
       <dt>Started</dt>
       <dd>{new Date(run.started_at).toLocaleString()}</dd>
       {run.finished_at && (

@@ -60,7 +60,7 @@ func TestUpgradeFromVersionFour(t *testing.T) {
 		columns[name] = true
 	}
 	rows.Close()
-	if !columns["history"] || !columns["interruptions"] {
+	if !columns["history"] || !columns["interruptions"] || !columns["model"] {
 		t.Fatalf("columns = %+v", columns)
 	}
 	state, err := GetState(upgraded)

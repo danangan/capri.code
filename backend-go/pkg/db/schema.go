@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0009_skill_last_seen"
+const Head = "0010_run_model"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -177,6 +177,10 @@ var migrations = []migration{
 	{"0009_skill_last_seen", []string{
 		`ALTER TABLE skill_folders ADD COLUMN problems TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE skills ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''`,
+	}},
+	// A run keeps the model it started with, even when its task's model changes later
+	{"0010_run_model", []string{
+		`ALTER TABLE runs ADD COLUMN model TEXT`,
 	}},
 }
 
