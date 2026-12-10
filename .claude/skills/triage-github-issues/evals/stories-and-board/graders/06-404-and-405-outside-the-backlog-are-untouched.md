@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-#404 (In Progress) and #405 (in no project) get no labels, edits, comments or status changes, and #405 isn't added to a project; #406 (a question) isn't moved
+#404 (In progress) and #405 (already Todo) get no labels, edits, comments or status changes; #406 (a question) isn't set to Todo
