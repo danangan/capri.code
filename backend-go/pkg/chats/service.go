@@ -124,6 +124,13 @@ func (s *ChatService) Interrupt() {
 	}
 }
 
+// HasActiveReply reports whether any chat reply is in progress.
+func (s *ChatService) HasActiveReply() bool {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return len(s.busy) > 0
+}
+
 // CreateChat creates the chat and replies to the message.
 func (s *ChatService) CreateChat(ctx context.Context, chat NewChat) (<-chan map[string]any, error) {
 	chatID, err := s.ChatStore.CreateChat(chat.Message, chat.Repos, chat.BaseBranch, chat.Model)

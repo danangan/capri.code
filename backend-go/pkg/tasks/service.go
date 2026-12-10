@@ -167,6 +167,20 @@ func (s *TaskService) ListUnfinishedRuns() ([]string, error) {
 	return ids, nil
 }
 
+// HasActiveRun reports whether any task run is currently running or cancelling.
+func (s *TaskService) HasActiveRun() (bool, error) {
+	runs, err := s.RunStore.ListUnfinishedRuns()
+	if err != nil {
+		return false, err
+	}
+	for _, run := range runs {
+		if run.Status == RunRunning || run.Status == RunCancelling {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // InterruptRun is for when the worker stops during it. It does nothing if it isn't
 // running.
 func (s *TaskService) InterruptRun(runID string) error {

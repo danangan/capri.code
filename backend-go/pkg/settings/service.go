@@ -66,6 +66,10 @@ func (s *SettingsService) CheckUpdater() (bool, error) {
 	return s.UserConfigStore.ClaimUpdaterCheck(time.Now())
 }
 
+func (s *SettingsService) UpdateQuitWarning(qw QuitWarningConfig) error {
+	return s.UserConfigStore.SaveQuitWarning(qw)
+}
+
 func (s *SettingsService) UpdateAgent(agent AgentConfig) error {
 	return s.UserConfigStore.SaveAgent(agent)
 }
