@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ func testService(t *testing.T, now time.Time) *UsageService {
 	}
 	// The same format db.Now saves, for a run that starts on the day in UTC
 	at := func(day time.Time, hour int) string {
-		return day.Format("2006-01-02") + "T" + pad(hour) + ":00:00.000000+00:00"
+		return fmt.Sprintf("%sT%02d:00:00.000000+00:00", day.Format("2006-01-02"), hour)
 	}
 	longAgo := now.AddDate(0, 0, -10)
 	rows := []struct {
@@ -30,7 +31,7 @@ func testService(t *testing.T, now time.Time) *UsageService {
 		// Yesterday: a run
 		{`INSERT INTO runs (id, task_id, status, started_at, input_tokens, output_tokens)
 			VALUES ('r2', 't1', 'success', ?, 200, 20)`, []any{at(now.AddDate(0, 0, -1), 23)}},
-		// Older than the week, so only the total counts it
+		// Older than the week, so only the longer ranges and the total count it
 		{`INSERT INTO runs (id, task_id, status, started_at, input_tokens, output_tokens)
 			VALUES ('r3', 't1', 'success', ?, 1000, 100)`, []any{at(longAgo, 12)}},
 	}
@@ -42,13 +43,6 @@ func testService(t *testing.T, now time.Time) *UsageService {
 	service := NewUsageService(store)
 	service.Now = func() time.Time { return now }
 	return service
-}
-
-func pad(hour int) string {
-	if hour < 10 {
-		return "0" + string(rune('0'+hour))
-	}
-	return string(rune('0'+hour/10)) + string(rune('0'+hour%10))
 }
 
 func TestGetFillsTheDaysWithNoUseAndSumsTheTokens(t *testing.T) {

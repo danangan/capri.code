@@ -1,5 +1,6 @@
 import { type DayUsage, dayTotal } from '@/api'
 import { formatTokens } from '@/lib/tokens'
+import { cn } from '@/lib/utils'
 
 interface Props {
   days: DayUsage[]
@@ -22,8 +23,10 @@ const fullDate = (date: string) =>
     timeZone: 'UTC',
   })
 
-/** Every bar is this share of the tallest one, so a day with no use still shows. */
+/** A day with a few tokens still gets a bar you can see. */
 const MIN_HEIGHT = 0.02
+/** A day with no use keeps its place on the axis, as a line rather than a bar. */
+const ZERO_HEIGHT = '2px'
 
 /**
  * A bar for each day, oldest first, as tall as the tokens' share of the range's busiest
@@ -44,12 +47,17 @@ export function UsageChart({ days }: Props) {
       >
         {days.map((day, index) => {
           const total = totals[index]
-          const height = most > 0 && total > 0 ? Math.max(total / most, MIN_HEIGHT) : 0
+          const height =
+            total === 0 || most === 0 ? ZERO_HEIGHT : `${Math.max(total / most, MIN_HEIGHT) * 100}%`
           return (
             <div key={day.date} className="group relative flex h-full flex-1 flex-col justify-end">
               <div
-                className="bg-brand/80 group-hover:bg-brand w-full rounded-t-sm transition-colors"
-                style={{ height: `${height * 100}%` }}
+                aria-hidden
+                className={cn(
+                  'w-full rounded-t-sm transition-colors',
+                  total === 0 ? 'bg-border' : 'bg-brand/80 group-hover:bg-brand',
+                )}
+                style={{ height }}
               />
               <span className="bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 rounded-md px-2 py-1 text-xs whitespace-nowrap group-hover:block">
                 {fullDate(day.date)} · {formatTokens(total)}
