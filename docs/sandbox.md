@@ -1,6 +1,6 @@
 # The sandbox
 
-Every task run and every chat gets its own [Lima](https://lima-vm.io) VM. It's a fresh clone of a Debian 13 image that comes with Python, Go, Node.js, Rust and the usual build tools.
+Every task run and every chat gets its own [Lima](https://lima-vm.io) VM. It's a fresh clone of a Debian 13 image that comes with Python, Go, Node.js (with npm and pnpm), Rust and the usual build tools.
 
 Here's the deal:
 

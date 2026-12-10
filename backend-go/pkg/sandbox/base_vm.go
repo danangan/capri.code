@@ -35,7 +35,7 @@ func building() string {
 }
 
 const checkCommand = "set -e; test -e /etc/capri-sandbox; gcc --version; git --version; gh --version;" +
-	" python --version; pip --version; go version; node --version; npm --version;" +
+	" python --version; pip --version; go version; node --version; npm --version; pnpm --version;" +
 	" cargo --version; cargo clippy --version; rustfmt --version"
 
 func baseVMName() string {

@@ -217,9 +217,9 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 - The base VM name is `<namespace>-base-<sha256(base.yaml)[:8]>`, so editing the template triggers a rebuild.
 - Built once under an `flock` on `<data dir>/sandbox-base.lock`, because tasks, chats, and evals can need it at the same time.
-- Build steps: create `<namespace>-base-building`, start with a 30-minute timeout, run a check script (gcc, git, gh, python, pip, go, node, npm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
+- Build steps: create `<namespace>-base-building`, start with a 30-minute timeout, run a check script (gcc, git, gh, python, pip, go, node, npm, pnpm, cargo, clippy, rustfmt), stop, rename to the hashed name. On failure, delete the building VM.
 - After a successful build, older base VMs of the same namespace are deleted.
-- The template uses Debian 13 with `mounts: []` so Lima doesn't mount the home folder. Provisioning installs build tools, Python, Go, Node.js, and Rust, and writes `/etc/capri-sandbox` as a done marker so it doesn't reinstall on every boot.
+- The template uses Debian 13 with `mounts: []` so Lima doesn't mount the home folder. Provisioning installs build tools, Python, Go, Node.js with pnpm, and Rust, and writes `/etc/capri-sandbox` as a done marker so it doesn't reinstall on every boot.
 - `DiscardUnfinishedBuild()` deletes a leftover `<namespace>-base-building` if the process that was building it was killed.
 
 ### Workspace provider (sandbox off)

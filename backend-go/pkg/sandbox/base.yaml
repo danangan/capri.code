@@ -18,6 +18,9 @@ provision:
 
     GO_VERSION=1.27.4
     NODE_VERSION=26.14.0
+    PNPM_VERSION=12.28.0
+    # The npm package, which is the same for both architectures
+    PNPM_SHA256=2824a6f869598d8b1eb81bf41d99718bd12d8e4497970262832c502bfbc7b5f6
     RUST_VERSION=1.100.1
     RUSTUP_VERSION=1.29.3
 
@@ -78,6 +81,10 @@ provision:
     tar -C /usr/local --strip-components=1 --no-same-owner -xJf "$TMP/node.tar.xz" \
       --exclude='*/*.md' --exclude='*/LICENSE'
 
+    download "https://registry.npmjs.org/pnpm/-/pnpm-$PNPM_VERSION.tgz" \
+      "$PNPM_SHA256" "$TMP/pnpm.tgz"
+    npm install --global --no-audit --no-fund "$TMP/pnpm.tgz"
+
     download "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init" \
       "$RUSTUP_SHA256" "$TMP/rustup-init"
     chmod +x "$TMP/rustup-init"
@@ -85,8 +92,10 @@ provision:
       --default-toolchain "$RUST_VERSION" --component clippy --component rustfmt
     ln -sf /root/.cargo/bin/* /usr/local/bin/
 
-    # For what `cargo install` and `go install` add
-    echo 'export PATH="$PATH:/root/.cargo/bin:/root/go/bin"' \
-      > /etc/profile.d/capri-sandbox.sh
+    # For what `cargo install`, `go install` and `pnpm add --global` add
+    cat > /etc/profile.d/capri-sandbox.sh <<'PROFILE'
+    export PNPM_HOME=/root/.local/share/pnpm
+    export PATH="$PATH:/root/.cargo/bin:/root/go/bin:$PNPM_HOME"
+    PROFILE
 
     touch "$DONE"
