@@ -119,6 +119,11 @@ func TestUpgradeFromThePreviousRevision(t *testing.T) {
 		VALUES ('secret', 'KEY', 'One', 'encrypted', 'now', 'now')`); err != nil {
 		t.Fatalf("agent_secrets: %v", err)
 	}
+	var cacheTables int
+	if err := upgraded.DB.QueryRow(`SELECT count(*) FROM sqlite_master
+		WHERE type = 'table' AND name = 'cache'`).Scan(&cacheTables); err != nil || cacheTables != 1 {
+		t.Fatalf("cache tables = %d, %v", cacheTables, err)
+	}
 	if state, err := GetState(upgraded); err != nil || state != StateCurrent {
 		t.Fatalf("state = %v, %v", state, err)
 	}

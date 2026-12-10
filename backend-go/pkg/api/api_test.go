@@ -12,9 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/sandbox"
 	"github.com/danangan/capri/backend-go/pkg/security"
 	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
@@ -569,9 +571,9 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		Model    string `json:"model"`
 		Stream   bool   `json:"stream"`
 		Messages []struct {
-			Role    string `json:"role"`
-			Name    string `json:"name"`
-			Content any    `json:"content"`
+			Role       string `json:"role"`
+			ToolCallID string `json:"tool_call_id"`
+			Content    any    `json:"content"`
 		} `json:"messages"`
 		Tools []struct {
 			Function struct {
@@ -591,6 +593,14 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	if lastUser >= 0 {
 		prompt = text(body.Messages[lastUser].Content)
 	}
+	// [slow] replies once the request is cancelled, or after 10 seconds
+	if strings.Contains(prompt, "[slow]") {
+		select {
+		case <-request.Context().Done():
+			return
+		case <-time.After(10 * time.Second):
+		}
+	}
 	hasTool := lastUser >= 0 && lastUser+1 < len(body.Messages)
 	// [skill] searches, then loads what it found, then reports it
 	toolNames := make(map[string]bool, len(body.Tools))
@@ -602,10 +612,10 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		if message.Role != "tool" {
 			continue
 		}
-		switch message.Name {
-		case "find_skills":
+		switch message.ToolCallID {
+		case "call_find":
 			found = text(message.Content)
-		case "load_skills":
+		case "call_load":
 			loaded = text(message.Content)
 		}
 	}
@@ -694,6 +704,90 @@ func TestTasksOnlyTakeTheSchedulesTheFormOffers(t *testing.T) {
 	}, http.StatusUnprocessableEntity)
 }
 
+func TestDeletingChatsDeletesTheirSandboxes(t *testing.T) {
+	// limactl isn't found, so this never touches a real VM
+	t.Setenv("PATH", "")
+	t.Setenv("CAPRI_DATA_DIR", t.TempDir())
+	c, _ := newTestApp(t)
+	newChat := func() string {
+		c.mustStatus(http.MethodPost, "/chats", map[string]any{"message": "hello", "model": "test-model"}, http.StatusOK)
+		var page struct {
+			Items []map[string]any `json:"items"`
+		}
+		c.decode(http.MethodGet, "/chats", http.StatusOK, &page)
+		chatID := page.Items[0]["id"].(string)
+		folder := filepath.Join(sandbox.WorkspaceRoot(), chatID)
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, "notes.txt"), []byte("work"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return chatID
+	}
+
+	one, two := newChat(), newChat()
+	c.mustStatus(http.MethodDelete, "/chats/"+one, nil, http.StatusNoContent)
+	c.mustStatus(http.MethodPost, "/chats/bulk-delete", map[string]any{"ids": []string{two}}, http.StatusOK)
+	for _, chatID := range []string{one, two} {
+		if _, err := os.Stat(filepath.Join(sandbox.WorkspaceRoot(), chatID)); !os.IsNotExist(err) {
+			t.Errorf("chat %s's sandbox folder is still there: %v", chatID, err)
+		}
+	}
+}
+
+func TestDeletingAChatStopsItsReply(t *testing.T) {
+	t.Setenv("PATH", "")
+	t.Setenv("CAPRI_DATA_DIR", t.TempDir())
+	c, _ := newTestApp(t)
+
+	streamed := make(chan string, 1)
+	go func() {
+		response := c.request(http.MethodPost, "/chats", map[string]any{"message": "[slow]", "model": "test-model"})
+		defer response.Body.Close()
+		data, _ := io.ReadAll(response.Body)
+		streamed <- string(data)
+	}()
+	var chatID string
+	for deadline := time.Now().Add(5 * time.Second); chatID == "" && time.Now().Before(deadline); {
+		var page struct {
+			Items []map[string]any `json:"items"`
+		}
+		c.decode(http.MethodGet, "/chats", http.StatusOK, &page)
+		if len(page.Items) == 1 {
+			chatID = page.Items[0]["id"].(string)
+		} else {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if chatID == "" {
+		t.Fatal("the chat wasn't created")
+	}
+	folder := filepath.Join(sandbox.WorkspaceRoot(), chatID)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	c.mustStatus(http.MethodDelete, "/chats/"+chatID, nil, http.StatusNoContent)
+	// Deleting it again before the reply has ended
+	c.mustStatus(http.MethodPost, "/chats/bulk-delete", map[string]any{"ids": []string{chatID}}, http.StatusOK)
+	select {
+	case stream := <-streamed:
+		if strings.Contains(stream, "Stub reply") {
+			t.Fatalf("the reply finished instead of stopping:\n%s", stream)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reply didn't stop")
+	}
+	c.mustStatus(http.MethodGet, "/chats/"+chatID, nil, http.StatusNotFound)
+	// The reply deletes the sandbox as it ends, just after the stream closes
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(folder); os.IsNotExist(err) {
+			return
+		}
+	}
+	t.Fatal("the chat's sandbox folder is still there")
+}
 func TestPinChatsAndTasks(t *testing.T) {
 	c, _ := newTestApp(t)
 	c.mustStatus(http.MethodPost, "/chats", map[string]any{

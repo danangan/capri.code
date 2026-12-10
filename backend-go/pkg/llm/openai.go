@@ -92,10 +92,8 @@ func (c *OpenAIChat) requestMessage(message ChatMessage) map[string]any {
 		if message.Content == "" {
 			out["content"] = "(no output)"
 		}
+		// No name: it isn't part of a tool message, and some gateways reject it
 		out["tool_call_id"] = message.ToolCallID
-		if message.Name != "" {
-			out["name"] = message.Name
-		}
 	}
 	return out
 }
@@ -324,10 +322,11 @@ func (c *OpenAIChat) post(ctx context.Context, request completionRequest) (*http
 				Message string `json:"message"`
 			} `json:"error"`
 		}
+		detail := truncate(string(data), 300)
 		if json.Unmarshal(data, &payload) == nil && payload.Error.Message != "" {
-			return nil, fmt.Errorf("%s", payload.Error.Message)
+			detail = payload.Error.Message
 		}
-		return nil, fmt.Errorf("the LLM server returned HTTP %d: %s", response.StatusCode, truncate(string(data), 300))
+		return nil, fmt.Errorf("the LLM server (%s) returned HTTP %d for model %s: %s", req.URL.Host, response.StatusCode, c.Model, detail)
 	}
 	return response, nil
 }

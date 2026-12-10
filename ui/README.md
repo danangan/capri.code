@@ -56,6 +56,8 @@ The sidebar lists the five most recent chats and tasks. Use **Options** next to 
 
 Choose System, Light or Dark in the sidebar. It's saved in the app's `localStorage`, and also changes the title bar (see [theme.ts](src/lib/theme.ts)). The colors are in [index.css](src/index.css).
 
+The bottom of the sidebar shows the running backend's release version from `GET /healthz`. Source builds, which have no release version, show **Development build** instead.
+
 ## Skills
 
 Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. Skills are listed alphabetically, ten per page; **Search skills** matches their names and descriptions. After adding or removing a `SKILL.md`, choose **Rescan folders**: each skill shows when a scan last saw it, and a `SKILL.md` the last scan left out is listed above the folders, with the reason, until a scan picks it up.

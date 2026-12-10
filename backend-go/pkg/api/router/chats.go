@@ -39,6 +39,8 @@ type bulkDeleteChatRequest struct {
 }
 
 type bulkDeleteChatResult struct {
+	// Always empty, since deleting stops a reply in progress. Tasks' bulk delete keeps
+	// running ones, and the UI reads both the same way.
 	Kept []string `json:"kept"`
 }
 
@@ -242,30 +244,22 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			WriteValidation(w, "ids must have between 1 and 100 items")
 			return
 		}
-		kept := []string{}
 		seen := map[string]bool{}
 		for _, chatID := range body.IDs {
 			if seen[chatID] {
 				continue
 			}
 			seen[chatID] = true
-			_, err := service.DeleteChat(chatID)
-			if _, busy := err.(*chats.ChatBusyError); busy {
-				kept = append(kept, chatID)
-			} else if err != nil {
+			if _, err := service.DeleteChat(chatID); err != nil {
 				WriteError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		}
-		WriteJSON(w, http.StatusOK, bulkDeleteChatResult{Kept: kept})
+		WriteJSON(w, http.StatusOK, bulkDeleteChatResult{Kept: []string{}})
 	})
 
 	r.Handle(http.MethodDelete, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		deleted, err := service.DeleteChat(params["chat_id"])
-		if _, busy := err.(*chats.ChatBusyError); busy {
-			WriteError(w, http.StatusConflict, "Wait for the current reply to finish")
-			return
-		}
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return

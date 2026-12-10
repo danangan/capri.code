@@ -40,6 +40,7 @@ type KeyValueProvider interface {
 type GitHelper interface {
 	Request(method, url string, payload any) (any, error)
 	AuthCommand(args []string) ([]string, error)
+	IdentityCommand(args []string) []string
 	DefaultBranch(repo string) (string, error)
 }
 
