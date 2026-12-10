@@ -61,6 +61,7 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 			return err
 		}
 		becomingOneTime := task.Schedule != nil && fields.Schedule == nil
+		becomingScheduled := task.Schedule == nil && fields.Schedule != nil
 		disabled := task.Disabled
 		if fields.Disabled != nil {
 			disabled = *fields.Disabled
@@ -72,8 +73,17 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 			"title": task.Title, "instruction": task.Instruction, "system_prompt": task.SystemPrompt,
 			"repo": task.Repo, "repos": db.JSON(task.Repos), "base_branch": task.BaseBranch,
 			"model": task.Model, "timeout_minutes": task.TimeoutMinutes, "schedule": task.Schedule,
-			"timezone": task.Timezone, "disabled": task.Disabled,
+			"timezone": task.Timezone, "disabled": task.Disabled, "queued": task.Queued && !task.Disabled,
 		}
+		// Converting a one-time task to scheduled should behave like creating a
+		// scheduled task: not queued for an immediate run. This also prevents a
+		// disabled scheduled conversion from keeping a leftover queued flag.
+		if becomingScheduled {
+			updates["queued"] = false
+		}
+		// Converting a scheduled task to one-time should behave like creating a
+		// one-time task: queued for an immediate run when it never ran, so it
+		// doesn't end up derived as cancelled and unrunnable.
 		if becomingOneTime && !task.Queued {
 			var runs int64
 			if err := tx.Model(&Run{}).Where("task_id = ?", taskID).Count(&runs).Error; err != nil {
@@ -141,7 +151,7 @@ func (s *TaskStore) ListTasks(
 	if pinned != nil {
 		query = query.Where("pinned = ?", *pinned)
 	}
-	return db.GetPage[TaskWithStatus](query, "created_at DESC, rowid DESC", limit, offset)
+	return db.GetPage[TaskWithStatus](query, "updated_at DESC, created_at DESC, rowid DESC", limit, offset)
 }
 
 // SetPinned returns false if the task doesn't exist.

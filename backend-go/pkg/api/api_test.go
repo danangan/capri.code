@@ -412,11 +412,53 @@ func TestWorkerRunsLimit(t *testing.T) {
 
 	// A limit outside 1-5 is refused, and the saved one stays
 	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 0}, http.StatusUnprocessableEntity)
-	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 6}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 11}, http.StatusUnprocessableEntity)
 	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": -1}, http.StatusUnprocessableEntity)
 	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
 	if config.Worker.MaxConcurrentRuns != 3 {
 		t.Fatalf("max_concurrent_runs = %d after a refused change, want 3", config.Worker.MaxConcurrentRuns)
+	}
+}
+
+func TestUpdaterSettings(t *testing.T) {
+	c, _ := newTestApp(t)
+	var config struct {
+		Updater struct {
+			Enabled       bool    `json:"enabled"`
+			LastCheckedAt *string `json:"last_checked_at"`
+		} `json:"updater"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if !config.Updater.Enabled || config.Updater.LastCheckedAt != nil {
+		t.Fatalf("updater defaults = %+v, want enabled and never checked", config.Updater)
+	}
+
+	var claim struct {
+		Check bool `json:"check"`
+	}
+	c.decode(http.MethodPost, "/config/updater/check", http.StatusOK, &claim)
+	if !claim.Check {
+		t.Fatal("the first updater check wasn't claimed")
+	}
+	c.decode(http.MethodPost, "/config/updater/check", http.StatusOK, &claim)
+	if claim.Check {
+		t.Fatal("a second check on the same day was claimed")
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Updater.LastCheckedAt == nil {
+		t.Fatal("the daily check's timestamp wasn't saved")
+	}
+
+	c.mustStatus(http.MethodPut, "/config/updater", map[string]any{
+		"enabled": false, "last_checked_at": config.Updater.LastCheckedAt,
+	}, http.StatusNoContent)
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Updater.Enabled || config.Updater.LastCheckedAt != nil {
+		t.Fatalf("updater after it was disabled = %+v, want disabled with a fresh check", config.Updater)
+	}
+	c.decode(http.MethodPost, "/config/updater/check", http.StatusOK, &claim)
+	if claim.Check {
+		t.Fatal("a disabled updater claimed a check")
 	}
 }
 
@@ -881,5 +923,58 @@ func TestPinChatsAndTasks(t *testing.T) {
 	c.decode(http.MethodGet, "/tasks?pinned=true", http.StatusOK, &filtered)
 	if filtered.Total != 0 {
 		t.Fatalf("pinned tasks after deleting one = %+v", filtered)
+	}
+}
+
+func TestLLMConfigRejectsWhitespaceOnlyAPIKey(t *testing.T) {
+	c, _ := newTestApp(t)
+
+	var before struct {
+		LLM *struct {
+			APIURL string `json:"api_url"`
+		} `json:"llm"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &before)
+	if before.LLM == nil {
+		t.Fatal("llm not configured before test")
+	}
+
+	response := c.request(http.MethodPut, "/config/llm", map[string]any{
+		"api_url": "https://api.example.com/v1",
+		"api_key": "   ",
+	})
+	defer response.Body.Close()
+	body, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422: %s", response.StatusCode, body)
+	}
+
+	var after struct {
+		LLM *struct {
+			APIURL string `json:"api_url"`
+		} `json:"llm"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &after)
+	if after.LLM == nil || after.LLM.APIURL != before.LLM.APIURL {
+		t.Fatalf("llm config changed after rejected update: before=%+v after=%+v", before.LLM, after.LLM)
+	}
+}
+
+func TestLLMConfigAcceptsTrimmedAPIKey(t *testing.T) {
+	c, _ := newTestApp(t)
+
+	c.mustStatus(http.MethodPut, "/config/llm", map[string]any{
+		"api_url": "https://api.example.com/v1",
+		"api_key": "  sk-test  ",
+	}, http.StatusNoContent)
+
+	var cfg struct {
+		LLM *struct {
+			APIURL string `json:"api_url"`
+		} `json:"llm"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &cfg)
+	if cfg.LLM == nil || cfg.LLM.APIURL != "https://api.example.com/v1" {
+		t.Fatalf("config = %+v", cfg.LLM)
 	}
 }

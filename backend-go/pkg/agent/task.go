@@ -41,6 +41,7 @@ func NewTaskAgent(
 	history []llm.ChatMessage,
 	agentTools []ToolBinding,
 	secrets []SecretEnv,
+	secretMetas []SecretMeta,
 ) *TaskAgent {
 	repo := ""
 	if len(repos) > 0 {
@@ -86,6 +87,7 @@ func NewTaskAgent(
 
 	context := AgentContextScope(taskID, repo, gitHelper, sandboxProvider, nil)
 	context.Secrets = secrets
+	context.SecretMetas = secretMetas
 	return &TaskAgent{
 		TaskID: taskID, Repo: repo, Repos: repos, Instruction: instruction,
 		Messages: messages, Logged: logged, SystemPrompt: fullPrompt, Context: context,

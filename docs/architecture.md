@@ -32,7 +32,7 @@ flowchart TB
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent while the app is open. On quit, sends both SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
 | API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations, secrets and skills, plus the read-only token usage, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
-| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 5). Continues interrupted runs first, after deleting their sandboxes. |
+| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 10). Continues interrupted runs first, after deleting their sandboxes. |
 | Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
 | Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
 | Sandbox | [pkg/sandbox](../backend-go/pkg/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
@@ -53,7 +53,7 @@ Everything capri stores lives under one root, `DataDir` in [config.go](../backen
 
 - The API and worker are separate processes sharing one SQLite file.
 - One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/pkg/worker/process_lock.go)).
-- Task runs at once, up to `Settings → General`'s **Tasks at once**, from 1 to 5 (`worker.max_concurrent_runs`). Chat replies run at the same time as them and as each other, each with its own VM.
+- Task runs at once, up to `Settings → General`'s **Tasks at once**, from 1 to 10 (`worker.max_concurrent_runs`). Chat replies run at the same time as them and as each other, each with its own VM.
 - The worker starts another run as soon as one ends, until it reaches the limit, and scans every 60 seconds when there's nothing to start. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another. The limit is read for each run, so a change applies to the next one.
 - On SIGTERM, the worker marks its runs `interrupted`, cancels the agents' contexts and exits. Ctrl-C lets the runs in progress finish.
 - On SIGTERM, the API saves replies in progress as `interrupted`, then waits up to 5 seconds for their streams. The UI offers `Retry`, which sends the message again.

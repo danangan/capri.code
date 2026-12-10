@@ -1,11 +1,13 @@
-// Package settings stores the user's LLM, GitHub, sandbox, agent and worker settings.
+// Package settings stores the user's application settings.
 package settings
+
+import "time"
 
 // How many task runs the worker does at once. Runs beyond it wait for one to end.
 const (
 	DefaultMaxConcurrentRuns = 1
 	MinMaxConcurrentRuns     = 1
-	MaxMaxConcurrentRuns     = 5
+	MaxMaxConcurrentRuns     = 10
 )
 
 type LLMConfig struct {
@@ -30,6 +32,11 @@ type SandboxConfig struct {
 	Enabled bool `json:"enabled"`
 }
 
+type UpdaterConfig struct {
+	Enabled       bool       `json:"enabled"`
+	LastCheckedAt *time.Time `json:"last_checked_at"`
+}
+
 type AgentConfig struct {
 	DefaultModel   *string        `json:"default_model"`
 	ContextWindows map[string]int `json:"context_windows"`
@@ -46,6 +53,7 @@ type UserConfig struct {
 	Sandbox SandboxConfig `json:"sandbox"`
 	Agent   AgentConfig   `json:"agent"`
 	Worker  WorkerConfig  `json:"worker"`
+	Updater UpdaterConfig `json:"updater"`
 }
 
 func DefaultUserConfig() UserConfig {
@@ -53,6 +61,7 @@ func DefaultUserConfig() UserConfig {
 		Sandbox: SandboxConfig{Enabled: true},
 		Agent:   AgentConfig{ContextWindows: map[string]int{}},
 		Worker:  WorkerConfig{MaxConcurrentRuns: DefaultMaxConcurrentRuns},
+		Updater: UpdaterConfig{Enabled: true},
 	}
 }
 

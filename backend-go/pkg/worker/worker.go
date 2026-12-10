@@ -278,9 +278,22 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	if err != nil {
 		return nil, err
 	}
-	secrets, err := agent_secret.NewAgentSecretService(secretStore).Environment()
+	secretService := agent_secret.NewAgentSecretService(secretStore)
+	secrets, err := secretService.Environment()
 	if err != nil {
 		return nil, err
+	}
+	secretRows, err := secretService.ListSecrets()
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for _, secret := range secrets {
+		set[secret.Name] = true
+	}
+	secretMetas := make([]agent.SecretMeta, 0, len(secretRows))
+	for _, row := range secretRows {
+		secretMetas = append(secretMetas, agent.SecretMeta{Name: row.Name, Description: row.Description, SetInEnv: set[row.Name]})
 	}
 	skillStore, err := skills.NewSkillStore(path)
 	if err != nil {
@@ -292,7 +305,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	}
 	chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, *run.Model)
 	agentTools := tools.CreateTaskTools(
-		chatModel, contextWindow, integrations, skillList,
+		chatModel, contextWindow, integrations, skillList, secretMetas,
 		&tasks.RunContextTools{TaskService: w.TaskService, RunID: run.ID},
 	)
 	gitHelper := git.NewGitHubHelper(userConfigStore.GetGitHub, w.Config.GitHubAuthorName, w.Config.GitHubAuthorEmail)
@@ -301,7 +314,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 		run.ID, *run.Model, run.Repos, run.Instruction, llmConfig, contextWindow,
 		gitHelper, sandboxProvider, run.SystemPrompt, w.Config.Debug,
 		"https://github.com", "https://api.github.com", integrations, skillList,
-		run.History, agentTools, secrets,
+		run.History, agentTools, secrets, secretMetas,
 	), nil
 }
 

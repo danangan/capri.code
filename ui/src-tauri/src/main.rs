@@ -23,6 +23,9 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         // The skills page's folder picker
         .plugin(tauri_plugin_dialog::init())
+        // Signed release checks, installation and relaunching after the user confirms
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let state = AppState {
                 sidecars: vec![Box::new(Api::new()?), Box::new(Worker)],

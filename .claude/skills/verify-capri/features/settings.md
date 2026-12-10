@@ -11,7 +11,7 @@ A user can set up the LLM server without its saved key being shown again, and is
 - `settings-sandbox` warns about turning off the sandbox.
 - `settings-github` saves a GitHub token without showing it again.
 - `settings-agent` saves the default model that new chats and tasks start with while the LLM server lists it.
-- `settings-worker` saves how many task runs happen at once, from 1 to 5.
+- `settings-worker` saves how many task runs happen at once, from 1 to 10.
 
 ## How to get to it (user POV)
 

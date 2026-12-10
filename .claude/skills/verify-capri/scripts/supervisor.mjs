@@ -312,6 +312,21 @@ function createCommands(page, apiUrl, state) {
       await page.getByText(text, { exact: true }).filter({ visible: true }).click()
       return page.url()
     },
+    // Drags a link onto another with the mouse, as a user would, such as a pinned item
+    // Holding over the target first, as people often do, lets the page refresh mid-drag
+    drag: async (from, to, hold) => {
+      const link = (name) => page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+      const source = await link(from).boundingBox()
+      const target = await link(to).boundingBox()
+      if (!source || !target) throw new Error('Both links must be visible')
+      await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 })
+      if (hold) await page.waitForTimeout(seconds(hold))
+      await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2 + 1)
+      await page.mouse.up()
+      return `dragged ${from} onto ${to}`
+    },
     open: async (text) => {
       await page.getByRole('main').getByRole('link').filter({ hasText: text }).click()
       return page.url()

@@ -1,12 +1,13 @@
-import { CalendarClock, Coins, FolderGit2, Pencil, Sparkles, Timer } from 'lucide-react'
+import { CalendarClock, Coins, FolderGit2, Pencil, Pin, PinOff, Sparkles, Timer } from 'lucide-react'
 import { useCallback, useEffect, type ReactNode } from 'react'
-import { getTask, isUnfinished, listModels, type Task } from '@/api'
+import { getTask, isUnfinished, listModels, pinTask, unpinTask, type Task } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { editTaskHref } from '@/hooks/useHashRoute'
+import { useAction } from '@/hooks/useAction'
 import { usePolling } from '@/hooks/usePolling'
 import { describeCron } from '@/lib/schedule'
 import { formatTokens } from '@/lib/tokens'
@@ -69,6 +70,14 @@ interface DetailsProps {
 function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
   const finished = task.status === 'failed' || task.status === 'cancelled' || task.status === 'success'
   const running = task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
+  const { pending: pinning, error: pinError, run: runPin } = useAction()
+
+  function togglePin() {
+    runPin(async () => {
+      await (task.pinned ? unpinTask(task.id) : pinTask(task.id))
+      await onChanged()
+    })
+  }
 
   return (
     <section className="grid min-w-0 gap-5" aria-label="Details">
@@ -112,6 +121,17 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
             <a href={editTaskHref(task.id)}>
               <Pencil /> Edit
             </a>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pinning}
+            aria-pressed={task.pinned}
+            aria-label={task.pinned ? 'Unpin task' : 'Pin task'}
+            title={task.pinned ? 'Unpin task' : 'Pin task'}
+            onClick={togglePin}
+          >
+            {task.pinned ? <PinOff /> : <Pin />} {task.pinned ? 'Pinned' : 'Pin'}
           </Button>
           <TaskOptions key={task.id} task={task} onDeleted={onDeleted} />
         </div>
@@ -170,6 +190,7 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
           </p>
         </details>
       )}
+      {pinError && <ErrorAlert>{pinError}</ErrorAlert>}
       {error && <ErrorAlert>Refresh failed: {error}</ErrorAlert>}
     </section>
   )

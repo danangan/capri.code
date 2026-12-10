@@ -3,6 +3,7 @@ package settings
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestMaxConcurrentRunsIsSavedAndDefaultsToOne(t *testing.T) {
@@ -36,7 +37,7 @@ func TestMaxConcurrentRunsIsSavedAndDefaultsToOne(t *testing.T) {
 // A database from a version without the setting, or one someone edited by hand, falls
 // back to one run at a time instead of stopping the worker.
 func TestMaxConcurrentRunsFallsBackWhenItIsNotValid(t *testing.T) {
-	for _, saved := range []string{`{}`, `{"max_concurrent_runs":0}`, `{"max_concurrent_runs":9}`, `{"max_concurrent_runs":-2}`} {
+	for _, saved := range []string{`{}`, `{"max_concurrent_runs":0}`, `{"max_concurrent_runs":11}`, `{"max_concurrent_runs":-2}`} {
 		path := filepath.Join(t.TempDir(), "settings.db")
 		store, err := OpenUserConfigStore(path)
 		if err != nil {
@@ -55,9 +56,59 @@ func TestMaxConcurrentRunsFallsBackWhenItIsNotValid(t *testing.T) {
 }
 
 func TestValidMaxConcurrentRuns(t *testing.T) {
-	for runs, want := range map[int]bool{-1: false, 0: false, 1: true, 3: true, 5: true, 6: false} {
+	for runs, want := range map[int]bool{-1: false, 0: false, 1: true, 5: true, 10: true, 11: false} {
 		if got := ValidMaxConcurrentRuns(runs); got != want {
 			t.Errorf("ValidMaxConcurrentRuns(%d) = %v, want %v", runs, got, want)
 		}
+	}
+}
+
+func TestUpdaterDefaultsOnAndItsCheckIsOnceADay(t *testing.T) {
+	store, err := OpenUserConfigStore(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !store.Get().Updater.Enabled {
+		t.Fatal("updater is disabled before it's ever saved")
+	}
+
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		at   time.Time
+		want bool
+	}{
+		{now, true},
+		{now, false},
+		{now.Add(23*time.Hour + 59*time.Minute), false},
+		{now.Add(24 * time.Hour), true},
+	} {
+		claimed, err := store.ClaimUpdaterCheck(test.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if claimed != test.want {
+			t.Errorf("check at %s = %v, want %v", test.at, claimed, test.want)
+		}
+	}
+	if got := store.Get().Updater.LastCheckedAt; got == nil || !got.Equal(now.Add(24*time.Hour)) {
+		t.Errorf("last check = %v, want %v", got, now.Add(24*time.Hour))
+	}
+
+	// Saving another section doesn't turn updates back on or reset their daily check.
+	if err := store.SaveUpdater(UpdaterConfig{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveSandbox(SandboxConfig{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if store.Get().Updater.Enabled {
+		t.Fatal("a disabled updater was turned on")
+	}
+	claimed, err := store.ClaimUpdaterCheck(now.Add(100 * 24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claimed {
+		t.Fatal("a disabled updater claimed a check")
 	}
 }

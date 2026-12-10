@@ -65,7 +65,8 @@ func SecretsPrompt(secrets []SecretEnv) string {
 }
 
 // SecretsPromptFor names the variables only when the sandbox's commands get them, which
-// the workspace provider's don't.
+// the workspace provider's don't. It also tells the agent to discover secrets with
+// list_secrets before claiming one is missing when secrets are saved.
 func SecretsPromptFor(provider SandboxProvider, secrets []SecretEnv) string {
 	if _, ok := provider.(KeyValueProvider); !ok {
 		return ""

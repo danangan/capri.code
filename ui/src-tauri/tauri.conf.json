@@ -17,7 +17,8 @@
         "width": 1200,
         "height": 800,
         "minWidth": 480,
-        "minHeight": 600
+        "minHeight": 600,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -42,5 +43,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFNDA3RDU4ODVCQkE3RkMKUldUOHA3dUZXSDFBdmk2QTcvSTR6U2FOeEpxZHhvUnhBQ2hKWGpKRkJYWnpVUllnVnVSWXlKNEcK",
+      "endpoints": [
+        "https://github.com/danangan/capri.code/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }
