@@ -36,6 +36,11 @@ export interface AgentConfig {
   context_windows: Record<string, number>
 }
 
+export interface WorkerConfig {
+  /** How many task runs happen at once, from 1 to 5 */
+  max_concurrent_runs: number
+}
+
 export interface ContextWindows {
   /** What the LLM server reports, in tokens. The key "*" applies to every model. */
   detected: Record<string, number>
@@ -48,6 +53,7 @@ export interface UserConfig {
   github: GitHubConfig | null
   sandbox: SandboxConfig
   agent: AgentConfig
+  worker: WorkerConfig
 }
 
 export const getConfig = () => request<UserConfig>('/config')
@@ -63,6 +69,9 @@ export const updateSandboxConfig = (config: SandboxConfig) =>
 
 export const updateAgentConfig = (config: AgentConfig) =>
   request<void>('/config/agent', { method: 'PUT', body: JSON.stringify(config) })
+
+export const updateWorkerConfig = (config: WorkerConfig) =>
+  request<void>('/config/worker', { method: 'PUT', body: JSON.stringify(config) })
 
 export const listModels = () => request<ModelList>('/models')
 

@@ -32,12 +32,12 @@ flowchart TB
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent while the app is open. On quit, sends both SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
 | API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations, secrets and skills, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
-| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, one at a time. Continues interrupted runs first, after deleting their sandboxes. |
+| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 5). Continues interrupted runs first, after deleting their sandboxes. |
 | Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
 | Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
 | Sandbox | [pkg/sandbox](../backend-go/pkg/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
 | Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
-| Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent. Secrets encrypted at rest. |
+| Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent, worker. Secrets encrypted at rest. |
 | API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
 | Secrets | [pkg/agent_secret](../backend-go/pkg/agent_secret) | Values saved under `Settings → Secrets`, each named like an environment variable, with an encrypted value. Only added and changed here; nothing hands them to the sandbox yet. |
 | Skills | [pkg/skills](../backend-go/pkg/skills) | Indexes the `SKILL.md` files in folders the user picks. The agent lists, searches and reads them with `list_all_skills`, `find_skills` and `load_skills`. |
@@ -52,9 +52,9 @@ Everything capri stores lives under one root, `DataDir` in [config.go](../backen
 
 - The API and worker are separate processes sharing one SQLite file.
 - One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/pkg/worker/process_lock.go)).
-- One task run at a time. Chat replies run at the same time as it and as each other, each with its own VM.
-- The worker scans every 60 seconds when idle. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another.
-- On SIGTERM, the worker marks its run `interrupted`, cancels the agent's context and exits. Ctrl-C lets the worker's current run finish.
+- Task runs at once, up to `Settings → General`'s **Tasks at once**, from 1 to 5 (`worker.max_concurrent_runs`). Chat replies run at the same time as them and as each other, each with its own VM.
+- The worker starts another run as soon as one ends, until it reaches the limit, and scans every 60 seconds when there's nothing to start. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another. The limit is read for each run, so a change applies to the next one.
+- On SIGTERM, the worker marks its runs `interrupted`, cancels the agents' contexts and exits. Ctrl-C lets the runs in progress finish.
 - On SIGTERM, the API saves replies in progress as `interrupted`, then waits up to 5 seconds for their streams. The UI offers `Retry`, which sends the message again.
 - On startup the worker deletes sandboxes left by unfinished runs. Cancelling ones end as cancelled. Running ones, left by a crash, become `interrupted`. Interrupted runs continue first, in the same run, from the messages saved after each step, with a note that the sandbox was replaced. A run interrupted more than 3 times fails.
 

@@ -47,3 +47,46 @@ func TestRunUsageAddsUpAndTheTaskSumsItsRuns(t *testing.T) {
 		t.Errorf("task usage = %+v, %v", task, err)
 	}
 }
+
+// TestStartNextRunStartsAnotherRunWhenOneIsGoing is what lets the worker do several runs
+// at once: a run in progress doesn't stop another task from starting.
+func TestStartNextRunStartsAnotherRunWhenOneIsGoing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tasks.db")
+	taskStore, err := NewTaskStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewTaskService(taskStore, runStore)
+	service.ContextWindow = func(string) int { return 32768 }
+	model := "m"
+	for range 3 {
+		if _, err := service.CreateTask(TaskDTO{Instruction: "Do it", Model: &model, TimeoutMinutes: 5}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	started := map[string]bool{}
+	for range 3 {
+		run, err := service.StartNextRun()
+		if err != nil || run == nil {
+			t.Fatalf("start = %v, %v", run, err)
+		}
+		started[run.ID] = true
+	}
+	if len(started) != 3 {
+		t.Fatalf("started %d runs, want 3: %+v", len(started), started)
+	}
+	// Nothing else is startable while the three are going
+	if run, err := service.StartNextRun(); err != nil || run != nil {
+		t.Fatalf("a fourth run started: %+v, %v", run, err)
+	}
+	for id := range started {
+		if err := service.FinishRun(id, RunSuccess, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

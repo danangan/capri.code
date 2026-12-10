@@ -34,23 +34,42 @@ const stopCheckSeconds = 1
 // worker crash
 const maxInterruptions = 3
 
-// Worker does due and pending runs one at a time, in a goroutine. One worker at a time.
+// Worker does due and pending runs at the same time, up to the user's limit, each in a
+// goroutine. One worker at a time.
 type Worker struct {
 	TaskService    *tasks.TaskService
 	Config         config.Config
 	DiscardSandbox func(string)
 
-	stopping  atomic.Bool
-	current   string
+	stopping atomic.Bool
+	// A run in progress, and the cancel of its context
+	current   map[string]context.CancelFunc
 	currentMu sync.Mutex
-	cancel    context.CancelFunc
+	// Gets an item when a run ends, so another one can start at once
+	ended chan struct{}
 }
 
 func NewWorker(taskService *tasks.TaskService, configuration config.Config) *Worker {
 	return &Worker{
 		TaskService: taskService, Config: configuration,
 		DiscardSandbox: func(id string) { sandbox.DiscardSandbox(id) },
+		current:        map[string]context.CancelFunc{},
+		ended:          make(chan struct{}, 1),
 	}
+}
+
+// MaxConcurrentRuns is how many runs the worker does at once, from the latest settings.
+func (w *Worker) MaxConcurrentRuns() int {
+	configuration, err := settings.OpenUserConfigStore(w.Config.DatabasePath)
+	if err != nil {
+		log.Printf("Could not read the run limit, so the worker does one run at a time: %v", err)
+		return settings.DefaultMaxConcurrentRuns
+	}
+	runs := configuration.Get().Worker.MaxConcurrentRuns
+	if !settings.ValidMaxConcurrentRuns(runs) {
+		return settings.DefaultMaxConcurrentRuns
+	}
+	return runs
 }
 
 // Start returns once stopped. Ctrl-C lets the current run finish. SIGTERM interrupts it,
@@ -76,7 +95,7 @@ func (w *Worker) Start() error {
 			if sig == syscall.SIGTERM {
 				w.terminate()
 			} else {
-				w.stopping.Store(true)
+				w.Stop()
 			}
 		}
 	}()
@@ -100,35 +119,53 @@ func (w *Worker) Start() error {
 	return nil
 }
 
+// Stop ends the worker after the runs in progress, so they finish instead of being
+// interrupted. Ctrl-C does the same.
+func (w *Worker) Stop() {
+	w.stopping.Store(true)
+}
+
 // DoRun stops at the agent's next step if the run is cancelled or passes its timeout. A
 // command or LLM call that's running finishes first. A continued run gets its whole
 // timeout again.
 func (w *Worker) DoRun(run *tasks.RunDTO) {
-	w.currentMu.Lock()
-	w.current = run.ID
-	w.currentMu.Unlock()
-	defer func() {
-		w.currentMu.Lock()
-		w.current = ""
-		w.currentMu.Unlock()
-	}()
-	w.doRun(run)
+	ctx, cancel := w.track(run.ID)
+	defer w.untrack(run.ID, cancel)
+	w.doRun(ctx, cancel, run)
 }
 
-func (w *Worker) doRun(run *tasks.RunDTO) {
-	deadline := time.Now().Add(time.Duration(run.TimeoutMinutes) * time.Minute)
-	var stoppedBy *tasks.RunStatus
-
+// track counts the run as in progress before it does anything, so the next scan counts
+// it and stopping the worker cancels it.
+func (w *Worker) track(runID string) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.currentMu.Lock()
-	w.cancel = cancel
+	w.current[runID] = cancel
 	w.currentMu.Unlock()
-	defer func() {
-		w.currentMu.Lock()
-		w.cancel = nil
-		w.currentMu.Unlock()
-		cancel()
-	}()
+	return ctx, cancel
+}
+
+func (w *Worker) untrack(runID string, cancel context.CancelFunc) {
+	w.currentMu.Lock()
+	delete(w.current, runID)
+	w.currentMu.Unlock()
+	cancel()
+	// So runTasks starts another task at once, instead of at its next scan
+	select {
+	case w.ended <- struct{}{}:
+	default:
+	}
+}
+
+// Running is how many runs are in progress.
+func (w *Worker) Running() int {
+	w.currentMu.Lock()
+	defer w.currentMu.Unlock()
+	return len(w.current)
+}
+
+func (w *Worker) doRun(ctx context.Context, cancel context.CancelFunc, run *tasks.RunDTO) {
+	deadline := time.Now().Add(time.Duration(run.TimeoutMinutes) * time.Minute)
+	var stoppedBy *tasks.RunStatus
 
 	isStopping := func() bool {
 		if time.Now().After(deadline) {
@@ -258,15 +295,21 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 
 func (w *Worker) terminate() {
 	w.currentMu.Lock()
-	runID := w.current
-	cancel := w.cancel
+	ids := make([]string, 0, len(w.current))
+	cancels := make([]context.CancelFunc, 0, len(w.current))
+	for runID, cancel := range w.current {
+		ids = append(ids, runID)
+		if cancel != nil {
+			cancels = append(cancels, cancel)
+		}
+	}
 	w.currentMu.Unlock()
-	if runID != "" {
+	for _, runID := range ids {
 		if err := w.TaskService.InterruptRun(runID); err != nil {
 			log.Printf("Could not mark run %s as interrupted: %v", runID, err)
 		}
 	}
-	if cancel != nil {
+	for _, cancel := range cancels {
 		cancel()
 	}
 	w.stopping.Store(true)
@@ -293,8 +336,23 @@ func (w *Worker) recoverRuns() error {
 	return w.TaskService.RecoverRuns(maxInterruptions)
 }
 
+// runTasks starts runs until the limit, then starts another as each one ends. It returns
+// once the runs in progress have, when the worker is stopping, so what they leave behind
+// is cleaned up before the process exits.
 func (w *Worker) runTasks() {
+	var active sync.WaitGroup
+	// The runs in progress finish before a stop, so none is left half done
+	defer func() {
+		if w.Running() > 0 {
+			active.Wait()
+		}
+	}()
 	for !w.stopping.Load() {
+		if w.Running() >= w.MaxConcurrentRuns() {
+			// A run ends, freeing a slot, or the scan looks again for a new task
+			w.waitUntil(time.Now().Add(scanSeconds*time.Second), w.ended)
+			continue
+		}
 		run, err := w.TaskService.StartNextRun()
 		if err != nil {
 			// Otherwise, this goroutine would stop and no task would run again
@@ -302,12 +360,33 @@ func (w *Worker) runTasks() {
 			run = nil
 		}
 		if run != nil {
-			w.DoRun(run)
+			ctx, cancel := w.track(run.ID)
+			active.Add(1)
+			go func() {
+				defer active.Done()
+				defer w.untrack(run.ID, cancel)
+				w.doRun(ctx, cancel, run)
+			}()
 			continue
 		}
-		nextScan := time.Now().Add(scanSeconds * time.Second)
-		for !w.stopping.Load() && time.Now().Before(nextScan) {
-			time.Sleep(stopCheckSeconds * time.Second)
+		// Nothing else is ready. A new task waits for the next scan, or for a run to end
+		w.waitUntil(time.Now().Add(scanSeconds*time.Second), w.ended)
+	}
+}
+
+// waitUntil waits for until, the worker stopping, or a value on freed.
+func (w *Worker) waitUntil(until time.Time, freed chan struct{}) {
+	timeout := time.NewTimer(time.Until(until))
+	defer timeout.Stop()
+	check := time.NewTicker(stopCheckSeconds * time.Second)
+	defer check.Stop()
+	for !w.stopping.Load() {
+		select {
+		case <-freed:
+			return
+		case <-check.C:
+		case <-timeout.C:
+			return
 		}
 	}
 }

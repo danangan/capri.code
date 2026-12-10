@@ -24,11 +24,20 @@ type agentConfig struct {
 	ContextWindows map[string]int `json:"context_windows"`
 }
 
+type workerConfig struct {
+	MaxConcurrentRuns int `json:"max_concurrent_runs"`
+}
+
+type workerConfigUpdate struct {
+	MaxConcurrentRuns int `json:"max_concurrent_runs"`
+}
+
 type userConfigPublic struct {
 	LLM     *llmConfigPublic `json:"llm"`
 	GitHub  any              `json:"github"`
 	Sandbox sandboxConfig    `json:"sandbox"`
 	Agent   agentConfig      `json:"agent"`
+	Worker  workerConfig     `json:"worker"`
 }
 
 type llmConfigUpdate struct {
@@ -125,6 +134,22 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
+	r.Handle(http.MethodPut, "/config/worker", func(w http.ResponseWriter, request *http.Request, params Params) {
+		var body workerConfigUpdate
+		if !DecodeJSON(w, request, &body) {
+			return
+		}
+		if err := service.UpdateWorker(settings.WorkerConfig{MaxConcurrentRuns: body.MaxConcurrentRuns}); err != nil {
+			if settingsError, ok := err.(*settings.SettingsError); ok {
+				WriteValidation(w, settingsError.Message)
+				return
+			}
+			WriteError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	r.Handle(http.MethodPut, "/config/agent", func(w http.ResponseWriter, request *http.Request, params Params) {
 		var body agentConfigUpdate
 		if !DecodeJSON(w, request, &body) {
@@ -156,6 +181,7 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 	public := userConfigPublic{
 		Sandbox: sandboxConfig{Enabled: config.Sandbox.Enabled},
 		Agent:   agentConfig{DefaultModel: config.Agent.DefaultModel, ContextWindows: config.Agent.ContextWindows},
+		Worker:  workerConfig{MaxConcurrentRuns: config.Worker.MaxConcurrentRuns},
 	}
 	if public.Agent.ContextWindows == nil {
 		public.Agent.ContextWindows = map[string]int{}
