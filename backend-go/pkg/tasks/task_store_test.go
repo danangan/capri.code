@@ -405,3 +405,39 @@ func TestUpdateTaskConvertingOneTimeToScheduledStillWorks(t *testing.T) {
 		t.Fatalf("after update: status=%s queued=%v schedule=%v next=%v", task.Status, task.Queued, task.Schedule, task.NextRunAt)
 	}
 }
+
+// An empty time zone is stored as UTC, like a missing one, on create and on update.
+func TestEmptyTimezoneIsStoredAsUTC(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule := "0 9 * * *"
+	taskID, err := store.CreateTask(TaskDTO{
+		Instruction: "Daily", Schedule: &schedule, Timezone: strPtr(""), TimeoutMinutes: 5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Timezone == nil || *task.Timezone != "UTC" || task.NextRunAt == nil {
+		t.Fatalf("created task = %+v", task)
+	}
+
+	changed, err := store.UpdateTask(taskID, TaskDTO{
+		Instruction: "Daily", Schedule: &schedule, Timezone: strPtr(""), TimeoutMinutes: 5,
+	})
+	if err != nil || !changed {
+		t.Fatalf("update = %v, %v", changed, err)
+	}
+	task, err = store.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Timezone == nil || *task.Timezone != "UTC" || task.NextRunAt == nil {
+		t.Fatalf("updated task = %+v", task)
+	}
+}

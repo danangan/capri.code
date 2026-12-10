@@ -283,11 +283,7 @@ func nextRunAt(schedule, timezone *string, disabled bool) (*string, error) {
 	if schedule == nil || disabled {
 		return nil, nil
 	}
-	zone := "UTC"
-	if timezone != nil {
-		zone = *timezone
-	}
-	value, err := NextRun(*schedule, zone, nil)
+	value, err := NextRun(*schedule, NormalizeTimezone(timezone), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -314,10 +310,7 @@ func setEditable(task *Task, fields TaskDTO) {
 	task.Schedule = fields.Schedule
 	task.Timezone = nil
 	if fields.Schedule != nil {
-		zone := "UTC"
-		if fields.Timezone != nil {
-			zone = *fields.Timezone
-		}
+		zone := NormalizeTimezone(fields.Timezone)
 		task.Timezone = &zone
 	}
 }

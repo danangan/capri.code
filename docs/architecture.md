@@ -114,7 +114,7 @@ Standalone tables: `user_config`, `api_integrations`, `skill_folders`, `skills`,
 | `model` | `NULL` means the LLM server's default at run time. |
 | `timeout_minutes` | Default 15, max 720. |
 | `queued` | 1 when a one-time or retry run is waiting. |
-| `schedule`, `timezone`, `next_run_at` | Cron, IANA zone, and the next due time. `NULL` schedule means one-time. |
+| `schedule`, `timezone`, `next_run_at` | Cron, IANA zone, and the next due time. `NULL` schedule means one-time. A scheduled task always has a zone: a request that sends none, or an empty string, stores `UTC`. |
 
 A task has no stored status. It is derived at read time from its latest run: `queued` means pending, otherwise the newest run's status, otherwise scheduled or cancelled.
 

@@ -57,6 +57,21 @@ func TestCheckTimezone(t *testing.T) {
 	}
 }
 
+func TestNormalizeTimezone(t *testing.T) {
+	for _, timezone := range []*string{nil, strPtr("")} {
+		if got := NormalizeTimezone(timezone); got != "UTC" {
+			t.Fatalf("NormalizeTimezone(%v) = %q, want UTC", timezone, got)
+		}
+	}
+	if got := NormalizeTimezone(strPtr("Asia/Jakarta")); got != "Asia/Jakarta" {
+		t.Fatalf("NormalizeTimezone = %q", got)
+	}
+	// Whitespace is left for CheckTimezone to reject
+	if _, err := CheckTimezone(NormalizeTimezone(strPtr("   "))); err == nil {
+		t.Fatal("a whitespace-only time zone was accepted")
+	}
+}
+
 // Tasks saved before CheckCron rejected weekday steps still run every 2 weeks
 func TestNextRunBiweekly(t *testing.T) {
 	// 2026-01-01 is a Thursday. The first Monday is the 5th, then the 19th.

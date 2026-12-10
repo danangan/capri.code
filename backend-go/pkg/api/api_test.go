@@ -767,6 +767,66 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 	_, _ = io.WriteString(w, "data: [DONE]\n\n")
 }
 
+// An empty time zone means the default, UTC, rather than being stored as it is.
+func TestTaskTimezonesAreNormalized(t *testing.T) {
+	c, _ := newTestApp(t)
+	created := func(body map[string]any) string {
+		t.Helper()
+		var task struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(c.mustStatus(http.MethodPost, "/tasks", body, http.StatusAccepted), &task); err != nil {
+			t.Fatal(err)
+		}
+		return task.ID
+	}
+	timezoneOf := func(taskID string) string {
+		t.Helper()
+		var task struct {
+			Timezone string `json:"timezone"`
+		}
+		c.decode(http.MethodGet, "/tasks/"+taskID, http.StatusOK, &task)
+		return task.Timezone
+	}
+	scheduled := func(timezone any) map[string]any {
+		body := map[string]any{"instruction": "Daily report", "model": "test-model", "schedule": "0 9 * * *"}
+		if timezone != nil {
+			body["timezone"] = timezone
+		}
+		return body
+	}
+
+	// A missing time zone and an empty one both store UTC
+	missing := created(scheduled(nil))
+	if got := timezoneOf(missing); got != "UTC" {
+		t.Fatalf("timezone without one = %q, want UTC", got)
+	}
+	empty := created(scheduled(""))
+	if got := timezoneOf(empty); got != "UTC" {
+		t.Fatalf("timezone for an empty one = %q, want UTC", got)
+	}
+
+	// An update normalizes it the same way, and a known time zone is kept
+	c.mustStatus(http.MethodPatch, "/tasks/"+missing, scheduled(""), http.StatusOK)
+	if got := timezoneOf(missing); got != "UTC" {
+		t.Fatalf("timezone after an empty update = %q, want UTC", got)
+	}
+	jakarta := created(scheduled("Asia/Jakarta"))
+	c.mustStatus(http.MethodPatch, "/tasks/"+jakarta, scheduled("Asia/Jakarta"), http.StatusOK)
+	if got := timezoneOf(jakarta); got != "Asia/Jakarta" {
+		t.Fatalf("timezone after an update = %q, want Asia/Jakarta", got)
+	}
+
+	// Whitespace and unknown zones are still rejected
+	for _, timezone := range []string{"   ", "Mars/Olympus"} {
+		c.mustStatus(http.MethodPost, "/tasks", scheduled(timezone), http.StatusUnprocessableEntity)
+		c.mustStatus(http.MethodPatch, "/tasks/"+empty, scheduled(timezone), http.StatusUnprocessableEntity)
+	}
+	if got := timezoneOf(empty); got != "UTC" {
+		t.Fatalf("timezone after a rejected update = %q, want UTC", got)
+	}
+}
+
 func TestTasksOnlyTakeTheSchedulesTheFormOffers(t *testing.T) {
 	c, configuration := newTestApp(t)
 	for _, schedule := range []string{"0 9 15 * *", "0 9 * * 1/2"} {
