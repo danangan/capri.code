@@ -411,6 +411,18 @@ func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool,
 	return s.ChatStore.ListChats(limit, offset, search, hasRepo, pinned)
 }
 
+// HasActiveReply reports whether a reply is in progress for any chat.
+func (s *ChatService) HasActiveReply() bool {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	for _, busy := range s.busy {
+		if busy {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *ChatService) GetChat(chatID string) (*Chat, error) {
 	chat, err := s.ChatStore.GetChat(chatID)
 	if chat != nil && s.GetContextWindow != nil {

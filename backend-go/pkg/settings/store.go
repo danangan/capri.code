@@ -119,6 +119,12 @@ func (s *UserConfigStore) Get() UserConfig {
 			config.Updater = updater
 		}
 	}
+	if value, ok := raw["quit_warning"]; ok {
+		var quitWarning QuitWarningConfig
+		if json.Unmarshal(value, &quitWarning) == nil {
+			config.QuitWarning = quitWarning
+		}
+	}
 	if value, ok := raw["agent"]; ok {
 		var agent AgentConfig
 		if json.Unmarshal(value, &agent) == nil {
@@ -173,6 +179,10 @@ func (s *UserConfigStore) SaveWorker(worker WorkerConfig) error {
 
 func (s *UserConfigStore) SaveUpdater(updater UpdaterConfig) error {
 	return s.save("updater", updater, "", "")
+}
+
+func (s *UserConfigStore) SaveQuitWarning(quitWarning QuitWarningConfig) error {
+	return s.save("quit_warning", quitWarning, "", "")
 }
 
 // ClaimUpdaterCheck makes one caller responsible for the next check, even if it fails.

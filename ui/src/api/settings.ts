@@ -35,6 +35,10 @@ export interface UpdaterConfig {
   last_checked_at: string | null
 }
 
+export interface QuitWarningConfig {
+  show: boolean
+}
+
 export interface AgentConfig {
   /** Preselected for new chats and tasks while the LLM server lists it */
   default_model: string | null
@@ -61,6 +65,7 @@ export interface UserConfig {
   agent: AgentConfig
   worker: WorkerConfig
   updater: UpdaterConfig
+  quit_warning: QuitWarningConfig
 }
 
 export const getConfig = () => request<UserConfig>('/config')
@@ -80,6 +85,12 @@ export const updateUpdaterConfig = (config: { enabled: boolean }) =>
 /** Claims one daily check, including when it fails. */
 export const claimUpdaterCheck = () =>
   request<{ check: boolean }>('/config/updater/check', { method: 'POST' })
+
+export const updateQuitWarningConfig = (config: QuitWarningConfig) =>
+  request<void>('/config/quit-warning', { method: 'PUT', body: JSON.stringify(config) })
+
+export const getRunningStatus = () =>
+  request<{ running: boolean }>('/status/running')
 
 export const updateAgentConfig = (config: AgentConfig) =>
   request<void>('/config/agent', { method: 'PUT', body: JSON.stringify(config) })

@@ -25,6 +25,10 @@ type updaterConfig struct {
 	LastCheckedAt *time.Time `json:"last_checked_at"`
 }
 
+type quitWarningConfig struct {
+	Show bool `json:"show"`
+}
+
 type agentConfig struct {
 	DefaultModel   *string        `json:"default_model"`
 	ContextWindows map[string]int `json:"context_windows"`
@@ -39,12 +43,13 @@ type workerConfigUpdate struct {
 }
 
 type userConfigPublic struct {
-	LLM     *llmConfigPublic `json:"llm"`
-	GitHub  any              `json:"github"`
-	Sandbox sandboxConfig    `json:"sandbox"`
-	Agent   agentConfig      `json:"agent"`
-	Worker  workerConfig     `json:"worker"`
-	Updater updaterConfig    `json:"updater"`
+	LLM         *llmConfigPublic  `json:"llm"`
+	GitHub      any               `json:"github"`
+	Sandbox     sandboxConfig     `json:"sandbox"`
+	Agent       agentConfig       `json:"agent"`
+	Worker      workerConfig      `json:"worker"`
+	Updater     updaterConfig     `json:"updater"`
+	QuitWarning quitWarningConfig `json:"quit_warning"`
 }
 
 type llmConfigUpdate struct {
@@ -182,6 +187,18 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 		WriteJSON(w, http.StatusOK, map[string]bool{"check": check})
 	})
 
+	r.Handle(http.MethodPut, "/config/quit-warning", func(w http.ResponseWriter, request *http.Request, params Params) {
+		var body quitWarningConfig
+		if !DecodeJSON(w, request, &body) {
+			return
+		}
+		if err := service.UpdateQuitWarning(settings.QuitWarningConfig{Show: body.Show}); err != nil {
+			WriteError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	r.Handle(http.MethodPut, "/config/agent", func(w http.ResponseWriter, request *http.Request, params Params) {
 		var body agentConfigUpdate
 		if !DecodeJSON(w, request, &body) {
@@ -218,7 +235,8 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 		Sandbox: sandboxConfig{Enabled: config.Sandbox.Enabled},
 		Agent:   agentConfig{DefaultModel: config.Agent.DefaultModel, ContextWindows: config.Agent.ContextWindows},
 		Worker:  workerConfig{MaxConcurrentRuns: config.Worker.MaxConcurrentRuns},
-		Updater: updaterConfig{Enabled: config.Updater.Enabled, LastCheckedAt: config.Updater.LastCheckedAt},
+		Updater:     updaterConfig{Enabled: config.Updater.Enabled, LastCheckedAt: config.Updater.LastCheckedAt},
+		QuitWarning: quitWarningConfig{Show: config.QuitWarning.Show},
 	}
 	if public.Agent.ContextWindows == nil {
 		public.Agent.ContextWindows = map[string]int{}

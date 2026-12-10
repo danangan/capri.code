@@ -277,6 +277,15 @@ func (s *TaskService) ListTasks(
 	return db.Page[TaskDTO]{Items: items, Total: page.Total}, nil
 }
 
+// HasRunningWork reports whether any task run is running or waiting to stop.
+func (s *TaskService) HasRunningWork() (bool, error) {
+	page, err := s.TaskStore.ListTasks(1, 0, "", []TaskStatus{TaskRunning, TaskCancelling, TaskInterrupted}, nil, nil)
+	if err != nil {
+		return false, err
+	}
+	return page.Total > 0, nil
+}
+
 func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 	task, err := s.TaskStore.GetTask(taskID)
 	if err != nil {

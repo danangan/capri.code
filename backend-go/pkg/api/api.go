@@ -123,6 +123,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	protected.Add(router.CreateModelRouter(llmClient, contextWindows))
 	protected.Add(router.CreateRepositoryRouter(github))
 	protected.Add(router.CreatePinnedRouter(chatStore, taskStore))
+	protected.Add(router.CreateStatusRouter(taskService, chatService))
 
 	health := router.CreateHealthRouter()
 	withToken := BearerTokenCheck(apiToken, protected)
