@@ -1,7 +1,7 @@
 package agent_secret
 
 import (
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/db"
@@ -109,7 +109,7 @@ func (s *AgentSecretStore) ListWithValues() ([]NewAgentSecret, error) {
 	for _, row := range rows {
 		value, err := s.cipher.Decrypt(row.Value)
 		if err != nil {
-			log.Printf("Could not decrypt %s, enter its value again in Settings", row.Name)
+			slog.Warn("Could not decrypt a secret, enter its value again in Settings", "secret", row.Name)
 			continue
 		}
 		secrets = append(secrets, NewAgentSecret{

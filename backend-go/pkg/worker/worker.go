@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -63,7 +63,7 @@ func NewWorker(taskService *tasks.TaskService, configuration config.Config) *Wor
 func (w *Worker) MaxConcurrentRuns() int {
 	configuration, err := settings.OpenUserConfigStore(w.Config.DatabasePath)
 	if err != nil {
-		log.Printf("Could not read the run limit, so the worker does one run at a time: %v", err)
+		slog.Warn("Could not read the run limit, so the worker does one run at a time", "err", err)
 		return settings.DefaultMaxConcurrentRuns
 	}
 	runs := configuration.Get().Worker.MaxConcurrentRuns
@@ -106,7 +106,7 @@ func (w *Worker) Start() error {
 		defer close(done)
 		w.runTasks()
 	}()
-	log.Println("Worker ready")
+	slog.Info("Worker ready")
 	ticker := time.NewTicker(stopCheckSeconds * time.Second)
 	defer ticker.Stop()
 	for !w.stopping.Load() {
@@ -218,7 +218,7 @@ func (w *Worker) doRun(ctx context.Context, cancel context.CancelFunc, run *task
 	}
 	status := tasks.RunSuccess
 	if runErr != nil {
-		log.Printf("Run %s failed: %v", run.ID, runErr)
+		slog.Warn("Run failed", "run", run.ID, "task", run.TaskID, "err", runErr)
 		status = tasks.RunFailed
 		result = security.Redact(runErr.Error())
 	} else {
@@ -236,7 +236,7 @@ func (w *Worker) doRun(ctx context.Context, cancel context.CancelFunc, run *task
 		}
 	}
 	if err := w.TaskService.FinishRun(run.ID, status, resultPtr); err != nil {
-		log.Printf("Could not finish run %s: %v", run.ID, err)
+		slog.Error("Could not finish the run", "run", run.ID, "err", err)
 	}
 }
 
@@ -318,7 +318,7 @@ func (w *Worker) terminate() {
 	w.currentMu.Unlock()
 	for _, runID := range ids {
 		if err := w.TaskService.InterruptRun(runID); err != nil {
-			log.Printf("Could not mark run %s as interrupted: %v", runID, err)
+			slog.Error("Could not mark the run as interrupted", "run", runID, "err", err)
 		}
 	}
 	for _, cancel := range cancels {
@@ -335,11 +335,11 @@ func (w *Worker) recoverRuns() error {
 	// Their sandboxes are deleted before they continue or end. Otherwise, if this worker
 	// stops in between, the next one wouldn't know about them.
 	for _, id := range ids {
-		log.Printf("Run %s was interrupted", id)
+		slog.Info("Run was interrupted", "run", id)
 		func() {
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					log.Printf("Failed to delete the sandbox of run %s: %v", id, recovered)
+					slog.Error("Failed to delete the run's sandbox", "run", id, "panic", recovered)
 				}
 			}()
 			w.DiscardSandbox(id)
@@ -368,7 +368,7 @@ func (w *Worker) runTasks() {
 		run, err := w.TaskService.StartNextRun()
 		if err != nil {
 			// Otherwise, this goroutine would stop and no task would run again
-			log.Printf("Could not start the next run: %v", err)
+			slog.Error("Could not start the next run", "err", err)
 			run = nil
 		}
 		if run != nil {
@@ -406,7 +406,7 @@ func (w *Worker) waitUntil(until time.Time, freed chan struct{}) {
 func (w *Worker) saveHistory(runID string, history []llm.ChatMessage) {
 	if err := w.TaskService.SaveHistory(runID, history); err != nil {
 		// Only needed if it's interrupted, so it shouldn't fail the run
-		log.Printf("Could not save the messages of run %s: %v", runID, err)
+		slog.Error("Could not save the run's messages", "run", runID, "err", err)
 	}
 }
 
@@ -419,7 +419,7 @@ func (w *Worker) saveUsage(runID string, taskAgent *agent.TaskAgent, saved *agen
 	}
 	if err := w.TaskService.AddUsage(runID, used.InputTokens, used.OutputTokens, used.ContextTokens); err != nil {
 		// Only for display, so it shouldn't fail the run
-		log.Printf("Could not save the token usage of run %s: %v", runID, err)
+		slog.Error("Could not save the run's token usage", "run", runID, "err", err)
 		return
 	}
 	*saved = current
@@ -428,7 +428,7 @@ func (w *Worker) saveUsage(runID string, taskAgent *agent.TaskAgent, saved *agen
 func (w *Worker) addLog(runID string, entry map[string]any) {
 	if err := w.TaskService.AddLog(runID, entry); err != nil {
 		// Logs are only for investigation, so they shouldn't fail the run
-		log.Printf("Could not save a log of run %s: %v", runID, err)
+		slog.Error("Could not save a log of the run", "run", runID, "err", err)
 	}
 }
 
@@ -437,7 +437,7 @@ func Run() int {
 	configuration := config.Load()
 	dbPath := configuration.DatabasePath
 	if needsUpgrade, err := db.NeedsUpgrade(dbPath); err != nil {
-		log.Printf("Could not check the database: %v", err)
+		slog.Error("Could not check the database", "err", err)
 		return 1
 	} else if needsUpgrade {
 		fmt.Fprintln(os.Stderr, "The database is from an older version. Run `main db migrate` first.")
@@ -445,16 +445,16 @@ func Run() int {
 	}
 	taskStore, err := tasks.NewTaskStore(dbPath)
 	if err != nil {
-		log.Printf("Could not open the database: %v", err)
+		slog.Error("Could not open the database", "err", err)
 		return 1
 	}
 	runStore, err := tasks.NewRunStore(dbPath)
 	if err != nil {
-		log.Printf("Could not open the database: %v", err)
+		slog.Error("Could not open the database", "err", err)
 		return 1
 	}
 	if err := NewWorker(tasks.NewTaskService(taskStore, runStore), configuration).Start(); err != nil {
-		log.Printf("Worker stopped: %v", err)
+		slog.Error("Worker stopped", "err", err)
 		return 1
 	}
 	return 0

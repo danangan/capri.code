@@ -3,7 +3,7 @@ package main
 // Moves what the app kept before it was renamed from loom.code to capri.
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,7 +33,7 @@ func moveLegacyData(databasePath string) bool {
 		!isDir(oldDir) {
 		return false
 	}
-	log.Printf("Moving %s to %s", oldDir, newDir)
+	slog.Info("Moving the old data folder", "from", oldDir, "to", newDir)
 	if err := os.Rename(oldDir, newDir); err != nil {
 		return false
 	}
@@ -57,7 +57,7 @@ func moveLegacyData(databasePath string) bool {
 func deleteLegacyVMs() {
 	output, err := sandbox.Limactl(0, "list", "--format={{.Name}}")
 	if err != nil {
-		log.Printf("Could not list the old sandbox VMs: %v", err)
+		slog.Warn("Could not list the old sandbox VMs", "err", err)
 		return
 	}
 	for _, name := range strings.Fields(output) {
@@ -65,7 +65,7 @@ func deleteLegacyVMs() {
 			continue
 		}
 		if _, err := sandbox.Limactl(0, "delete", "--force", name); err != nil {
-			log.Printf("Could not delete the old VM %s: %v", name, err)
+			slog.Warn("Could not delete an old VM", "vm", name, "err", err)
 		}
 	}
 }

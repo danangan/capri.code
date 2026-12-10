@@ -3,7 +3,7 @@ package llm
 import (
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -175,6 +175,6 @@ func (r *ContextWindowResolver) Get(model string) int {
 	if window := detected["*"]; window > 0 {
 		return window
 	}
-	log.Printf("The LLM server doesn't report %s's context window, using %d. Set it in Settings if that's wrong.", model, DefaultContextWindow)
+	slog.Warn("The LLM server doesn't report the model's context window, so the default is used. Set it in Settings if that's wrong.", "model", model, "context_window", DefaultContextWindow)
 	return DefaultContextWindow
 }

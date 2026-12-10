@@ -1,7 +1,7 @@
 package agent_secret
 
 import (
-	"log"
+	"log/slog"
 	"regexp"
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
@@ -41,7 +41,7 @@ func (s *AgentSecretService) Environment() ([]agent.SecretEnv, error) {
 	environment := make([]agent.SecretEnv, 0, len(secrets))
 	for _, secret := range secrets {
 		if !ShellName.MatchString(secret.Name) {
-			log.Printf("Leaving out the secret %q, since a shell can't set that name", secret.Name)
+			slog.Warn("Leaving out a secret, since a shell can't set that name", "secret", secret.Name)
 			continue
 		}
 		environment = append(environment, agent.SecretEnv{Name: secret.Name, Value: secret.Value})
