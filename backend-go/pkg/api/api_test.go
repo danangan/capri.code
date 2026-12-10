@@ -176,6 +176,55 @@ func TestChatStreamsAChatCompletionChunkAndSavesIt(t *testing.T) {
 	}
 }
 
+func TestChatCreateAndUpdateReposNormalizeBaseBranch(t *testing.T) {
+	c, _ := newTestApp(t)
+	// Whitespace-only base_branch on create should be defaulted, not stored as whitespace.
+	data := c.mustStatus(http.MethodPost, "/chats", map[string]any{
+		"message": "hello", "model": "test-model",
+		"repos": []string{"o/r"}, "base_branch": "   ",
+	}, http.StatusOK)
+	_ = data
+	var page struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	c.decode(http.MethodGet, "/chats", http.StatusOK, &page)
+	if len(page.Items) != 1 {
+		t.Fatalf("chats = %+v", page)
+	}
+	chatID := page.Items[0].ID
+	var chat struct {
+		BaseBranch *string  `json:"base_branch"`
+		Repos      []string `json:"repos"`
+	}
+	c.decode(http.MethodGet, "/chats/"+chatID, http.StatusOK, &chat)
+	if chat.BaseBranch == nil || *chat.BaseBranch != "main" {
+		t.Fatalf("base_branch = %v, want main", chat.BaseBranch)
+	}
+	if len(chat.Repos) != 1 || chat.Repos[0] != "o/r" {
+		t.Fatalf("repos = %+v", chat.Repos)
+	}
+
+	// Whitespace-only base_branch on update should also be defaulted.
+	c.mustStatus(http.MethodPatch, "/chats/"+chatID+"/repos", map[string]any{
+		"repos": []string{"o/r"}, "base_branch": " \t ",
+	}, http.StatusOK)
+	c.decode(http.MethodGet, "/chats/"+chatID, http.StatusOK, &chat)
+	if chat.BaseBranch == nil || *chat.BaseBranch != "main" {
+		t.Fatalf("updated base_branch = %v, want main", chat.BaseBranch)
+	}
+
+	// A valid explicit base branch is preserved (trimmed).
+	c.mustStatus(http.MethodPatch, "/chats/"+chatID+"/repos", map[string]any{
+		"repos": []string{"o/r"}, "base_branch": "  develop  ",
+	}, http.StatusOK)
+	c.decode(http.MethodGet, "/chats/"+chatID, http.StatusOK, &chat)
+	if chat.BaseBranch == nil || *chat.BaseBranch != "develop" {
+		t.Fatalf("trimmed base_branch = %v, want develop", chat.BaseBranch)
+	}
+}
+
 func TestChatFailureIsStreamedAndSaved(t *testing.T) {
 	c, _ := newTestApp(t)
 	data := c.mustStatus(http.MethodPost, "/chats", map[string]any{
