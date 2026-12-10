@@ -67,12 +67,16 @@ func (s *TaskStore) UpdateTask(taskID string, fields TaskDTO) (bool, error) {
 		setEditable(&task.Task, fields)
 		// Removing the schedule makes it a one-time task, which can't be disabled
 		task.Disabled = disabled && fields.Schedule != nil
-		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(map[string]any{
+		updates := map[string]any{
 			"title": task.Title, "instruction": task.Instruction, "system_prompt": task.SystemPrompt,
 			"repo": task.Repo, "repos": db.JSON(task.Repos), "base_branch": task.BaseBranch,
 			"model": task.Model, "timeout_minutes": task.TimeoutMinutes, "schedule": task.Schedule,
 			"timezone": task.Timezone, "disabled": task.Disabled,
-		}).Error; err != nil {
+		}
+		if task.Disabled {
+			updates["queued"] = false
+		}
+		if err := tx.Model(&Task{}).Where("id = ?", taskID).Updates(updates).Error; err != nil {
 			return err
 		}
 		changed = true
