@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AutoUpdater } from './AutoUpdater'
-import { resetLaunchCheckForTest } from './updater'
+import { resetLaunchCheckForTest, setUpdatesEnabled } from './updater'
 
 const { availableUpdate, checkHealth, claimUpdaterCheck, check, relaunch } = vi.hoisted(() => ({
   availableUpdate: {
@@ -25,6 +25,7 @@ describe('AutoUpdater', () => {
   afterEach(() => {
     cleanup()
     resetLaunchCheckForTest()
+    setUpdatesEnabled(true)
     vi.clearAllMocks()
   })
 
@@ -67,6 +68,19 @@ describe('AutoUpdater', () => {
     expect(claimUpdaterCheck).toHaveBeenCalledOnce()
     expect(availableUpdate.downloadAndInstall).not.toHaveBeenCalled()
     expect(relaunch).not.toHaveBeenCalled()
+  })
+
+  it('does not show an update found after the user disables checks', async () => {
+    checkHealth.mockResolvedValue({ version: '1.0.0' })
+    claimUpdaterCheck.mockResolvedValue({ check: true })
+    check.mockImplementation(async () => {
+      setUpdatesEnabled(false)
+      return availableUpdate
+    })
+    render(<AutoUpdater />)
+
+    await waitFor(() => expect(availableUpdate.close).toHaveBeenCalledOnce())
+    expect(screen.queryByText('A newer version of capri is available')).toBeNull()
   })
 
   it('stops before the updater when the daily check is disabled or already claimed', async () => {

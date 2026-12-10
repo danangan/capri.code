@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UpdaterSettings } from './UpdaterSettings'
+import { setUpdatesEnabled } from '@/components/app/updater'
 
 const { updateUpdaterConfig, onSaved } = vi.hoisted(() => ({
   updateUpdaterConfig: vi.fn(async () => {}),
@@ -10,6 +11,7 @@ const { updateUpdaterConfig, onSaved } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api', () => ({ updateUpdaterConfig }))
+vi.mock('@/components/app/updater', () => ({ setUpdatesEnabled: vi.fn() }))
 
 describe('UpdaterSettings', () => {
   afterEach(() => {
@@ -36,5 +38,6 @@ describe('UpdaterSettings', () => {
       expect(updateUpdaterConfig).toHaveBeenCalledWith({ enabled: false }),
     )
     expect(onSaved).toHaveBeenCalledOnce()
+    expect(setUpdatesEnabled).toHaveBeenCalledWith(false)
   })
 })

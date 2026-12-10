@@ -197,6 +197,7 @@ func (s *UserConfigStore) ClaimUpdaterCheck(now time.Time) (bool, error) {
 		if !updater.Enabled || (updater.LastCheckedAt != nil && now.Sub(*updater.LastCheckedAt) < 24*time.Hour) {
 			return nil
 		}
+		updater.Enabled = true
 		checkedAt := now.UTC()
 		updater.LastCheckedAt = &checkedAt
 		value, err := json.Marshal(updater)

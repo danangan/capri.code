@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { updateUpdaterConfig, type UpdaterConfig } from '@/api'
+import { setUpdatesEnabled } from '@/components/app/updater'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { SettingsCard } from './SettingsCard'
@@ -14,6 +15,7 @@ export function UpdaterSettings({ saved, onSaved }: Props) {
 
   async function save() {
     await updateUpdaterConfig({ enabled })
+    setUpdatesEnabled(enabled)
     await onSaved()
   }
 
