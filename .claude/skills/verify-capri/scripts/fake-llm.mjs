@@ -22,7 +22,7 @@ const callTool = (name, args) => ({
   tool_calls: [
     {
       index: 0,
-      id: 'call_verify',
+      id: `call_${name}`,
       type: 'function',
       function: { name, arguments: JSON.stringify(args) },
     },
@@ -43,8 +43,12 @@ function answer(messages, toolNames) {
   if (prompt.includes('[skill]')) {
     if (!toolNames.includes('find_skills')) return { scenario: 'skill', content: 'Stub reply: no skills' }
     // The first reply searches, the second loads what it found, the third reports it
-    const found = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'find_skills')
-    const loaded = messages.slice(lastUser + 1).find((m) => m.role === 'tool' && m.name === 'load_skills')
+    // Tool results only carry the call's ID, so the name comes from the call
+    const calls = messages.slice(lastUser + 1).flatMap((m) => m.tool_calls ?? [])
+    const result = (name) =>
+      messages.slice(lastUser + 1).find((m) => m.role === 'tool' && calls.some((c) => c.id === m.tool_call_id && c.function?.name === name))
+    const found = result('find_skills')
+    const loaded = result('load_skills')
     if (loaded) return { scenario: 'skill', content: `Stub reply: ${loaded.content}` }
     if (found) return { scenario: 'skill', ...callTool('load_skills', { skill_name: 'review-code' }) }
     return { scenario: 'skill', ...callTool('find_skills', { search: 'review' }) }
