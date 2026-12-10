@@ -76,7 +76,9 @@ A task's runs count on the day each run started, not on the day the task was cre
 
 ## Settings
 
-Set up the LLM server, GitHub token and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+Set up the LLM server, GitHub token, updates and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+
+**Updates** is on by default. A built app checks GitHub's latest stable release once every 24 hours after launch and shows a dialog when it finds a newer version. **Update now** downloads the signed archive, replaces the app and relaunches; **Not now** and **Remind me next time** leave it unchanged. The latter waits for the next scheduled check. Turn off **Check for updates automatically** to stop the checks. Source builds skip them. Release signing is described in [build/README.md](../build/README.md#updater-signing).
 
 ### Context windows
 

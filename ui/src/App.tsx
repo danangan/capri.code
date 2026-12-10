@@ -1,6 +1,7 @@
 import { listChats, listTasks, MAX_BATCH } from '@/api'
 import { Chat } from '@/components/chat/Chat'
 import { ChatHistory } from '@/components/chat/ChatHistory'
+import { AutoUpdater } from '@/components/app/AutoUpdater'
 import { LlmGate } from '@/components/app/LlmGate'
 import { NewChat } from '@/components/chat/NewChat'
 import { Settings } from '@/components/settings/Settings'
@@ -142,18 +143,21 @@ function App() {
   }
 
   return (
-    <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
-      <Sidebar
-        route={route}
-        chats={chats}
-        tasks={tasks}
-        pinnedChats={pinnedChats}
-        pinnedTasks={pinnedTasks}
-        onPinnedChatsChanged={refreshPinnedChats}
-        onPinnedTasksChanged={refreshPinnedTasks}
-      />
-      <main className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl md:ml-0">{renderPage()}</main>
-    </div>
+    <>
+      <AutoUpdater />
+      <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
+        <Sidebar
+          route={route}
+          chats={chats}
+          tasks={tasks}
+          pinnedChats={pinnedChats}
+          pinnedTasks={pinnedTasks}
+          onPinnedChatsChanged={refreshPinnedChats}
+          onPinnedTasksChanged={refreshPinnedTasks}
+        />
+        <main className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl md:ml-0">{renderPage()}</main>
+      </div>
+    </>
   )
 }
 

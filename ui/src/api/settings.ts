@@ -29,6 +29,12 @@ export interface SandboxConfig {
   enabled: boolean
 }
 
+export interface UpdaterConfig {
+  enabled: boolean
+  /** When the last daily check started, or null if none has run. */
+  last_checked_at: string | null
+}
+
 export interface AgentConfig {
   /** Preselected for new chats and tasks while the LLM server lists it */
   default_model: string | null
@@ -54,6 +60,7 @@ export interface UserConfig {
   sandbox: SandboxConfig
   agent: AgentConfig
   worker: WorkerConfig
+  updater: UpdaterConfig
 }
 
 export const getConfig = () => request<UserConfig>('/config')
@@ -66,6 +73,13 @@ export const updateGitHubConfig = (config: GitHubConfigUpdate) =>
 
 export const updateSandboxConfig = (config: SandboxConfig) =>
   request<void>('/config/sandbox', { method: 'PUT', body: JSON.stringify(config) })
+
+export const updateUpdaterConfig = (config: { enabled: boolean }) =>
+  request<void>('/config/updater', { method: 'PUT', body: JSON.stringify(config) })
+
+/** Claims one daily check, including when it fails. */
+export const claimUpdaterCheck = () =>
+  request<{ check: boolean }>('/config/updater/check', { method: 'POST' })
 
 export const updateAgentConfig = (config: AgentConfig) =>
   request<void>('/config/agent', { method: 'PUT', body: JSON.stringify(config) })

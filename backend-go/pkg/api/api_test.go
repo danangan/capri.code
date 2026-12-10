@@ -420,6 +420,48 @@ func TestWorkerRunsLimit(t *testing.T) {
 	}
 }
 
+func TestUpdaterSettings(t *testing.T) {
+	c, _ := newTestApp(t)
+	var config struct {
+		Updater struct {
+			Enabled       bool    `json:"enabled"`
+			LastCheckedAt *string `json:"last_checked_at"`
+		} `json:"updater"`
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if !config.Updater.Enabled || config.Updater.LastCheckedAt != nil {
+		t.Fatalf("updater defaults = %+v, want enabled and never checked", config.Updater)
+	}
+
+	var claim struct {
+		Check bool `json:"check"`
+	}
+	c.decode(http.MethodPost, "/config/updater/check", http.StatusOK, &claim)
+	if !claim.Check {
+		t.Fatal("the first updater check wasn't claimed")
+	}
+	c.decode(http.MethodPost, "/config/updater/check", http.StatusOK, &claim)
+	if claim.Check {
+		t.Fatal("a second check on the same day was claimed")
+	}
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Updater.LastCheckedAt == nil {
+		t.Fatal("the daily check's timestamp wasn't saved")
+	}
+
+	c.mustStatus(http.MethodPut, "/config/updater", map[string]any{
+		"enabled": false, "last_checked_at": config.Updater.LastCheckedAt,
+	}, http.StatusNoContent)
+	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
+	if config.Updater.Enabled || config.Updater.LastCheckedAt != nil {
+		t.Fatalf("updater after it was disabled = %+v, want disabled with a fresh check", config.Updater)
+	}
+	c.decode(http.MethodPost, "/config/updater/check", http.StatusOK, &claim)
+	if claim.Check {
+		t.Fatal("a disabled updater claimed a check")
+	}
+}
+
 func TestTaskRunsAndLogs(t *testing.T) {
 	c, configuration := newTestApp(t)
 	taskStore, err := tasks.NewTaskStore(configuration.DatabasePath)
