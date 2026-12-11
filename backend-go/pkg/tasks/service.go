@@ -210,8 +210,10 @@ func (s *TaskService) InterruptRun(runID string) error {
 }
 
 // RecoverRuns is for a worker that's starting, after deleting the sandboxes of
-// unfinished runs. Running ones were interrupted, so they continue. Cancelling ones end.
-func (s *TaskService) RecoverRuns() error {
+// unfinished runs. Running ones were interrupted, so they continue, unless they were
+// interrupted maxInterruptions times. Cancelling ones end. A maxInterruptions of 0
+// disables the limit.
+func (s *TaskService) RecoverRuns(maxInterruptions int) error {
 	runs, err := s.RunStore.ListUnfinishedRuns()
 	if err != nil {
 		return err
@@ -226,6 +228,23 @@ func (s *TaskService) RecoverRuns() error {
 			}
 		case string(RunRunning):
 			if err := s.InterruptRun(runID); err != nil {
+				return err
+			}
+		}
+	}
+	if maxInterruptions <= 0 {
+		return nil
+	}
+	runs, err = s.RunStore.ListUnfinishedRuns()
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if run.Interruptions >= maxInterruptions {
+			// Such as a run that makes the worker crash
+			message := "Stopped after the worker was interrupted " +
+				itoa(run.Interruptions) + " times during this run"
+			if err := s.FinishRun(run.ID, RunFailed, &message); err != nil {
 				return err
 			}
 		}

@@ -3,6 +3,7 @@ package worker
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/config"
@@ -32,35 +33,70 @@ func startRecovery(t *testing.T) (*Worker, string) {
 		t.Fatal(err)
 	}
 	service := tasks.NewTaskService(taskStore, runStore)
-	return NewWorker(service, config.Config{DatabasePath: path}), taskID
+	return NewWorker(service, config.Config{DatabasePath: path, MaxInterruptions: 6}), taskID
 }
 
-// A run interrupted many times still continues. The worker used to fail one after three
-// interruptions, which ended long runs on a machine that kept restarting.
-func TestARunInterruptedManyTimesStillContinues(t *testing.T) {
-	w, _ := startRecovery(t)
-	w.StopSandbox = func(string) {}
-
+// onlyRun returns the one unfinished run the recovery database has.
+func onlyRun(t *testing.T, w *Worker) string {
+	t.Helper()
 	ids, err := w.TaskService.ListUnfinishedRuns()
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("%v, %v", ids, err)
 	}
-	runID := ids[0]
-	if err := w.TaskService.RunStore.DB.Model(&tasks.Run{}).Where("id = ?", runID).
-		Update("interruptions", 4).Error; err != nil {
+	return ids[0]
+}
+
+// setInterruptions records a run that is already interrupted, so recovering it doesn't
+// count another interruption.
+func setInterruptions(t *testing.T, w *Worker, runID string, count int) {
+	t.Helper()
+	err := w.TaskService.RunStore.DB.Model(&tasks.Run{}).Where("id = ?", runID).
+		Updates(map[string]any{"status": tasks.RunInterrupted, "interruptions": count}).Error
+	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func getRun(t *testing.T, w *Worker, runID string) *tasks.Run {
+	t.Helper()
+	run, err := w.TaskService.RunStore.GetRun(runID)
+	if err != nil || run == nil {
+		t.Fatalf("%v, %v", run, err)
+	}
+	return run
+}
+
+// A run below the limit keeps going, from its saved messages.
+func TestARunBelowTheInterruptionLimitContinues(t *testing.T) {
+	w, _ := startRecovery(t)
+	w.StopSandbox = func(string) {}
+	runID := onlyRun(t, w)
+	setInterruptions(t, w, runID, 5)
 
 	if err := w.recoverRuns(); err != nil {
 		t.Fatal(err)
 	}
+	if run := getRun(t, w, runID); run.Status != tasks.RunInterrupted {
+		t.Fatalf("status %s, want interrupted", run.Status)
+	}
+}
 
-	run, err := w.TaskService.RunStore.GetRun(runID)
-	if err != nil {
+// A run that reaches the limit fails, such as one that makes the worker crash.
+func TestARunAtTheInterruptionLimitFails(t *testing.T) {
+	w, _ := startRecovery(t)
+	w.StopSandbox = func(string) {}
+	runID := onlyRun(t, w)
+	setInterruptions(t, w, runID, 6)
+
+	if err := w.recoverRuns(); err != nil {
 		t.Fatal(err)
 	}
-	if run.Status != tasks.RunInterrupted {
-		t.Fatalf("status %s, want interrupted", run.Status)
+	run := getRun(t, w, runID)
+	if run.Status != tasks.RunFailed {
+		t.Fatalf("status %s, want failed", run.Status)
+	}
+	if run.Result == nil || !strings.Contains(*run.Result, "interrupted 6 times") {
+		t.Fatalf("result %v", run.Result)
 	}
 }
 

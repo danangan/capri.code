@@ -23,7 +23,9 @@ type Config struct {
 	Port            int
 	CORSOriginRegex string
 	DatabasePath    string
-	EnvFile         string
+	// A run fails once it has been interrupted this many times. 0 disables the limit.
+	MaxInterruptions int
+	EnvFile          string
 }
 
 // Load reads the config from the environment, then the env file.
@@ -62,6 +64,13 @@ func Load() Config {
 		port = 8000
 	}
 
+	maxInterruptions := 6
+	if raw := get("CAPRI_MAX_INTERRUPTIONS"); raw != "" {
+		if value, err := strconv.Atoi(raw); err == nil && value >= 0 {
+			maxInterruptions = value
+		}
+	}
+
 	allowedHosts := []string{"127.0.0.1", "localhost"}
 	if hosts := get("CAPRI_ALLOWED_HOSTS"); hosts != "" {
 		allowedHosts = nil
@@ -82,6 +91,7 @@ func Load() Config {
 		Port:              port,
 		CORSOriginRegex:   firstNonEmpty(get("CORS_ORIGIN_REGEX"), `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`),
 		DatabasePath:      databasePath,
+		MaxInterruptions:  maxInterruptions,
 		EnvFile:           envFile,
 	}
 }
