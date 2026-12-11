@@ -107,6 +107,8 @@ A run has a page of its own, at `#/tasks/{task}/runs/{run}`, so a link can point
 
 A `capri://task/{id}`, `capri://run/{id}` or `capri://chat/{id}` link opens that page, or asks the open app to ([DeepLink.tsx](../ui/src/components/app/DeepLink.tsx)). It's the page that reads the id, so a link to a task, run or chat that no longer exists, such as a deleted one, shows `Task not found`, `Run not found` or `Chat not found` rather than doing nothing. The pages don't need the task, run or chat to exist to open.
 
+Both the link and the hash are untrusted text, so neither decodes an id outside a guard: `parseDeepLink` returns `null` for a link whose percent-escape is malformed, such as `capri://task/task%`, which `DeepLink` reports as a link it can't open, and `useHashRoute` falls back to a new task for a hash whose escape is malformed, such as `#/tasks/%E0%A4%A`, as it already does for a hash it can't read. A `decodeURIComponent` that threw there would escape the render, and the app has no error boundary, so the window would go blank ([deepLink.ts](../ui/src/lib/deepLink.ts), [useHashRoute.ts](../ui/src/hooks/useHashRoute.ts)).
+
 ### Changing a task's type
 
 Editing (`PATCH /tasks/{id}`, `TaskStore.UpdateTask`) replaces the schedule and recomputes `next_run_at`, but never changes `queued`. So a change of type keeps the current status, with these exceptions:

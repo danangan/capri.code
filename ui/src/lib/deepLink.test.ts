@@ -23,6 +23,19 @@ describe('parseDeepLink', () => {
     expect(parseDeepLink('capri:task/task-1')).toEqual({ kind: 'task', id: 'task-1' })
   })
 
+  it('ignores a link whose percent-escape is malformed, instead of throwing', () => {
+    for (const url of [
+      'capri://task/%E0%A4%A',
+      'capri://task/task%',
+      'capri://run/%',
+      'capri://chat/%ZZ',
+      'capri:///task/%E0%A4%A',
+    ]) {
+      expect(() => parseDeepLink(url)).not.toThrow()
+      expect(parseDeepLink(url)).toBeNull()
+    }
+  })
+
   it('ignores a link that points at nothing in the app', () => {
     expect(parseDeepLink('capri://task')).toBeNull()
     expect(parseDeepLink('capri://settings/task-1')).toBeNull()

@@ -8,6 +8,7 @@ A `capri://` link opens the task, the run or the chat it names, whether Capri is
 - `link-chat` opens a chat's page from `capri://chat/{id}`, at `#/chats/{chat}`, in a closed app or one that's already running. A link to a chat that doesn't exist opens its page, which shows `Chat not found`.
 - `link-run` opens a run's own page from `capri://run/{id}`, at `#/runs/{run}`, which is the run's page with no task in the link. The page reads the task from the run, so `Back to task` and the sidebar still point at it.
 - `link-missing` opens the page of a task, run or chat that doesn't exist, such as a deleted one, and shows `Task not found`, `Run not found` or `Chat not found` rather than a blank window or a crash.
+- `link-malformed` shows the same `Capri can't open that link` dialog for a link whose percent-escape is broken, such as `capri://task/%E0%A4%A`, `capri://task/task%` or `capri://run/%`, rather than throwing and leaving the window blank. A hash with one, such as `#/tasks/%E0%A4%A`, opens a new task, as an unmatched hash does.
 - `link-unknown` says `Capri can't open that link` for a link the app has no page for, such as `capri://settings`, rather than opening nothing.
 - `link-run-route` keeps the run's page after a reload of `#/runs/{run}`, as a link's page has to survive one.
 
@@ -37,6 +38,6 @@ Steps:
 
 ## Gotchas
 
-- **The links are unverified.** `v` runs the UI in a browser with a shim in place of the Tauri shell ([tauri-shim.js](../scripts/tauri-shim.js)), so `capri://` links, the scheme's registration, `getCurrent` for the link the app was started with, `onOpenUrl` for one that arrives while it runs, taking focus, and `link-unknown`'s dialog are all out of reach. Report them as unverified, as [SKILL.md](../SKILL.md#evidence) says. `link-unknown` is covered by `DeepLink.test.tsx` and the rest of the app by the steps above.
+- **The links are unverified.** `v` runs the UI in a browser with a shim in place of the Tauri shell ([tauri-shim.js](../scripts/tauri-shim.js)), so `capri://` links, the scheme's registration, `getCurrent` for the link the app was started with, `onOpenUrl` for one that arrives while it runs, taking focus, and the dialogs of `link-unknown` and `link-malformed` are all out of reach. Report them as unverified, as [SKILL.md](../SKILL.md#evidence) says. `link-unknown` and `link-malformed` are covered by `DeepLink.test.tsx` and `deepLink.test.ts`, and the rest of the app by the steps above. A malformed hash is reachable in the browser, at `v goto "#/tasks/%E0%A4%A"`, which shows the new-task page.
 - macOS only registers the scheme for a built app, so a source build's links open an installed Capri instead. Check this with a packaged build.
 - A link opens a page, not a check that the id exists: `link-missing` passes because the page reports the API's 404, not because the app looked the id up first.

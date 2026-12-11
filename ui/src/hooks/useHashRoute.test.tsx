@@ -44,6 +44,23 @@ describe('useHashRoute', () => {
     expect(routeOf('#/tasks/task-1/edit')).toEqual({ section: 'task', view: 'edit', id: 'task-1' })
   })
 
+  it('falls back to a new task for a hash whose percent-escape is malformed', () => {
+    for (const hash of [
+      '#/tasks/%E0%A4%A',
+      '#/tasks/task%',
+      '#/chats/%',
+      '#/runs/%ZZ',
+      '#/tasks/%E0%A4%A/edit',
+      '#/tasks/%E0%A4%A/runs/run-1',
+      '#/tasks/task-1/runs/%E0%A4%A',
+      '#/settings/secrets/%E0%A4%A/edit',
+    ]) {
+      expect(() => routeOf(hash)).not.toThrow()
+      expect(routeOf(hash)).toEqual({ section: 'task', view: 'new' })
+      cleanup()
+    }
+  })
+
   it('decodes the ids in the link', () => {
     expect(routeOf(runHref('task/1', 'run/1'))).toEqual({
       section: 'task',

@@ -50,7 +50,19 @@ export const runLogsHref = (taskId: string, runId: string) => `${runHref(taskId,
  * The page reads the task from the run, and the sidebar leaves the task alone. */
 export const runOnlyHref = (runId: string) => `#/runs/${encodeURIComponent(runId)}`
 
-function parse(hash: string): Route {
+/** The id a hash part names, or null when it isn't valid percent-encoding, as a stray `%`
+ * isn't: `decodeURIComponent` throws `URIError` on it. */
+function decode(part: string): string | null {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return null
+  }
+}
+
+/** The route a hash names, or null for one the app can't read, which includes a malformed
+ * percent-escape in one of its ids. */
+function read(hash: string): Route | null {
   if (hash === skillsHref) return { section: 'skills' }
   if (hash === usageHref) return { section: 'usage' }
   // The page, then /new for the form, or /{id}/edit for a saved secret's
@@ -60,29 +72,45 @@ function parse(hash: string): Route {
   if (settings) {
     const page = (settings[1] ?? 'general') as SettingsPage
     if (settings[3] !== undefined) {
-      return { section: 'settings', page, adding: false, editing: decodeURIComponent(settings[3]) }
+      const editing = decode(settings[3])
+      if (editing === null) return null
+      return { section: 'settings', page, adding: false, editing }
     }
     return { section: 'settings', page, adding: settings[2] === 'new' }
   }
   const onlyRun = hash.match(/^#\/runs\/(.+)$/)
-  if (onlyRun) return { section: 'task', view: 'run', runId: decodeURIComponent(onlyRun[1]) }
+  if (onlyRun) {
+    const runId = decode(onlyRun[1])
+    if (runId === null) return null
+    return { section: 'task', view: 'run', runId }
+  }
   const match = hash.match(/^#\/(chats|tasks)(?:\/(.+))?$/)
-  if (!match) return { section: 'task', view: 'new' }
+  if (!match) return null
   const section = match[1] === 'chats' ? 'chat' : 'task'
   if (!match[2]) return { section, view: 'history' }
   if (match[2] === 'new') return { section, view: 'new' }
   const edit = section === 'task' && match[2].match(/^(.+)\/edit$/)
-  if (edit) return { section, view: 'edit', id: decodeURIComponent(edit[1]) }
+  if (edit) {
+    const id = decode(edit[1])
+    if (id === null) return null
+    return { section, view: 'edit', id }
+  }
   const run = section === 'task' && match[2].match(/^(.+)\/runs\/(.+?)(\/logs)?$/)
   if (run) {
-    return {
-      section,
-      view: run[3] ? 'logs' : 'run',
-      id: decodeURIComponent(run[1]),
-      runId: decodeURIComponent(run[2]),
-    }
+    const id = decode(run[1])
+    const runId = decode(run[2])
+    if (id === null || runId === null) return null
+    return { section, view: run[3] ? 'logs' : 'run', id, runId }
   }
-  return { section, view: 'detail', id: decodeURIComponent(match[2]) }
+  const id = decode(match[2])
+  if (id === null) return null
+  return { section, view: 'detail', id }
+}
+
+/** The route a hash names. One the app can't read, as a garbage or malformed hash is,
+ * opens a new task, as an unmatched hash does. */
+function parse(hash: string): Route {
+  return read(hash) ?? { section: 'task', view: 'new' }
 }
 
 export function useHashRoute() {

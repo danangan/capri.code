@@ -4,11 +4,21 @@ export type DeepLink =
   | { kind: 'run'; id: string }
   | { kind: 'chat'; id: string }
 
-const segments = (pathname: string) =>
-  pathname
-    .split('/')
-    .filter(Boolean)
-    .map(decodeURIComponent)
+/**
+ * The parts of a path with their percent-escapes decoded, or null when one of them isn't
+ * valid percent-encoding, as a stray `%` isn't: `decodeURIComponent` throws `URIError` on it.
+ */
+const decoded = (pathname: string): string[] | null => {
+  const parts: string[] = []
+  for (const part of pathname.split('/').filter(Boolean)) {
+    try {
+      parts.push(decodeURIComponent(part))
+    } catch {
+      return null
+    }
+  }
+  return parts
+}
 
 /**
  * The task, run or chat a `capri://` link points at, at `capri://task/{id}`,
@@ -24,9 +34,9 @@ export function parseDeepLink(url: string): DeepLink | null {
     return null
   }
   if (parsed.protocol !== 'capri:') return null
-  const parts = parsed.hostname
-    ? [parsed.hostname, ...segments(parsed.pathname)]
-    : segments(parsed.pathname)
+  const path = decoded(parsed.pathname)
+  if (!path) return null
+  const parts = parsed.hostname ? [parsed.hostname, ...path] : path
   if (parts.length !== 2) return null
   const [kind, id] = parts
   if (kind === 'task' || kind === 'tasks') return { kind: 'task', id }
