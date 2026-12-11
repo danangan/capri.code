@@ -17,6 +17,9 @@ const INITIAL_DELAY: Duration = Duration::from_secs(1);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Must match backend-go/pkg/api/token.go
 const TOKEN_ENV: &str = "CAPRI_API_TOKEN";
+/// Read by backend-go/pkg/api/api.go, so the API stops when the app does, even when the
+/// app couldn't shut it down itself.
+const APP_PID_ENV: &str = "CAPRI_APP_PID";
 
 const HOST: &str = "127.0.0.1";
 
@@ -77,7 +80,8 @@ impl Sidecar for Api {
         command
             .env("HOST", HOST)
             .env("PORT", self.port.to_string())
-            .env(TOKEN_ENV, &self.token);
+            .env(TOKEN_ENV, &self.token)
+            .env(APP_PID_ENV, std::process::id().to_string());
 
         utils::log_to_file(&utils::data_dir(app)?.join("logs"), NAME, &mut command)?;
 
