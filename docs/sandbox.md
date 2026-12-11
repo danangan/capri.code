@@ -10,7 +10,7 @@ Here's the deal:
 - A chat's agent can create, edit and read tasks, their runs and their logs, and that needs no VM: it only reads and writes the database, so nothing reaches the chat's sandbox.
 - The base image gets built the first time you need it, and again only when its template changes. The first run takes a while; later ones are quick.
 - Your GitHub token is passed to each git command, never saved to disk. Force-pushes and pushes to the default branch get refused, including when the command sets a variable in front of it, such as `CI=1 git push --force origin main`.
-- Commits are authored as Capri, not as you, and the agent can't set another identity or pass `--author`. Git commands go through the agent's GitHub command tool; the general command tool refuses them.
+- Commits are authored as Capri, not as you, and the agent can't set another identity or pass `--author`. Git commands go through the agent's GitHub command tool; the general command tool refuses them. Chaining, pipes, redirects, globs and variables work there as in a shell: credentials are added to the git commands only, and the rest of the command is left as it was written.
 - The secrets you save under **Settings → Secrets** are in the environment of each command, without their values going to the model or into the command line. Turn the sandbox off and they're no longer set.
 
 ## Turning it off

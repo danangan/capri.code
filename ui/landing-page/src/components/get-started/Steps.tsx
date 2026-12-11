@@ -57,6 +57,9 @@ export function Steps() {
             needs the <code className="font-mono text-xs">repo</code> scope. A fine-grained one
             needs write access to <Ui>Contents</Ui>, <Ui>Pull requests</Ui> and <Ui>Issues</Ui>.
             It's used for the API and for git over HTTPS, and stored encrypted.
+            The agent adds it to the git commands it runs and to nothing else, so the rest
+            of a command it writes, like a pipe with <code className="font-mono text-xs">head</code> or a
+            redirect to a file, works the way you would type it.
           </Card>
         </div>
 
