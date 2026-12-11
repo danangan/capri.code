@@ -45,10 +45,56 @@ func TestRefusedPush(t *testing.T) {
 		"FOO=1 git status",
 		"CI=1 git push origin feature",
 		"A=1 B=2 git push origin HEAD:capri/fix",
+		// A heredoc's body is data, so the push written in it never runs
+		"cat > msg.txt <<EOF\ngit push --force origin main\nEOF\ngit status",
+		"git status\ngit push origin HEAD:capri/fix",
+		"git status\ngit log --oneline",
 	}
 	for _, command := range allowed {
 		if problem, err := RefusedPush(command, protected); err != nil || problem != "" {
 			t.Errorf("%q was refused: %s %v", command, problem, err)
+		}
+	}
+}
+
+// A newline ends a command as a `;` does, so git on a later line is read as the
+// command it is. A heredoc leaves the same shape by accident: its body is data, and the
+// command after it is a command of its own.
+func TestRefusedPushReadsEachLine(t *testing.T) {
+	protected := func() ([]string, error) { return []string{"main", "release"}, nil }
+	refused := []string{
+		"git status\ngit push --force origin main",
+		"git status\r\ngit push --force origin main",
+		"git status\ngit push origin main",
+		"git status\ngit push origin :feature",
+		"git status\ngit push --mirror",
+		"git status\ngit -c push.default=current push origin feature",
+		"git commit -F - <<EOF\nmsg\nEOF\ngit push --force origin main",
+		"cat > msg.txt <<EOF\ngit is a word\nEOF\ngit push origin main",
+		"git add .\ngit commit -m wip\ngit push --force origin main",
+	}
+	for _, command := range refused {
+		problem, err := RefusedPush(command, protected)
+		if err != nil {
+			t.Fatalf("%q: %v", command, err)
+		}
+		if problem == "" {
+			t.Errorf("%q was allowed", command)
+		}
+	}
+}
+
+// A heredoc's body is dropped rather than read as words of a command, and the newline
+// that ends the heredoc still ends the command it was written for.
+func TestTokenizeKeepsEachNewlineAndLeavesAHeredocBodyOut(t *testing.T) {
+	want := map[string][]string{
+		"git status\ngit push":              {"git", "status", "\n", "git", "push"},
+		"git status\r\ngit push":            {"git", "status", "\n", "git", "push"},
+		"cat <<EOF\ngit push\nEOF\ngit log": {"cat", "<<", "EOF", "\n", "git", "log"},
+	}
+	for command, expected := range want {
+		if got := Tokenize(command); !reflect.DeepEqual(got, expected) {
+			t.Errorf("Tokenize(%q) = %q, want %q", command, got, expected)
 		}
 	}
 }

@@ -129,6 +129,34 @@ func TestRunGithubCommandRefusesPushesHiddenBehindAssignments(t *testing.T) {
 	}
 }
 
+// A command on the next line runs as its own command, so a push there is refused like a
+// bare one. A heredoc leaves the same shape by accident: its body is data, and the
+// command written after it still runs.
+func TestRunGithubCommandRefusesPushesOnALaterLine(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	for command, want := range map[string]string{
+		"git status\ngit push --force origin main":                      "force-pushing",
+		"git status\r\ngit push --force origin main":                    "force-pushing",
+		"git status\ngit push origin main":                              "a push to main, the base or default branch",
+		"git status\ngit push origin :feature":                          "deleting remote branches or tags",
+		"git status\ngit -c push.default=current push origin f":         "setting push.default",
+		"git commit -F - <<EOF\nmsg\nEOF\ngit push --force origin main": "force-pushing",
+		"cat > msg.txt <<EOF\ngit is a word\nEOF\ngit push origin main": "a push to main, the base or default branch",
+	} {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(out, "Refused:") || !strings.Contains(out, want) {
+			t.Errorf("%q wasn't refused for %q: %q", command, want, out)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Errorf("refused commands ran: %q", sandbox.commands)
+	}
+}
+
 func TestRunGithubCommandRunsGitBehindAssignmentsThatPushNowhere(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}

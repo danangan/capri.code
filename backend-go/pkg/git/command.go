@@ -33,12 +33,22 @@ var deleteOptions = map[string]bool{
 	"--delete": true, "--mirror": true, "--prune": true, "--all": true, "--branches": true,
 }
 
-// Tokenize splits a shell command into words and operators, after quote removal.
+// Tokenize splits a shell command into words and operators, after quote removal. A
+// newline is kept as the operator it is, so the command on the next line is read as its
+// own command, and a heredoc's body is left out because it's data, not a command.
 func Tokenize(command string) []string {
 	words := Words(command)
 	tokens := make([]string, 0, len(words))
 	for _, word := range words {
-		tokens = append(tokens, word.Value)
+		switch {
+		case word.Raw:
+			// A heredoc's body is data, and the shell never runs it
+		case word.Operator:
+			// A newline is an operator whose value is empty, so its text is kept
+			tokens = append(tokens, word.Text)
+		default:
+			tokens = append(tokens, word.Value)
+		}
 	}
 	return tokens
 }
