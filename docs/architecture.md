@@ -30,9 +30,9 @@ flowchart TB
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. |
-| Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker as a launchd agent while the app is open. On quit, asks the UI to warn first while something is running, then sends both SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
+| Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker and cleanup worker as launchd agents while the app is open. On quit, asks the UI to warn first while something is running, then sends them all SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
 | API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations, secrets and skills, plus the read-only token usage and `/status`, which says whether work is in progress, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
-| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 10). Continues interrupted runs first, after deleting their sandboxes. |
+| Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 10). Continues interrupted runs first, after stopping their sandboxes. `CleanupWorker` deletes the VMs of finished work once it has gone unused for 24 hours. |
 | Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
 | Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
 | Sandbox | [pkg/sandbox](../backend-go/pkg/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
@@ -43,21 +43,22 @@ flowchart TB
 | Usage | [pkg/usage](../backend-go/pkg/usage) | Sums the `input_tokens` and `output_tokens` of `runs` and `chats` per UTC day for the Usage page's chart, and over all of them for its total. A day with no use is zero. A run counts on the day it started and a chat on the day it was created; its tokens are added as its replies go. |
 | Skills | [pkg/skills](../backend-go/pkg/skills) | Indexes the `SKILL.md` files in folders the user picks. The agent lists, searches and reads them with `list_all_skills`, `find_skills` and `load_skills`. |
 | Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
-| Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
+| Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `cleanup-worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
 
 ### Data namespace
 
-Everything Capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's launchd agent ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log` and `migrate.log` to `<root>/logs`, and the dev worker's launchd label ends in `-dev` so it can't replace the installed app's agent.
+Everything Capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's and cleanup worker's launchd agents ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log`, `cleanup-worker.log` and `migrate.log` to `<root>/logs`, and the dev agents' launchd labels end in `-dev` so they can't replace the installed app's.
 
 ### Process and concurrency model
 
 - The API and worker are separate processes sharing one SQLite file.
-- One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/pkg/worker/process_lock.go)).
+- One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/pkg/worker/process_lock.go)). The cleanup worker has its own lock, `capri-go.cleanup.lock`.
 - Task runs at once, up to `Settings → General`'s **Tasks at once**, from 1 to 10 (`worker.max_concurrent_runs`). Chat replies run at the same time as them and as each other, each with its own VM.
 - The worker starts another run as soon as one ends, until it reaches the limit, and scans every 60 seconds when there's nothing to start. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another. The limit is read for each run, so a change applies to the next one.
 - On SIGTERM, the worker marks its runs `interrupted`, cancels the agents' contexts and exits. Ctrl-C lets the runs in progress finish.
 - On SIGTERM, the API saves replies in progress as `interrupted`, then waits up to 5 seconds for their streams. The UI offers `Retry`, which sends the message again.
-- On startup the worker deletes sandboxes left by unfinished runs. Cancelling ones end as cancelled. Running ones, left by a crash, become `interrupted`. Interrupted runs continue first, in the same run, from the messages saved after each step, with a note that the sandbox was replaced. A run interrupted more than 3 times fails.
+- On startup the worker stops the sandboxes left by unfinished runs, keeping them for the runs to continue in. Cancelling ones end as cancelled. Running ones, left by a crash, become `interrupted`. Interrupted runs continue first, in the same run, from the messages saved after each step. A run interrupted more than 3 times fails.
+- The cleanup worker scans when it starts and then every hour, and deletes the VMs and folders of sandboxes that are stopped or missing and unused for 24 hours. It reads the database first and deletes nothing if it can't, so a saved chat or unfinished run is never deleted. Its lifecycle is the worker's: the app's launchd agents start and stop together.
 
 ### API surface
 
@@ -188,7 +189,8 @@ The sandbox is the boundary between agent commands and the host. It is chosen pe
 type SandboxProvider interface {
 	Instructions() string // appended to the system prompt
 	Create(id string) error
-	Stop(id string) error
+	Stop(id string) error    // keeps what the sandbox holds
+	Discard(id string) error // deletes what Stop keeps
 	RunCommand(ctx context.Context, id string, command string) CommandResult
 }
 ```
@@ -206,8 +208,9 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 
 - Tools call `EnsureSandbox(context)` before every command ([tools/sandbox.go](../backend-go/pkg/agent/tools/sandbox.go)).
 - Creation is guarded by a lock. `SandboxCreated` is set before `Create()` so a failed start is still cleaned up; `SandboxReady` is set after.
-- A task run closes its `AgentContext` ([context.go](../backend-go/pkg/agent/context.go)) when it ends. `Close` sets `Closed`, so no new sandbox can start, then calls `provider.Stop(id)` if one was created. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent.
+- A task run closes its `AgentContext` ([context.go](../backend-go/pkg/agent/context.go)) when it ends. `Close` sets `Closed`, so no new sandbox can start, then calls `provider.Stop(id)` if one was created, keeping the VM for a run that continues. A chat agent keeps one `AgentContext` across replies and closes it when `ChatService` retires the agent, which calls `provider.Discard(id)` instead: the chat uses the same name for its next VM.
 - A chat reply uses the chat id, so its folder survives between replies while its VM does not: packages installed outside the folder are lost, files inside it stay.
+- A task run's VM is kept when the run ends, so the run's files outside the workspace mount, such as installed packages, are still there to retry or continue with. The cleanup worker deletes it, with its folder, once neither has been used for 24 hours.
 - Deleting a chat deletes its sandbox: `ChatService.DeleteChat` calls `DeleteSandbox` ([provider.go](../backend-go/pkg/sandbox/provider.go)), which discards the VM in any state, then removes the workspace folder. A cleanup failure is logged, not raised; `cleanup-sandboxes` is the backstop.
 - The saved secrets go to the provider just before it creates the sandbox, from `AgentContext.Secrets`, which the worker fills when a run starts and `ChatService` when it builds an agent. The workspace provider doesn't set them, since its commands run on the user's computer.
 
@@ -220,8 +223,9 @@ The id is the run's id for tasks and the chat's id for replies, because each run
 - `Create`: `limactl clone --mount-only=<workspace>:w --set=.mounts[0].mountPoint=<guest-workspace> <base-vm> <name>`, then `limactl start`. Only the workspace is mounted, writable.
 - `RunCommand`: `limactl shell --workdir=<guest-workspace> <name> sudo --set-home bash -lc <command>`, with its output captured. Commands run as root.
 - The saved secrets reach that shell over stdin, as `export NAME='value'`, which the command's shell evaluates before it runs the command and then unsets. So they aren't in the command line, which `ps` shows, and a process the command leaves running in the background doesn't keep them. A value the output holds is replaced with `security.RedactValues` before the agent sees it, as well as by `security.Redact`.
-- `Stop`: `limactl stop`, then always `limactl delete --force`.
+- `Stop`: `limactl stop`, which keeps the VM's disk. A VM that isn't there, or is already stopped, is left alone. It's what `provider.Stop` and the workspace provider's no-op stand for.
 - `Discard`: `limactl delete --force` in any state, then `DiscardUnfinishedBuild()`.
+- `Create` starts a VM that already exists for the id instead of cloning one, so a VM a cleanup worker hasn't deleted yet is reused with its disk.
 
 ### Base VM
 
@@ -256,16 +260,26 @@ There is no isolation: the agent can read and change anything the user can. The 
 
 ### Cleanup
 
-[pkg/sandbox/cleanup.go](../backend-go/pkg/sandbox/cleanup.go), run as `cleanup-sandboxes`
+[pkg/sandbox/cleanup.go](../backend-go/pkg/sandbox/cleanup.go), run by the cleanup worker and as `cleanup-sandboxes`
 
 - Groups VMs and workspace folders by the id prefix they share.
-- A sandbox is stale when its VM is missing or stopped and its last modified time is older than 24 hours (configurable with `--hours`).
+- A sandbox is stale when its VM is missing or stopped and its last modified time is older than 24 hours (configurable with `--hours`). A running VM is never stale.
 - It reads the app database to keep saved chats and unfinished runs, and deletes nothing if the database can't be read.
-- Previews by default; `--delete` removes the VM first, then the workspace.
+- `DeleteStaleSandboxes` is what the cleanup worker runs: it deletes the stale VMs, then their workspaces, and returns their keys.
+- `cleanup-sandboxes` previews by default; `--delete` removes the VM first, then the workspace. It's the manual backstop.
+
+### Cleanup worker
+
+[pkg/worker/cleanup.go](../backend-go/pkg/worker/cleanup.go), run as `cleanup-worker start`
+
+- Scans when it starts, then every hour, keeping what has been used in the last 24 hours and deleting what hasn't.
+- One at a time, under an `flock` on `capri-go.cleanup.lock` next to the database, like the worker.
+- A scan that fails, such as on a database another process is writing, is logged and retried at the next tick, so one failure doesn't end the process.
+- On SIGTERM it lets the scan in progress finish, so no sandbox is left half deleted. The app runs it as its own launchd agent, started and stopped with the worker's ([worker.rs](../ui/src-tauri/src/sidecar/worker.rs)).
 
 ### Cancellation and failure
 
 - A run is cancelled by setting its status to `cancelling`. The agent checks it after each step and stops, so a command or LLM call in progress finishes first.
 - A run that exceeds `timeout_minutes` stops the same way, and fails.
-- The sandbox is stopped when the run ends. Its VM is deleted only if the worker dies during the run, by the next worker.
+- The sandbox is stopped when the run ends, and its VM is kept for a run that continues or is retried. The next worker stops the VMs of runs it finds unfinished, and the cleanup worker deletes any stopped for 24 hours.
 - Branches and pull requests already pushed stay on GitHub; the run's workspace files are kept.

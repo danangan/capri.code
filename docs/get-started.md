@@ -41,7 +41,7 @@ Close the window or choose **Quit** with a task or a chat reply still running, a
 
 ### Sandbox
 
-It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. More in [sandbox.md](sandbox.md).
+It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. A finished task's VM sticks around for a day, so a retry doesn't start from scratch. More in [sandbox.md](sandbox.md).
 
 ### Secrets (optional)
 

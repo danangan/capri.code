@@ -23,7 +23,7 @@ Don't worry, the agent never sees your token. The tool adds it for you, and only
 
 ## Security
 
-Your chats, tasks, settings and tokens live in an encrypted database on your Mac. Every task and chat gets its own little sandbox VM to play in. It only sees its own folder (not your home folder), and it's gone when the session ends. More in [docs/sandbox.md](docs/sandbox.md).
+Your chats, tasks, settings and tokens live in an encrypted database on your Mac. Every task and chat gets its own little sandbox VM to play in. It only sees its own folder (not your home folder), and it's put away when the session ends: a finished task's VM is kept for a day, so a retry picks up where it left off. More in [docs/sandbox.md](docs/sandbox.md).
 
 ## What you need
 

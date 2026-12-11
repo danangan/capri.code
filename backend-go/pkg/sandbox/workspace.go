@@ -86,3 +86,6 @@ func (p *WorkspaceSandboxProvider) RunCommand(ctx context.Context, id string, co
 
 // Stop keeps the folder, as Lima does.
 func (p *WorkspaceSandboxProvider) Stop(id string) error { return nil }
+
+// Discard has nothing to delete: the folder is the workspace, which outlives the stop.
+func (p *WorkspaceSandboxProvider) Discard(id string) error { return nil }
