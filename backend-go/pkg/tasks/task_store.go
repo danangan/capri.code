@@ -148,7 +148,9 @@ func (s *TaskStore) ListTasks(
 	scheduled *bool,
 	pinned *bool,
 ) (db.Page[TaskWithStatus], error) {
-	condition, args := db.Contains(search, "title", "instruction", "repo")
+	// `repos` holds the whole list as JSON text, so a substring match finds the
+	// task by any configured repository, not only by the first one (#164).
+	condition, args := db.Contains(search, "title", "instruction", "repo", "repos")
 	query := withStatus(s.DB).Where(condition, args...)
 	if len(statuses) > 0 {
 		query = query.Where("("+statusExpr+") IN ?", statuses)
