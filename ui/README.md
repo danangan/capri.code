@@ -150,7 +150,7 @@ done
 
 Quitting the app stops the API and the worker, and waits for them to exit. If it asks first because something is running, the sidecars keep running until you choose **Quit**. A reply or run in progress is saved as interrupted; the worker continues the run when the app opens again.
 
-When the worker starts again, it deletes the VMs of unfinished runs. An interrupted run continues from its last saved step, a cancelling one is marked cancelled, and one interrupted more than 3 times fails. See [lifecycle.md](../docs/lifecycle.md).
+When the worker starts again, it deletes the VMs of unfinished runs. An interrupted run continues from its last saved step, a cancelling one is marked cancelled, and one interrupted `CAPRI_MAX_INTERRUPTIONS` times (6 by default; 0 disables the limit) fails. See [lifecycle.md](../docs/lifecycle.md).
 
 Runs can be cancelled. The run stops after the command or LLM call it's waiting for, and its VM is stopped. Branches and pull requests stay on GitHub, and the run's files are kept.
 

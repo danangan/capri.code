@@ -96,7 +96,7 @@ stateDiagram-v2
 | App quits, updates, logout or shutdown | The app warns first if a run is `running` or `cancelling`, as for chat above, and leaves everything alone if the user cancels. Otherwise it removes the launchd agent, which sends the worker SIGTERM, and waits up to 5 seconds before SIGKILL: `interrupted`. It continues when the app opens again. | `Worker.terminate`, `TaskService.InterruptRun`, [worker.rs](../ui/src-tauri/src/sidecar/worker.rs) |
 | Worker crashes | Stays `running` until launchd restarts the worker, which marks it `interrupted` and continues it | `Worker.recoverRuns` |
 | Worker restarts | `interrupted` → `running`. The old sandbox is deleted, and the run continues from the messages saved after its last step with its full timeout. | `TaskService.RecoverRuns`, `resumeMessages` in [task.go](../backend-go/pkg/agent/task.go) |
-| Interrupted more than 3 times | `failed` | `TaskService.RecoverRuns` |
+| Interrupted `CAPRI_MAX_INTERRUPTIONS` times (6 by default; 0 disables the limit) | `failed` | `TaskService.RecoverRuns` |
 | **Retry** / **Run again** | `pending`. Refused while pending, unfinished or disabled. | `TaskStore.RetryTask` |
 | **Disable** / **Enable** (scheduled only) | Status unchanged. A disabled task is never due, and leaves the queue. A run in progress continues. | `TaskStore.SetDisabled` |
 | Delete | Refused with `409` while `running`, `cancelling` or `interrupted` | `TaskStore.DeleteTask` |
