@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import {
+  confirmTool,
   getChat,
   isActive,
   listModels,
@@ -12,7 +13,8 @@ import { ContextMeter } from '@/components/common/ContextMeter'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { ModelSelect } from '@/components/common/ModelSelect'
 import { RepoMultiSelect } from '@/components/common/RepoMultiSelect'
-import { clearReply, startReply, stopReply, useLiveReply, type LiveReply } from '@/lib/liveReplies'
+import { Button } from '@/components/ui/button'
+import { clearConfirmation, clearReply, startReply, stopReply, useLiveReply, type LiveReply } from '@/lib/liveReplies'
 import { modelProblem } from '@/lib/models'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -92,6 +94,18 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
     (last.status === 'failed' || last.status === 'cancelled' || last.status === 'interrupted') &&
     previous?.role === 'user'
 
+  async function answerConfirmation(confirmed: boolean) {
+    if (!live?.confirmation) return
+    const confirmationId = live.confirmation.id
+    clearConfirmation(id)
+    try {
+      await confirmTool(id, confirmationId, confirmed)
+    } catch {
+      // The confirmation may already be gone (reply ended/stopped); refresh shows the real state.
+      refresh()
+    }
+  }
+
   return (
     <PageLayout
       footer={
@@ -156,6 +170,19 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
             onRetry={message === last && canRetry ? () => send(previous.content) : undefined}
           />
         ))}
+        {live?.confirmation && !saved && (
+          <div className="border-warning/40 bg-warning/5 grid gap-3 rounded-xl border p-4 text-sm">
+            <div className="font-medium">Confirm action</div>
+            <div className="text-muted-foreground">
+              The agent wants to {live.confirmation.tool === 'create_task' ? 'create a task' : live.confirmation.tool === 'edit_task' ? 'edit a task' : `run ${live.confirmation.tool}`}.
+            </div>
+            <pre className="bg-muted max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">{JSON.stringify(live.confirmation.args, null, 2)}</pre>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => void answerConfirmation(true)}>Confirm</Button>
+              <Button size="sm" variant="outline" onClick={() => void answerConfirmation(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
         <div ref={bottomRef} />
       </div>
     </PageLayout>

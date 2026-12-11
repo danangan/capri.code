@@ -32,6 +32,10 @@ type chatTitleRequest struct {
 	Title string `json:"title"`
 }
 
+type confirmationRequest struct {
+	Confirmed bool `json:"confirmed"`
+}
+
 type bulkDeleteChatRequest struct {
 	IDs []string `json:"ids"`
 }
@@ -236,6 +240,18 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			return
 		}
 		streamChatEvents(w, events)
+	})
+
+	r.Handle(http.MethodPost, "/chats/{chat_id}/confirmations/{confirmation_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
+		var body confirmationRequest
+		if !DecodeJSON(w, request, &body) {
+			return
+		}
+		if !service.Confirm(params["chat_id"], params["confirmation_id"], body.Confirmed) {
+			WriteError(w, http.StatusNotFound, "Confirmation not found")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	r.Handle(http.MethodPost, "/chats/bulk-delete", func(w http.ResponseWriter, request *http.Request, params Params) {
