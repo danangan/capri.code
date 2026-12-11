@@ -1,14 +1,6 @@
-<p align="center">
-  <img src="ui/src-tauri/icons/icon.svg" alt="Capri logo" width="128" height="128">
-</p>
+<img src="docs/images/capri.png" alt="You and Capri">
 
 # Capri
-
-<p align="center">
-  <img src="docs/images/capri.png" alt="Capri logo" width="128" height="128">
-</p>
-
-**Build your code factory.**
 
 Capri is a desktop agent harness for software engineering work. Ask it to triage issues, fix bugs, build features, maintain your CI/CD pipeline, and much more. Security comes first: Capri runs every agent in its own sandbox.
 
