@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -210,6 +211,9 @@ func Run() int {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(signals)
+	// A reload in development, Ctrl-C or a crash kills the app without its shutdown, so
+	// the API stops itself instead of staying behind with the database open.
+	go watchApp()
 	select {
 	case err := <-serverErrors:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -226,6 +230,24 @@ func Run() int {
 	}
 	app.ChatService.Close()
 	return 0
+}
+
+// watchApp stops the API when the app that started it exits. The app gives it its PID,
+// since an abrupt end skips the app's own shutdown of its sidecars.
+func watchApp() {
+	pid, err := strconv.Atoi(os.Getenv("CAPRI_APP_PID"))
+	if err != nil || pid <= 0 {
+		return
+	}
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
+			slog.Info("The app exited, so the API stops", "pid", pid)
+			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+			return
+		}
+	}
 }
 
 func itoa(value int) string {
