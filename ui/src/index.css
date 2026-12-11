@@ -56,7 +56,7 @@
 }
 
 :root {
-    /* capri brand: neon magenta and cyan on violet-black, from the app icon. Text on
+    /* Capri brand: neon magenta and cyan on violet-black, from the app icon. Text on
        magenta is always the icon's black (6.0:1); white on magenta is only 3.5:1. */
     color-scheme: light;
     --background: #ffffff;

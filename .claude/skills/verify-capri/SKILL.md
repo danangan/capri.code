@@ -1,9 +1,9 @@
 ---
 name: verify-capri
-description: Drives the capri desktop app's real React UI, API, worker and SQLite database in an isolated headless run, and captures evidence. Use to prove that a change to chats, tasks, runs, schedules, settings, the UI or the Go backend works for a user. Doesn't cover the Tauri shell, Lima VMs, `cleanup-sandboxes` or GitHub.
+description: Drives the Capri desktop app's real React UI, API, worker and SQLite database in an isolated headless run, and captures evidence. Use to prove that a change to chats, tasks, runs, schedules, settings, the UI or the Go backend works for a user. Doesn't cover the Tauri shell, Lima VMs, `cleanup-sandboxes` or GitHub.
 ---
 
-# Verify capri
+# Verify Capri
 
 **Never use `run.sh`, `pnpm run app:dev` or the installed app for verification.** They use the user's data in `~/.capri` or `~/.capri-dev`, and launching can upgrade its database. Only drive runs you started.
 

@@ -50,7 +50,7 @@ export function AppPreview({ className }: { className?: string }) {
           <span className="size-2.5 rounded-full bg-[#ff5f57]" />
           <span className="size-2.5 rounded-full bg-[#febc2e]" />
           <span className="size-2.5 rounded-full bg-[#28c840]" />
-          <span className="text-muted-foreground mx-auto pr-12 font-mono text-[11px]">capri</span>
+          <span className="text-muted-foreground mx-auto pr-12 font-mono text-[11px]">Capri</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-[168px_minmax(0,1fr)]">

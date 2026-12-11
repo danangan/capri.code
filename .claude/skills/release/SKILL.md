@@ -1,9 +1,9 @@
 ---
 name: release
-description: Cuts a new capri release. Reads the changes since the last release tag, aborts if any of them is unfinished work that could break a user-facing feature, brings the verify-capri journeys up to date with them and runs every one, picks the version bump (always a patch before 1.0.0), opens a pull request with the version bump, merges it once its checks pass, tags the merge commit, which makes GitHub Actions publish the signed DMG, and reports whether the release succeeded. Use whenever the user asks to release, ship, publish or tag a new version of capri, cut a beta or prerelease, or bump the app's version, even if they just say "new release" or "ship it".
+description: Cuts a new Capri release. Reads the changes since the last release tag, aborts if any of them is unfinished work that could break a user-facing feature, brings the verify-capri journeys up to date with them and runs every one, picks the version bump (always a patch before 1.0.0), opens a pull request with the version bump, merges it once its checks pass, tags the merge commit, which makes GitHub Actions publish the signed DMG, and reports whether the release succeeded. Use whenever the user asks to release, ship, publish or tag a new version of Capri, cut a beta or prerelease, or bump the app's version, even if they just say "new release" or "ship it".
 ---
 
-# Release capri
+# Release Capri
 
 Pushing a `v*` tag runs [release.yml](../../../.github/workflows/release.yml). It checks the tag matches `ui/package.json`'s version and that the commit is on main. Then it waits for CI on that commit, signs and notarizes the `.app` that CI built, and publishes a GitHub release with the DMG and GitHub's auto-generated notes. Nothing is committed to main directly. This skill checks the app against every verify-capri journey, ships the version bump through a pull request, tags the merge commit, and waits for the release.
 
@@ -179,7 +179,7 @@ Tag the commit the merge made on main, not your release commit. It's the commit 
 ```sh
 git fetch origin main --tags
 merge=$(gh pr view "release/v<version>" --json mergeCommit --jq .mergeCommit.oid)
-git tag -a "v<version>" -m "capri <version>" "$merge"
+git tag -a "v<version>" -m "Capri <version>" "$merge"
 git push origin "v<version>"
 ```
 

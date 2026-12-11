@@ -1,6 +1,6 @@
 # Get started
 
-Let's get capri up and running. It takes about ten minutes, most of it waiting for the first sandbox to build.
+Let's get Capri up and running. It takes about ten minutes, most of it waiting for the first sandbox to build.
 
 ## 1. Install it
 
@@ -18,7 +18,7 @@ Open **Settings → General** in the sidebar and fill in a few cards.
 
 ### LLM server (required)
 
-capri works with any OpenAI-compatible server: a hosted provider, or something local like [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai).
+Capri works with any OpenAI-compatible server: a hosted provider, or something local like [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai).
 
 - **API URL**: your server's base URL, such as `http://localhost:11434/v1`.
 - **API key**: if your server wants one.
@@ -29,7 +29,7 @@ Hit save. Until this works, chats and tasks will point you back here.
 
 Pick the model new chats and tasks start with. You can still switch models per chat or task.
 
-capri asks your LLM server how much each model can take (its context window) and fits long chats to it. vLLM, Ollama, LM Studio, llama.cpp and OpenRouter tell it; most hosted APIs don't, and then capri assumes 200,000 tokens. If your model takes less, set the right number under **Context windows**, or long chats can fail once they outgrow it.
+Capri asks your LLM server how much each model can take (its context window) and fits long chats to it. vLLM, Ollama, LM Studio, llama.cpp and OpenRouter tell it; most hosted APIs don't, and then Capri assumes 200,000 tokens. If your model takes less, set the right number under **Context windows**, or long chats can fail once they outgrow it.
 
 ### GitHub
 
@@ -41,7 +41,7 @@ It's on by default, and it should stay on. Each chat and task gets its own VM, s
 
 ### Secrets (optional)
 
-Some commands need a key. Save it once under **Settings → Secrets**: give it a name like `OPENAI_API_KEY`, say what it's for, and paste the value. capri keeps it encrypted and never shows it again, so you don't have to paste it into a task every time.
+Some commands need a key. Save it once under **Settings → Secrets**: give it a name like `OPENAI_API_KEY`, say what it's for, and paste the value. Capri keeps it encrypted and never shows it again, so you don't have to paste it into a task every time.
 
 The agent's commands then find each one in the environment, so a task or chat can use it without you pasting it in: the agent sees a variable's name in its instructions and reads `$OPENAI_API_KEY` where it needs it. The values never reach the model, and what a command prints has them redacted. This needs the sandbox: with it off, commands run on your own computer without the secrets.
 
@@ -51,7 +51,7 @@ Want the agent to talk to Jira, Linear or your own API? Go to **Settings → API
 
 ### Skills (optional)
 
-Skills are little instruction files for certain kinds of work. If you have some, open **Skills** in the sidebar, add the folder that holds them, and capri will pick one up when it fits. Skills can tell the agent to run commands, so only add ones from people you trust, and read them first.
+Skills are little instruction files for certain kinds of work. If you have some, open **Skills** in the sidebar, add the folder that holds them, and Capri will pick one up when it fits. Skills can tell the agent to run commands, so only add ones from people you trust, and read them first.
 
 ## 3. Chat with it
 
@@ -74,7 +74,7 @@ Tasks are for work you want done in the background, once or on a schedule.
 1. Click **New task** in the sidebar.
 2. Pick **Repositories** (optional) and a **Type**:
    - **One-time** runs right away.
-   - **Scheduled** runs every few minutes or hours, daily, or weekly on the days you pick, in your computer's time zone. Every few minutes or hours counts from :00 or 00:00, not from when you save it. Schedules only run while capri is open, and nap while your Mac sleeps. Anything that came due while it was closed runs once when you open it.
+   - **Scheduled** runs every few minutes or hours, daily, or weekly on the days you pick, in your computer's time zone. Every few minutes or hours counts from :00 or 00:00, not from when you save it. Schedules only run while Capri is open, and nap while your Mac sleeps. Anything that came due while it was closed runs once when you open it.
 3. Write the **Instruction**, like "Bump the minor versions of our npm dependencies and fix whatever breaks". Be as specific as you'd be with a teammate.
 4. Optionally add a **Title** to make the task easier to spot, and open **Advanced** to set a **Timeout** (in minutes) or a **System prompt** to give the agent a role or an output format.
 5. Create it.
@@ -101,6 +101,6 @@ From the task page you can:
 
 ## Tips
 
-- Start small. A one-time task on a single repo is the quickest way to see how capri thinks.
+- Start small. A one-time task on a single repo is the quickest way to see how Capri thinks.
 - Stuck on a weird failure? The run's **Logs** tab usually says why.
 - Something left behind after a crash? See [cleaning up](sandbox.md#cleaning-up).

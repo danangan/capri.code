@@ -76,7 +76,7 @@ export function LlmGate({ title, children }: Props) {
           }
         >
           <p>
-            capri runs chats and tasks on an OpenAI-compatible LLM server. Add its URL and API
+            Capri runs chats and tasks on an OpenAI-compatible LLM server. Add its URL and API
             key in Settings.
           </p>
         </Blocked>
@@ -100,7 +100,7 @@ export function LlmGate({ title, children }: Props) {
           }
         >
           <p>
-            capri couldn't connect to the LLM server in Settings. Check that its URL and API key
+            Capri couldn't connect to the LLM server in Settings. Check that its URL and API key
             are correct and that the server is running.
           </p>
           {models.error && <p className="font-mono text-xs break-words">{models.error}</p>}

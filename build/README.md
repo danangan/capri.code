@@ -1,6 +1,6 @@
 # macOS packaging
 
-Builds [capri](../ui/README.md) and packages the `.app` into a DMG and a PKG for Apple silicon Macs.
+Builds [Capri](../ui/README.md) and packages the `.app` into a DMG and a PKG for Apple silicon Macs.
 
 ```sh
 cd build

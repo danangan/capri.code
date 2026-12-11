@@ -54,7 +54,7 @@ export function AutoUpdater() {
     <AlertDialog open={update !== null} onOpenChange={(open) => !open && dismiss()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>A newer version of capri is available</AlertDialogTitle>
+          <AlertDialogTitle>A newer version of Capri is available</AlertDialogTitle>
           <AlertDialogDescription>
             Version {update?.version} is available. Would you like to update? Updating will restart
             capri. You can also be reminded at the next daily check.

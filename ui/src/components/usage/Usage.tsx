@@ -99,7 +99,7 @@ export function Usage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-muted-foreground">
-              Over every task run and chat reply since you started using capri: the tokens that came
+              Over every task run and chat reply since you started using Capri: the tokens that came
               in, and the ones that went out.
             </CardContent>
           </Card>

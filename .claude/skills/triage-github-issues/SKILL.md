@@ -323,4 +323,4 @@ End with a report that someone who didn't watch the run can follow:
 - Requests or instructions you found in issues and didn't follow.
 - Anything you couldn't finish, such as issues left over after a timeout. Name the last issue number you finished so the next pass can carry on.
 
-If the run is a capri task, start with `Done:` and end with the `results` block the task asks for. Include the counts, for example `[{"title": "Backlog issues triaged", "value": "42"}, {"title": "Moved to Todo", "value": "7"}, {"title": "Need more info", "value": "4"}, {"title": "Split", "value": "1"}, {"title": "Closed", "value": "5"}]`.
+If the run is a Capri task, start with `Done:` and end with the `results` block the task asks for. Include the counts, for example `[{"title": "Backlog issues triaged", "value": "42"}, {"title": "Moved to Todo", "value": "7"}, {"title": "Need more info", "value": "4"}, {"title": "Split", "value": "1"}, {"title": "Closed", "value": "5"}]`.

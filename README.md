@@ -1,30 +1,42 @@
-# capri
+<p align="center">
+  <img src="ui/src-tauri/icons/icon.svg" alt="Capri logo" width="128" height="128">
+</p>
 
-capri is your background coding buddy. Give it the boring stuff and get back to the fun stuff:
+# Capri
+
+<p align="center">
+  <img src="docs/images/capri.png" alt="Capri logo" width="128" height="128">
+</p>
+
+**Build your code factory.**
+
+Capri is a desktop agent harness for software engineering work. Ask it to triage issues, fix bugs, build features, maintain your CI/CD pipeline, and much more. Security comes first: Capri runs every agent in its own sandbox.
+
+## What you can hand off to Capri
 
 - **Routine bug fixing** — it reproduces the failure, fixes it, and runs your checks.
 - **Version patching** — it bumps dependencies, updates APIs, and cleans up whatever breaks.
 - **Pull request reviews** — it reads the change, pokes at it, and tells you what it found.
-- **Small maintenance chores** — cleanups, test updates, all the stuff that keeps piling up.
+- **Small chores** — cleanups, test updates, all the stuff that keeps piling up.
 
-Run a task once, or put it on a cron schedule and forget about it. capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you.
+Run a task once, or put it on a cron schedule and forget about it. Capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you.
 
-Feeling ambitious? Build your own little software factory: capri reads your backlog, picks a task, works on it, and ships it.
+Feeling ambitious? Let it run the whole factory: Capri reads your backlog, picks a task, works on it, and ships it.
 
 ## API-first integration
 
-MCP is dead! Okay, maybe not dead, but it's hungry: every MCP tool definition sits in the model's context and eats tokens on every call ([Anthropic wrote about it](https://www.anthropic.com/engineering/code-execution-with-mcp)). So capri skips MCP. Give it an API's name, description, base URL and token, and the agent just curls it.
+MCP is dead! MCP tool definition sits in the model's context and eats tokens on every call ([Anthropic wrote about it](https://www.anthropic.com/engineering/code-execution-with-mcp)). So Capri skips MCP. Give it an API's name, description, base URL and token, and the agent just curls it.
 
 Don't worry, the agent never sees your token. The tool adds it for you, and only sends it to URLs under that base URL. Tokens stay encrypted on your Mac.
 
-## Isolation
+## Security
 
-Every task and chat gets its own little sandbox VM to play in. It only sees its own folder (not your home folder), and it's gone when the session ends. More in [docs/sandbox.md](docs/sandbox.md).
+Your chats, tasks, settings and tokens live in an encrypted database on your Mac. Every task and chat gets its own little sandbox VM to play in. It only sees its own folder (not your home folder), and it's gone when the session ends. More in [docs/sandbox.md](docs/sandbox.md).
 
 ## What you need
 
 - **A Mac**, with Apple silicon or Intel. We test on Apple silicon; the Intel build is newer.
-- An OpenAI-compatible LLM server.
+- An OpenAI-compatible LLM server. Bring your own model.
 - A GitHub personal access token.
 - [Lima](https://lima-vm.io), for the sandbox VMs.
 
@@ -41,4 +53,4 @@ Every task and chat gets its own little sandbox VM to play in. It only sees its 
 
 ## License
 
-MIT, so go wild. See [LICENSE](LICENSE).
+Free and MIT licensed, so go wild. See [LICENSE](LICENSE).

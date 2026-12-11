@@ -35,12 +35,12 @@ describe('AutoUpdater', () => {
     check.mockResolvedValue(availableUpdate)
     render(<AutoUpdater />)
 
-    expect(await screen.findByText('A newer version of capri is available')).toBeVisible()
+    expect(await screen.findByText('A newer version of Capri is available')).toBeVisible()
     expect(screen.getByText((_, element) => element?.textContent?.startsWith('Version 1.2.3 is available.') ?? false)).toBeVisible()
     expect(check).toHaveBeenCalledOnce()
 
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    await waitFor(() => expect(screen.queryByText('A newer version of capri is available')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('A newer version of Capri is available')).toBeNull())
     expect(availableUpdate.close).toHaveBeenCalledOnce()
     expect(availableUpdate.downloadAndInstall).not.toHaveBeenCalled()
     expect(relaunch).not.toHaveBeenCalled()
@@ -64,7 +64,7 @@ describe('AutoUpdater', () => {
     render(<AutoUpdater />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Remind me next time' }))
-    await waitFor(() => expect(screen.queryByText('A newer version of capri is available')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('A newer version of Capri is available')).toBeNull())
     expect(claimUpdaterCheck).toHaveBeenCalledOnce()
     expect(availableUpdate.downloadAndInstall).not.toHaveBeenCalled()
     expect(relaunch).not.toHaveBeenCalled()
@@ -80,7 +80,7 @@ describe('AutoUpdater', () => {
     render(<AutoUpdater />)
 
     await waitFor(() => expect(availableUpdate.close).toHaveBeenCalledOnce())
-    expect(screen.queryByText('A newer version of capri is available')).toBeNull()
+    expect(screen.queryByText('A newer version of Capri is available')).toBeNull()
   })
 
   it('stops before the updater when the daily check is disabled or already claimed', async () => {

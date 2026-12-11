@@ -1,4 +1,4 @@
-# Hacking on capri
+# Hacking on Capri
 
 ## Run it from source
 

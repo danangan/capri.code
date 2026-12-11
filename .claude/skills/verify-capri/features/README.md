@@ -1,4 +1,4 @@
-# capri verification map
+# Capri verification map
 
 Read this before driving the app, then follow the matching feature file.
 

@@ -24,7 +24,7 @@ export function Features() {
       <section className="border-border/70 border-t">
         <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8">
           <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-            What you can hand off to capri
+            What you can hand off to Capri
           </h2>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {CHORES.map(([Icon, title, body]) => (
@@ -49,7 +49,7 @@ export function Features() {
           <Button size="lg" asChild className="neon-glow">
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">
               <GitHubIcon />
-              Get capri
+              Get Capri
               <ArrowUpRight />
             </a>
           </Button>

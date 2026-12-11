@@ -1,4 +1,4 @@
-# capri architecture
+# Capri architecture
 
 How the desktop app, API, worker, agent, database, and sandbox fit together.
 For the states chats, tasks and their sandbox VMs move through, see [lifecycle.md](lifecycle.md). For setup and day-to-day behavior, see [README.md](../README.md), [ui/README.md](../ui/README.md), and [backend-go/README.md](../backend-go/README.md).
@@ -47,7 +47,7 @@ flowchart TB
 
 ### Data namespace
 
-Everything capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's launchd agent ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log` and `migrate.log` to `<root>/logs`, and the dev worker's launchd label ends in `-dev` so it can't replace the installed app's agent.
+Everything Capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's launchd agent ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log` and `migrate.log` to `<root>/logs`, and the dev worker's launchd label ends in `-dev` so it can't replace the installed app's agent.
 
 ### Process and concurrency model
 

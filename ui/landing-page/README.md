@@ -1,4 +1,4 @@
-# capri landing page
+# Capri landing page
 
 A one-page marketing site: navigation, a hero with a product mock, a features section that follows the root README, and a closing CTA. It reuses the desktop app's components, theme, and fonts, and is a separate Vite entry so it can be published without the API or Tauri shell.
 

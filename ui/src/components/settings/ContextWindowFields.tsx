@@ -45,7 +45,7 @@ export function ContextWindowFields({ rows, onChange, models, windows, error, on
       <div className="grid gap-1">
         <h3 className="text-sm font-medium">Context windows</h3>
         <p className="text-muted-foreground text-sm">
-          How many tokens a model can take. capri uses what the LLM server reports, so only set
+          How many tokens a model can take. Capri uses what the LLM server reports, so only set
           one here if that's missing or wrong. It must not be more than the server runs with.
         </p>
       </div>

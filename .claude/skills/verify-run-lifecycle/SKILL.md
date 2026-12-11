@@ -1,6 +1,6 @@
 ---
 name: verify-run-lifecycle
-description: Model-checks how capri's task runs start, continue, get cancelled and end, between the worker and the API, with TLA+ and TLC. Use it whenever a change touches backend-go/pkg/tasks/service.go, task_store.go or run_store.go, the worker loop in backend-go/pkg/worker/worker.go, the runs table or its runs_unfinished index in backend-go/pkg/db/schema.go, or the API's task cancel, retry, delete or disable routes, even for a small change to a SQL condition or the order of two store calls. Also use it to check whether a fix for one of its findings works.
+description: Model-checks how Capri's task runs start, continue, get cancelled and end, between the worker and the API, with TLA+ and TLC. Use it whenever a change touches backend-go/pkg/tasks/service.go, task_store.go or run_store.go, the worker loop in backend-go/pkg/worker/worker.go, the runs table or its runs_unfinished index in backend-go/pkg/db/schema.go, or the API's task cancel, retry, delete or disable routes, even for a small change to a SQL condition or the order of two store calls. Also use it to check whether a fix for one of its findings works.
 ---
 
 # Verify the run lifecycle

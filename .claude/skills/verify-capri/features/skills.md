@@ -1,6 +1,6 @@
 # Skills
 
-A user adds folders on their computer. capri indexes the `SKILL.md` files in them, keeping each one's name, description and location, and the agent finds and reads them with `list_all_skills`, `find_skills` and `load_skills`. **The `Browse…` folder picker can't be used in this setup, since the Tauri shell is replaced.**
+A user adds folders on their computer. Capri indexes the `SKILL.md` files in them, keeping each one's name, description and location, and the agent finds and reads them with `list_all_skills`, `find_skills` and `load_skills`. **The `Browse…` folder picker can't be used in this setup, since the Tauri shell is replaced.**
 
 ## Sub-features
 
@@ -21,8 +21,8 @@ A user adds folders on their computer. capri indexes the `SKILL.md` files in the
 Preconditions:
 
 - A new run, as described in the [baseline](./README.md#baseline-preconditions).
-- The folder is [fixtures/skill-folder](../fixtures/skill-folder/). It has `review-code`, with `references/checklist.md`, `write-docs` (named after its folder), and a `SKILL.md` with no front matter. Its files are named `SKILL.fixture.md`, so a capri that indexes this repo's `.claude/skills` doesn't pick them up.
-- From the repo root, copy it to a temporary folder and give the files their real name: `FIXTURES=$(cd "$(mktemp -d)" && pwd -P)`, `cp -R .claude/skills/verify-capri/fixtures/skill-folder/. "$FIXTURES"` and `for f in $(find "$FIXTURES" -name SKILL.fixture.md); do mv "$f" "${f%.fixture.md}.md"; done`. For the rescan steps, make a folder with `EXTRA=$(cd "$(mktemp -d)" && pwd -P)`. `pwd -P` gives the path capri stores.
+- The folder is [fixtures/skill-folder](../fixtures/skill-folder/). It has `review-code`, with `references/checklist.md`, `write-docs` (named after its folder), and a `SKILL.md` with no front matter. Its files are named `SKILL.fixture.md`, so a Capri that indexes this repo's `.claude/skills` doesn't pick them up.
+- From the repo root, copy it to a temporary folder and give the files their real name: `FIXTURES=$(cd "$(mktemp -d)" && pwd -P)`, `cp -R .claude/skills/verify-capri/fixtures/skill-folder/. "$FIXTURES"` and `for f in $(find "$FIXTURES" -name SKILL.fixture.md); do mv "$f" "${f%.fixture.md}.md"; done`. For the rescan steps, make a folder with `EXTRA=$(cd "$(mktemp -d)" && pwd -P)`. `pwd -P` gives the path Capri stores.
 
 Steps:
 

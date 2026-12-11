@@ -54,7 +54,7 @@ export function SkillFolders({ folders, onChanged }: Props) {
       <CardHeader>
         <CardTitle>Skill folders</CardTitle>
         <CardDescription>
-          capri looks for SKILL.md files in these folders and their subfolders. Each one needs a{' '}
+          Capri looks for SKILL.md files in these folders and their subfolders. Each one needs a{' '}
           <code className="font-mono">name</code> and <code className="font-mono">description</code>{' '}
           in its front matter to be indexed. The agent reads a skill's file when it uses it, so
           edits show right away. Add or remove a SKILL.md, and rescan.

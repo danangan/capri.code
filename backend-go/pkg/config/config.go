@@ -14,7 +14,7 @@ type Config struct {
 	GitHubAuthorName  string
 	GitHubAuthorEmail string
 	Debug             bool
-	// DataDir is the root of everything capri stores. The dev app sets CAPRI_DATA_DIR
+	// DataDir is the root of everything Capri stores. The dev app sets CAPRI_DATA_DIR
 	// to ~/.capri-dev so it never touches the installed app's data.
 	DataDir string
 	// APIServerConfig

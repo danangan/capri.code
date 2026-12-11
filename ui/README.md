@@ -1,4 +1,4 @@
-# capri desktop app
+# Capri desktop app
 
 [Tauri](https://v2.tauri.app) app with a React frontend. The Go [backend](../backend-go) has one process for the API (on `127.0.0.1`, at a free port the app chooses each time it starts) and one for the worker, each restarted if it stops. The API runs with the app, and the worker as a [launchd agent](#sidecars) that keeps running after you quit. Only tested on Apple silicon Macs.
 
@@ -60,7 +60,7 @@ Choose System, Light or Dark in the sidebar. It's saved in the app's `localStora
 
 ## Skills
 
-Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. Skills are listed alphabetically, ten per page; **Search skills** matches their names and descriptions. After adding or removing a `SKILL.md`, choose **Rescan folders**: each skill shows when a scan last saw it, and a `SKILL.md` the last scan left out is listed above the folders, with the reason, until a scan picks it up.
+Skills are instructions for certain kinds of work, in `SKILL.md` files with a `name` and `description` in their front matter. Add the folders that have them on the Skills page, with **Browse…** or by pasting the path. Capri indexes the folders' names, descriptions and file locations, and reads a skill's file only when the agent uses it, so edits show right away. Skills are listed alphabetically, ten per page; **Search skills** matches their names and descriptions. After adding or removing a `SKILL.md`, choose **Rescan folders**: each skill shows when a scan last saw it, and a `SKILL.md` the last scan left out is listed above the folders, with the reason, until a scan picks it up.
 
 The agent lists (`list_all_skills`) and searches (`find_skills`) them by name and description, and reads one when it picks it (`load_skills`), so adding many doesn't weigh on every reply. The agent also sees the other files in a skill's folder, and can read the text ones, such as references. They stay on your Mac, so it can't run a skill's scripts. Skills can ask it to run commands, so only add ones from people you trust, and read them first.
 
@@ -164,7 +164,7 @@ Requests go through Tauri's [HTTP plugin](https://v2.tauri.app/plugin/http-clien
 
 ### Before the rename
 
-The app was called loom.code. On its first start, capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.go](../backend-go/cmd/capri/legacy.go)).
+The app was called loom.code. On its first start, Capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.go](../backend-go/cmd/capri/legacy.go)).
 
 ## Icons
 

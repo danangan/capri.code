@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 
 const BOLT = 'M300 56 L128 288 H236 L204 456 L384 216 H276 L316 56 Z'
 
-/** The capri bolt, matching the app icon: magenta, with a cyan echo. */
+/** The Capri bolt, matching the app icon: magenta, with a cyan echo. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" className={cn('size-8 shrink-0', className)} aria-hidden>
@@ -12,7 +12,7 @@ export function LogoMark({ className }: { className?: string }) {
   )
 }
 
-/** The mark and the "capri" wordmark. */
+/** The mark and the "Capri" wordmark. */
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>

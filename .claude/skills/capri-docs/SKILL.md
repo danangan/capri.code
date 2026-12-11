@@ -1,11 +1,11 @@
 ---
 name: capri-docs
-description: Writes and updates capri's documentation in the project's voice, casual and light for user-facing docs and plain technical for reference docs, with every claim checked against the code. Use whenever you write, rewrite, extend or proofread a README or anything under docs/ in this repo, document a new feature or setting, write a user guide or how-to, or change behaviour that a doc describes, even when the user just says "update the docs" or "add a section about X".
+description: Writes and updates Capri's documentation in the project's voice, casual and light for user-facing docs and plain technical for reference docs, with every claim checked against the code. Use whenever you write, rewrite, extend or proofread a README or anything under docs/ in this repo, document a new feature or setting, write a user guide or how-to, or change behaviour that a doc describes, even when the user just says "update the docs" or "add a section about X".
 ---
 
-# capri docs
+# Capri docs
 
-capri's docs come in two voices. Pick the voice from the file, check every claim against the code, and keep the docs that repeat each other in step.
+Capri's docs come in two voices. Pick the voice from the file, check every claim against the code, and keep the docs that repeat each other in step.
 
 ## Which voice
 
@@ -15,7 +15,7 @@ capri's docs come in two voices. Pick the voice from the file, check every claim
 | `docs/get-started.md` | `ui/README.md`, `backend-go/README.md`, `build/README.md` |
 | `docs/sandbox.md` | `ui/landing-page/README.md` |
 | `docs/development.md` | `.claude/skills/**` |
-| any new guide for people who use capri | any new doc for people who change capri's code |
+| any new guide for people who use Capri | any new doc for people who change Capri's code |
 
 A new file goes on the side of its reader: someone using the app gets the casual voice, someone changing the code gets the technical one. Don't make a technical doc casual just because it sits next to a casual one.
 
@@ -25,18 +25,18 @@ Write like a friendly teammate explaining the app over coffee: short sentences, 
 
 Lines that set the tone:
 
-- "capri is your background coding buddy. Give it the boring stuff and get back to the fun stuff."
+- "Capri is your background coding buddy. Give it the boring stuff and get back to the fun stuff."
 - "MCP is dead! Okay, maybe not dead, but it's hungry: every MCP tool definition sits in the model's context and eats tokens on every call."
 - "Every task and chat gets its own little sandbox VM to play in."
 - "The worker naps when your Mac sleeps."
-- "Start small. A one-time task on a single repo is the quickest way to see how capri thinks."
+- "Start small. A one-time task on a single repo is the quickest way to see how Capri thinks."
 
 Guidelines:
 
 - At most one playful line per section. A joke on every line reads as trying too hard and hides the instructions.
 - Keep the facts exact. A casual sentence still names the real button, path and command.
 - Plain words over jargon. "VM" and "branch" are fine for this audience; "provider protocol" and "sidecar" belong in the technical docs.
-- Lowercase "capri", including at the start of a sentence, to match the logo.
+- Write "Capri" with a capital C everywhere in prose. Keep lowercase only in the logo wordmark (`capri_`) and in code, paths and names such as `capri/<short-name>` branches, `cmd/capri` and skill names.
 - No emoji, no exclamation marks beyond the occasional one, no marketing superlatives ("blazing fast", "revolutionary").
 - Headings can be friendly ("What you need", "Hacking on capri", "Cleaning up"), but should still say what's in the section.
 
@@ -46,7 +46,7 @@ Direct, concise, and specific: what the code does, where it lives (link the file
 
 ## Get the facts from the code
 
-A doc that's friendly and wrong is worse than none. Before you state what capri does, find it in the code and use what you find:
+A doc that's friendly and wrong is worse than none. Before you state what Capri does, find it in the code and use what you find:
 
 - **UI labels**: the button, field and page names, in **bold**, spelled exactly as in `ui/src/components/**` (for example `Label` text, `aria-label`s and card `title`s). Settings live in `ui/src/components/settings/`, tasks in `ui/src/components/task/`, chats in `ui/src/components/chat/`, and the sidebar in `ui/src/components/sidebar/`.
 - **What the agent does**: the prompts in `backend-go/pkg/agent/prompts/`, which cover the branch naming, when it opens pull requests and what it won't push.

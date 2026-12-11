@@ -22,7 +22,7 @@ export function UpdaterSettings({ saved, onSaved }: Props) {
   return (
     <SettingsCard
       title="Updates"
-      description="Check for a new version once a day when capri opens. Updates are installed only when you choose Update now."
+      description="Check for a new version once a day when Capri opens. Updates are installed only when you choose Update now."
       unsavedKey={String(enabled)}
       onSave={save}
     >
@@ -37,7 +37,7 @@ export function UpdaterSettings({ saved, onSaved }: Props) {
           Check for updates automatically
         </Label>
         <p id="updates-help" className="text-muted-foreground pl-6 text-sm">
-          Turn this off to stop capri's daily update checks.
+          Turn this off to stop Capri's daily update checks.
         </p>
       </div>
     </SettingsCard>
