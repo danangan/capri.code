@@ -59,7 +59,8 @@ type ChatService struct {
 	ApiIntegrationService *api_integration.ApiIntegrationService
 	AgentSecretService    *agent_secret.AgentSecretService
 	SkillStore            *skills.SkillStore
-	// TaskService backs the tools that create and edit tasks. A chat has none without it.
+	// TaskService backs the tools that create, edit and read tasks. A chat has none
+	// without it.
 	TaskService      *tasks.TaskService
 	GetContextWindow func(string) int
 	Debug            bool
@@ -404,10 +405,12 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 			repos = []string{*chatContext.Repo}
 		}
 		var taskTools *tasks.TaskTools
+		var taskDiscovery *tasks.TaskDiscoveryTools
 		if s.TaskService != nil {
 			taskTools = &tasks.TaskTools{TaskService: s.TaskService}
+			taskDiscovery = &tasks.TaskDiscoveryTools{TaskService: s.TaskService}
 		}
-		agentTools := tools.CreateChatTools(chatModel, contextWindow, integrations, skillList, secretMetas, taskTools)
+		agentTools := tools.CreateChatTools(chatModel, contextWindow, integrations, skillList, secretMetas, taskTools, taskDiscovery)
 		chatAgent := agent.NewChatAgent(
 			chatContext.ChatID, repos, chatContext.BaseBranch, chatContext.Model,
 			agent.ChatAgentConfig{ContextWindow: contextWindow, APIURL: llmConfig.APIURL, APIKey: llmConfig.APIKey, Debug: s.Debug},

@@ -7,8 +7,8 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
-// TaskDiscoveryTools let a task agent discover other tasks, their runs, and logs.
-// They read only, so a task run gets them. Results can be out of date.
+// TaskDiscoveryTools let an agent discover the workspace's tasks, their runs, and logs.
+// They read only, so a task run and a chat both get them. Results can be out of date.
 type TaskDiscoveryTools struct {
 	TaskService *TaskService
 	// MaxTasks limits how many tasks a single list call returns.

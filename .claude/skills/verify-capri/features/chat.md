@@ -8,6 +8,7 @@ A user can chat with the agent, see the tools it used and any failures, copy or 
 - `chat-model` uses the model chosen under the new chat's message box, and shows it under the chat's message box, on the right, next to `Chat options`.
 - `chat-tool` shows a reply and its tool steps.
 - `chat-create-task` lets the agent create a task from the chat, with the same fields and checks as the task form, and refuses a field the form refuses.
+- `chat-read-tasks` lets the agent look up a task it set up: list the workspace's tasks, read one, list its runs, read a run and page its logs. All read-only, so a reply can't start, cancel, edit or delete a task.
 - `chat-title` names the chat with the LLM after its first reply.
 - `chat-copy` copies a successful reply.
 - `chat-follow-up` sends another message in the same chat.
@@ -55,6 +56,7 @@ Steps:
 - **Check it was deleted.** Open the history. Run `v click link "Chats"`, `v wait "No chats yet."`, `v capture chat/deleted` and `v db "SELECT (SELECT COUNT(*) FROM chats) AS chats, (SELECT COUNT(*) FROM chat_messages) AS messages"`. The history is empty and both counts are 0.
 - **Create a task from chat.** Open a new chat, and pick the default model under the message box, `verify-model`, so the task's model is one the run's LLM server has. Run `v click link "New chat"`, `v click combobox "Model"`, `v click option "verify-model"`, `v fill "Message" "Set this up for me [create-task]"`, `v press Enter`, `v wait "Stub reply: created" 30`, `v click-text "1 step"`, `v wait "create_task"`, `v capture chat/create-task` and `v db "SELECT title, instruction, repos, model, timeout_minutes FROM tasks"`. The reply carries the task's ID and title, the step names `create_task`, and the database has one task: title `Patch versions [create-task]`, repos `["example/repo"]` and `timeout_minutes` 20.
 - **See it in the task list.** Run `v click link "Tasks"`, `v wait "Patch versions [create-task]"` and `v capture chat/create-task-listed`. The new task is in the history, waiting to run.
+- **Ask about it.** In a chat, ask which tasks there are. Run `v click link "New chat"`, `v click combobox "Model"`, `v click option "verify-model"`, `v fill "Message" "Which tasks are there [tasks]"`, `v press Enter`, `v wait "Stub reply: tasks" 30`, `v click-text "1 step"`, `v wait "list_tasks"`, `v capture chat/read-tasks` and `v db "SELECT COUNT(*) AS tasks FROM tasks"`. The reply lists the workspace's tasks, with the task the chat created, and the step names `list_tasks`. `tasks` is still 1: reading changes nothing.
 
 ## Gotchas
 

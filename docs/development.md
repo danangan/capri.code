@@ -28,6 +28,7 @@ Signing, notarization and GitHub releases live in [build/README.md](../build/REA
 - Schedules run at most once a minute. If your Mac was asleep when a run was due, it runs once when it wakes up, with no pile of catch-up runs.
 - Runs at once, if you want them: `Settings → General`'s **Tasks at once** sets how many, up to 10.
 - The chat agent's `create_task` and `edit_task` tools and the API's task routes validate with the same code (`tasks.ValidateTask` in `backend-go/pkg/tasks/task_fields.go`), so change the rules there once and both follow.
+- The chat agent's `list_tasks`, `get_task`, `list_task_runs`, `get_task_run` and `get_task_run_logs` tools are the read-only ones a task run has (`tasks.TaskDiscoveryTools` in `backend-go/pkg/tasks/task_discovery.go`), so a change there reaches both. They go through `TaskService`, so a chat sees only the tasks in this workspace's database.
 - Tasks, chats and settings live in an encrypted SQLite database ([SQLCipher](https://github.com/sqlcipher/sqlcipher)) under `~/.capri/data`, with its key right next to it (`capri-go.db` and `capri-go.key`). Running from source uses `~/.capri-dev` instead, so dev never touches the installed app's data — and both can run at once.
 - Logs are in `~/.capri/logs` (`api.log`, `worker.log`, `cleanup-worker.log`, `migrate.log`), or `~/.capri-dev/logs` from source. From source they also stream to your terminal.
 - The dev worker and cleanup worker are their own launchd agents, so opening the dev app doesn't replace the installed app's.

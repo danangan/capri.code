@@ -8,8 +8,9 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
-// TaskDiscoveryToolBindings expose read-only tools for discovering other tasks, their
-// runs, and logs. Only a task run gets them.
+// TaskDiscoveryToolBindings expose read-only tools for discovering the workspace's tasks,
+// their runs, and logs. A task run and a chat both get them, and neither can change a
+// task with them.
 func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.ToolBinding {
 	return []agent.ToolBinding{
 		{

@@ -173,6 +173,14 @@ A task run's agent can read its own run and the task's earlier ones, so a schedu
 
 A chat's agent sets tasks up from what the user describes: `create_task` takes an instruction, a model, and optionally a title, repositories, a system prompt, a timeout and a schedule with a time zone, and returns the new task's ID and title. `edit_task` takes a task's ID and only the fields to change, and returns the updated task. Both check what they're given with the same code as `POST /tasks` and `PATCH /tasks/{task_id}` ([`tasks.ValidateTask`](../backend-go/pkg/tasks/task_fields.go)), so a rejected field comes back to the model as its validation message instead of being saved. They leave the task's status, pin and disabled state to their own actions, and a task run gets neither, since it edits nothing while it works. `CreateChatTools` adds them to `CreateTools` when the chat service has a `TaskService`, and the system prompt names them only then. `ChatService` gets the task service from `CreateApp`.
 
+### Task discovery tools
+
+[task_discovery.go](../backend-go/pkg/tasks/task_discovery.go), bound in [agent/tools/task_discovery.go](../backend-go/pkg/agent/tools/task_discovery.go)
+
+The same five read-only tools let an agent find out what the tasks in the workspace are doing: `list_tasks` filters by a search, a status and scheduled or one-time tasks, `get_task` returns one task, `list_task_runs` lists a task's runs, `get_task_run` returns one run with its status, times, token totals and final result, and `get_task_run_logs` returns a page of a run's logs. They read through `TaskService` and need no sandbox, and each list call is capped (20 by default, 50 or 100 at most), so they can't fill the context window. None of them changes anything.
+
+A task run gets them to read the tasks its work depends on. A chat gets them too, alongside the tools that create and edit tasks, so a user can follow up on a task it set up ("what did that run cost?", "why did it fail?") without leaving the chat. `CreateChatTools` adds them when the chat service has a `TaskService`, and `CreateTaskTools` adds them to a task run. The system prompt names them only when they're bound, so a chat without a task service never promises them.
+
 ### system_data
 
 Key-value store for app-generated data. Currently the encryption salt.
