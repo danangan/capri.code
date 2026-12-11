@@ -7,12 +7,12 @@ const POLL_MS = 3000
 
 /** Pages through a run's logs, 10 at a time, oldest first unless `order` is desc. Pages
  * start from 0. A run that has ended isn't polled, since its logs can't grow. Use the
- * order as the component's key, so changing it starts again from the first page. */
-export function useRunLogPages(id: string, order: 'asc' | 'desc') {
+ * order and search as the component's key, so changing them starts again from the first page. */
+export function useRunLogPages(id: string, order: 'asc' | 'desc', search = '') {
   const [page, setPage] = useState(0)
   const fetcher = useCallback(
-    async () => ({ page, ...(await getRunLogs(id, PAGE_SIZE, page * PAGE_SIZE, order)) }),
-    [id, order, page],
+    async () => ({ page, ...(await getRunLogs(id, PAGE_SIZE, page * PAGE_SIZE, order, search)) }),
+    [id, order, page, search],
   )
   // Until a response says the run ended
   const [polling, setPolling] = useState(true)

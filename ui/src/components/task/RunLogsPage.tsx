@@ -1,10 +1,11 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Search } from 'lucide-react'
 import { useState } from 'react'
 import { isUnfinished, type Run } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Pagination } from '@/components/common/Pagination'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { detailHref } from '@/hooks/useHashRoute'
 import { useRunLogPages } from '@/hooks/useRunLogPages'
@@ -35,6 +36,7 @@ interface Props {
  * once. The oldest log is first by default. */
 export function RunLogsPage({ taskId, runId }: Props) {
   const [order, setOrder] = useState<'asc' | 'desc'>('asc')
+  const [search, setSearch] = useState('')
 
   return (
     <PageLayout
@@ -59,14 +61,32 @@ export function RunLogsPage({ taskId, runId }: Props) {
         </>
       }
     >
-      {/* Keyed by the order, so changing it starts again from the first page */}
-      <RunLogPages key={order} runId={runId} order={order} />
+      <div className="relative">
+        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+        <Input
+          aria-label="Search logs"
+          className="pl-9"
+          placeholder="Search logs"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      {/* Keyed by the order and search, so changing them starts again from the first page */}
+      <RunLogPages key={order + '\0' + search} runId={runId} order={order} search={search} />
     </PageLayout>
   )
 }
 
-function RunLogPages({ runId, order }: { runId: string; order: 'asc' | 'desc' }) {
-  const { logs, run, error, page, pages, setPage, total } = useRunLogPages(runId, order)
+function RunLogPages({
+  runId,
+  order,
+  search,
+}: {
+  runId: string
+  order: 'asc' | 'desc'
+  search: string
+}) {
+  const { logs, run, error, page, pages, setPage, total } = useRunLogPages(runId, order, search)
 
   return (
     <>
@@ -75,13 +95,18 @@ function RunLogPages({ runId, order }: { runId: string; order: 'asc' | 'desc' })
       {!logs && !error && <Skeleton className="h-48" />}
       {logs?.length === 0 && (
         <p className="text-muted-foreground text-sm">
-          {run && isUnfinished(run.status) ? 'No logs yet' : 'This run has no logs'}
+          {search
+            ? 'No logs match this search'
+            : run && isUnfinished(run.status)
+              ? 'No logs yet'
+              : 'This run has no logs'}
         </p>
       )}
       {logs && logs.length > 0 && <RunLogList logs={logs} />}
       {total > 0 && (
         <p className="text-muted-foreground text-xs tabular-nums">
           {total} {total === 1 ? 'log' : 'logs'}
+          {search && ' matching'}
         </p>
       )}
       <Pagination label="Log pages" page={page} pages={pages} onChange={setPage} />
