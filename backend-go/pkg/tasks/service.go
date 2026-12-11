@@ -333,7 +333,7 @@ func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 		return nil, err
 	}
 	if task == nil {
-		return nil, &RunNotFoundError{}
+		return nil, &TaskNotFoundError{}
 	}
 	return task, nil
 }
