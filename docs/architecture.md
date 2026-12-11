@@ -57,7 +57,7 @@ Everything Capri stores lives under one root, `DataDir` in [config.go](../backen
 - The worker starts another run as soon as one ends, until it reaches the limit, and scans every 60 seconds when there's nothing to start. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another. The limit is read for each run, so a change applies to the next one.
 - On SIGTERM, the worker marks its runs `interrupted`, cancels the agents' contexts and exits. Ctrl-C lets the runs in progress finish.
 - On SIGTERM, the API saves replies in progress as `interrupted`, then waits up to 5 seconds for their streams. The UI offers `Retry`, which sends the message again.
-- On startup the worker stops the sandboxes left by unfinished runs, keeping them for the runs to continue in. Cancelling ones end as cancelled. Running ones, left by a crash, become `interrupted`. Interrupted runs continue first, in the same run, from the messages saved after each step. A run interrupted more than 3 times fails.
+- On startup the worker stops the sandboxes left by unfinished runs, keeping them for the runs to continue in. Cancelling ones end as cancelled. Running ones, left by a crash, become `interrupted`. Interrupted runs continue first, in the same run, from the messages saved after each step.
 - The cleanup worker scans when it starts and then every hour, and deletes the VMs and folders of sandboxes that are stopped or missing and unused for 24 hours. It reads the database first and deletes nothing if it can't, so a saved chat or unfinished run is never deleted. Its lifecycle is the worker's: the app's launchd agents start and stop together.
 
 ### API surface
