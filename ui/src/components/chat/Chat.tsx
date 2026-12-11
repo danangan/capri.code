@@ -97,9 +97,9 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
   async function answerConfirmation(confirmed: boolean) {
     if (!live?.confirmation) return
     const confirmationId = live.confirmation.id
-    clearConfirmation(id)
     try {
       await confirmTool(id, confirmationId, confirmed)
+      clearConfirmation(id)
     } catch {
       // The confirmation may already be gone (reply ended/stopped); refresh shows the real state.
       refresh()

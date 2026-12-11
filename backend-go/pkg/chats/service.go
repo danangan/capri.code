@@ -259,6 +259,7 @@ func (s *ChatService) stream(
 	// The confirm callback is per reply: it sends the prompt to this stream and waits.
 	agentInstance.SetConfirm(s.makeConfirm(chatContext.ChatID, events, stop, replyContext))
 	defer agentInstance.SetConfirm(nil)
+	defer s.cancelConfirmationsForChat(chatContext.ChatID)
 
 	onToken := func(text string) {
 		if s.isSaved(reply) {
