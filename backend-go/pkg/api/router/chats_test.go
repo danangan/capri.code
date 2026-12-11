@@ -16,7 +16,7 @@ func newChatsRouter(t *testing.T) (*Router, *chats.ChatStore) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := chats.NewChatService(store, nil, nil, nil, nil, nil, nil, false)
+	service := chats.NewChatService(store, nil, nil, nil, nil, nil, nil, nil, false)
 	t.Cleanup(service.Close)
 	return CreateChatRouter(service), store
 }

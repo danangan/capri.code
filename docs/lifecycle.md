@@ -40,6 +40,8 @@ stateDiagram-v2
 | API crashes | Nothing is saved: the user's message and the partial reply are lost, and the chat keeps its previous state. A new chat that crashes on its first reply is left with no messages. | |
 | **Retry** | Sends the last user message again | [Chat.tsx](../ui/src/components/chat/Chat.tsx) |
 | Change model or repos | State unchanged. The agent and its sandbox VM are replaced at the next reply. | `ChatService.getAgent` |
+| Agent creates a task | The task is saved as `pending` (one-time) or `scheduled`, as `POST /tasks` saves it. The reply carries on with the new task's ID and title. | `create_task` in [tasks/task_tools.go](../backend-go/pkg/tasks/task_tools.go) |
+| Agent edits a task | The fields it passes are saved and the rest keep their value, as `PATCH /tasks/{task_id}` saves them. A rejected field changes nothing, and the error goes back to the agent to fix. | `edit_task` in the same file |
 | Delete | Deletes the chat and its sandbox. While `replying`, the reply stops without being saved, and deletes the sandbox once it has, so its commands aren't using it. | `ChatService.DeleteChat` |
 
 A chat's sandbox VM stops when its agent is retired: after a failed reply, an hour unused, a model or repo change, or the app quitting. Its workspace folder lasts until the chat is deleted.
@@ -137,6 +139,8 @@ stateDiagram-v2
 | | `pending` | Runs once now, then when due |
 | Either way | `running` or `cancelling` | The run continues with the fields it started with. The new schedule applies when it ends. |
 | | `interrupted` | The continued run uses the edited fields. |
+
+An edit from a chat's agent goes through the same validation as the task page, so it can't set a task's status, pin or disabled state; those keep their own actions. The agent sees a rejected field's message and can fix it.
 
 A new schedule must be one the task form offers (`tasks.CheckCron`). A task saved earlier with another, such as every 2 weeks, keeps it when it's edited.
 

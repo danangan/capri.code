@@ -86,7 +86,13 @@ func NewChatAgent(
 			"git_base_url": baseURLs["git_base_url"], "api_base_url": baseURLs["api_base_url"],
 		})
 	}
-	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, SecretsPromptFor(sandboxProvider, secrets))
+	end := []string{}
+	// Only the agent with the task tools is told about them
+	if HasTaskTools(agentTools) {
+		end = append(end, TaskDiscoveryPrompt, TaskToolsPrompt)
+	}
+	end = append(end, SecretsPromptFor(sandboxProvider, secrets))
+	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, end...)
 
 	headers := map[string]string{}
 	if strings.Contains(strings.ToLower(config.APIURL), "opencode") {

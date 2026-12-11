@@ -1,5 +1,5 @@
 // OpenAI-compatible stub. The user's message picks the scenario: [calc], [code], [slow],
-// [fail], [api], [skill], [secrets], [tasks] or a plain reply. A chat title request gets the first line of the
+// [fail], [api], [skill], [secrets], [tasks], [create-task] or a plain reply. A chat title request gets the first line of the
 // chat's first message, so the chat keeps the title it started with. It never calls tools
 // that run commands, so it never calls authenticated_curl, which needs the sandbox.
 import http from 'node:http'
@@ -57,6 +57,21 @@ function answer(messages, toolNames) {
     if (!toolNames.includes('list_secrets')) return { scenario: 'secrets', content: 'Stub reply: no secrets' }
     if (tool) return { scenario: 'secrets', content: `Stub reply: secrets ${tool.content}` }
     return { scenario: 'secrets', ...callTool('list_secrets', {}) }
+  }
+  if (prompt.includes('[create-task]')) {
+    // The chat's own task tools, which only a chat gets
+    if (!toolNames.includes('create_task')) return { scenario: 'create-task', content: 'Stub reply: no task tools' }
+    if (tool) return { scenario: 'create-task', content: `Stub reply: created ${tool.content}` }
+    return {
+      scenario: 'create-task',
+      ...callTool('create_task', {
+        instruction: 'Bump the patch versions of our npm dependencies',
+        model: 'verify-model',
+        repos: ['example/repo'],
+        title: 'Patch versions [create-task]',
+        timeout_minutes: 20,
+      }),
+    }
   }
   if (prompt.includes('[tasks]')) {
     if (!toolNames.includes('list_tasks')) return { scenario: 'tasks', content: 'Stub reply: no task tools' }

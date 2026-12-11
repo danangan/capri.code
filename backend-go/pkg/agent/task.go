@@ -216,6 +216,16 @@ func HasRunContextTools(agentTools []ToolBinding) bool {
 	return false
 }
 
+// HasTaskTools is whether the agent can create and edit tasks.
+func HasTaskTools(agentTools []ToolBinding) bool {
+	for _, binding := range agentTools {
+		if binding.Definition.Function.Name == "create_task" {
+			return true
+		}
+	}
+	return false
+}
+
 // HasTaskDiscoveryTools is whether the agent can discover other tasks.
 func HasTaskDiscoveryTools(agentTools []ToolBinding) bool {
 	for _, binding := range agentTools {

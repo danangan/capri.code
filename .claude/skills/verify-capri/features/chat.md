@@ -7,6 +7,7 @@ A user can chat with the agent, see the tools it used and any failures, copy or 
 - `chat-create` starts a chat without a repository.
 - `chat-model` uses the model chosen under the new chat's message box, and shows it under the chat's message box, on the right, next to `Chat options`.
 - `chat-tool` shows a reply and its tool steps.
+- `chat-create-task` lets the agent create a task from the chat, with the same fields and checks as the task form, and refuses a field the form refuses.
 - `chat-title` names the chat with the LLM after its first reply.
 - `chat-copy` copies a successful reply.
 - `chat-follow-up` sends another message in the same chat.
@@ -52,6 +53,8 @@ Steps:
 - **Reopen from recent chats.** Open a new chat, then the recent one. Run `v click link "New chat"`, `v click link "Calculator check"` and `v wait "Stub reply: calculator returned 42"`. The same chat opens.
 - **Delete it.** Choose `Chat options`, `Delete`, then confirm. Run `v click button "Chat options"`, `v click button "Delete"`, `v wait "Delete this chat?"`, `v capture chat/delete-confirm`, `v click button "Delete"` and `v wait "Choose a repository to let the agent work on it"`. The new chat page opens.
 - **Check it was deleted.** Open the history. Run `v click link "Chats"`, `v wait "No chats yet."`, `v capture chat/deleted` and `v db "SELECT (SELECT COUNT(*) FROM chats) AS chats, (SELECT COUNT(*) FROM chat_messages) AS messages"`. The history is empty and both counts are 0.
+- **Create a task from chat.** Open a new chat, and pick the default model under the message box, `verify-model`, so the task's model is one the run's LLM server has. Run `v click link "New chat"`, `v click combobox "Model"`, `v click option "verify-model"`, `v fill "Message" "Set this up for me [create-task]"`, `v press Enter`, `v wait "Stub reply: created" 30`, `v click-text "1 step"`, `v wait "create_task"`, `v capture chat/create-task` and `v db "SELECT title, instruction, repos, model, timeout_minutes FROM tasks"`. The reply carries the task's ID and title, the step names `create_task`, and the database has one task: title `Patch versions [create-task]`, repos `["example/repo"]` and `timeout_minutes` 20.
+- **See it in the task list.** Run `v click link "Tasks"`, `v wait "Patch versions [create-task]"` and `v capture chat/create-task-listed`. The new task is in the history, waiting to run.
 
 ## Gotchas
 
@@ -64,3 +67,5 @@ Steps:
 - `Copy` is only on successful replies with content. A failed, stopped or interrupted reply has `Retry` instead. `Retry` is only on the last failed reply, so at most one is shown. While it's sent again, it says `Retrying…`; the stub fails at once, so it can be gone before a step sees it, and `v wait "Retry"` matches both.
 - A repository can't be chosen under the message box, because GitHub isn't set up. Report that path as not verified.
 - A reply on the page doesn't prove that the tool ran. Also check its step and the two `calc` requests.
+- `create_task` needs a model, and the stub sends `verify-model`, which the run's LLM server has. A model it doesn't have is accepted, since the form accepts one too, and the task fails when it runs; the step doesn't wait for the run.
+- A refused field comes back to the agent as an error rather than a `422`, so the chat shows the step's error, not a form message. The `create-task` step doesn't cover that path; `TestCreateTaskToolRefusesWhatTheAPIRefuses` in `backend-go/pkg/tasks/task_tools_test.go` does.

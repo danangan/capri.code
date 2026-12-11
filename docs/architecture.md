@@ -165,6 +165,12 @@ The agent gets three tools while there's at least one skill: `list_all_skills`, 
 
 A task run's agent can read its own run and the task's earlier ones, so a scheduled task builds on what its last run found instead of starting over. `get_current_run` returns the run's ID, its task's ID, its status, its start time and how long it has been going, and `get_previous_runs` lists the task's other runs newest first, each with its status and start and finish times, optionally filtered by status, 10 by default and never more than 50 at a time. `get_run_detail` returns one of them with its token totals and its final `result`, and refuses a run of another task. They read the database only, so they need no sandbox, and a chat gets none of them, since a chat has no run. `CreateTaskTools` adds them to `CreateTools`, and the system prompt says they exist only when they've been added.
 
+### Task tools
+
+[task_tools.go](../backend-go/pkg/tasks/task_tools.go), bound in [agent/tools/task_tools.go](../backend-go/pkg/agent/tools/task_tools.go)
+
+A chat's agent sets tasks up from what the user describes: `create_task` takes an instruction, a model, and optionally a title, repositories, a system prompt, a timeout and a schedule with a time zone, and returns the new task's ID and title. `edit_task` takes a task's ID and only the fields to change, and returns the updated task. Both check what they're given with the same code as `POST /tasks` and `PATCH /tasks/{task_id}` ([`tasks.ValidateTask`](../backend-go/pkg/tasks/task_fields.go)), so a rejected field comes back to the model as its validation message instead of being saved. They leave the task's status, pin and disabled state to their own actions, and a task run gets neither, since it edits nothing while it works. `CreateChatTools` adds them to `CreateTools` when the chat service has a `TaskService`, and the system prompt names them only then. `ChatService` gets the task service from `CreateApp`.
+
 ### system_data
 
 Key-value store for app-generated data. Currently the encryption salt.

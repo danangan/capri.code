@@ -4,14 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/chats"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
-
-var repoPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 type chatMessageRequest struct {
 	Message string `json:"message"`
@@ -51,7 +49,7 @@ func trimMessage(value string) (string, bool) {
 
 func validateRepos(w http.ResponseWriter, repos []string) bool {
 	for _, repo := range repos {
-		if !repoPattern.MatchString(repo) {
+		if !tasks.ValidRepo(repo) {
 			WriteValidation(w, "repo must be owner/name")
 			return false
 		}
