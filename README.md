@@ -1,5 +1,3 @@
-<img src="docs/images/capri.png" alt="You and Capri">
-
 # Capri
 
 Capri is a desktop agent harness for software engineering work. Ask it to triage issues, fix bugs, build features, maintain your CI/CD pipeline, and much more. Security comes first: Capri runs every agent in its own sandbox.
