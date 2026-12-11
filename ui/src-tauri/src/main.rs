@@ -5,7 +5,11 @@ use std::thread;
 
 use tauri::{Manager, RunEvent};
 
-use sidecar::{api::Api, worker::Worker, Sidecar};
+use sidecar::{
+    api::Api,
+    worker::{CleanupWorker, Worker},
+    Sidecar,
+};
 
 mod legacy;
 mod logs;
@@ -28,7 +32,12 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let state = AppState {
-                sidecars: vec![Box::new(Api::new()?), Box::new(Worker)],
+                sidecars: vec![
+                    Box::new(Api::new()?),
+                    Box::new(Worker),
+                    // Deletes the VMs of finished tasks and chats after a day unused
+                    Box::new(CleanupWorker),
+                ],
             };
             for sidecar in &state.sidecars {
                 sidecar.setup(app)?;

@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -100,6 +101,15 @@ func (p *LimaSandboxProvider) Create(id string) error {
 		return err
 	}
 	name := p.name(id)
+	// A VM left stopped for this id, such as one a cleanup worker hasn't deleted yet,
+	// keeps its disk and is started again instead of cloned over.
+	if status, found := p.vmStatus(id); found {
+		if status != "Running" {
+			_, err := Limactl(0, "start", "--tty=false", name)
+			return err
+		}
+		return nil
+	}
 	if _, err := Limactl(0, "clone", "--tty=false",
 		"--mount-only="+path+":w",
 		"--set=.mounts[0].mountPoint=\""+p.guestWorkspace(id)+"\"",
@@ -185,15 +195,41 @@ func quoteForShell(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
+// Stop stops the VM and keeps its disk, so a finished task's data is still there to retry
+// with. The cleanup worker deletes it once it has gone unused for long enough.
 func (p *LimaSandboxProvider) Stop(id string) error {
-	name := p.name(id)
-	_, stopErr := Limactl(0, "stop", name)
-	// Nothing else would delete it, since its run or reply is about to end
-	_, deleteErr := Limactl(discardTimeout, "delete", "--force", name)
-	if stopErr != nil {
-		return stopErr
+	status, found := p.vmStatus(id)
+	// A VM that never started, or is already stopped, has nothing to stop
+	if !found || status == "Stopped" {
+		return nil
 	}
-	return deleteErr
+	_, err := Limactl(discardTimeout, "stop", p.name(id))
+	return err
+}
+
+// vmStatus is the VM's status, and whether it exists at all.
+func (p *LimaSandboxProvider) vmStatus(id string) (string, bool) {
+	output, err := Limactl(0, "list", "--json")
+	if err != nil {
+		return "", false
+	}
+	name := p.name(id)
+	for _, line := range strings.Split(output, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var vm struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+		}
+		if json.Unmarshal([]byte(line), &vm) != nil {
+			continue
+		}
+		if vm.Name == name {
+			return vm.Status, true
+		}
+	}
+	return "", false
 }
 
 // Discard deletes the VM in any state, such as partly started, or does nothing if there

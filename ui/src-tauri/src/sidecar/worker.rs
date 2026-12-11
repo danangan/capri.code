@@ -1,6 +1,7 @@
-//! Runs the worker as a launchd agent, so it outlives a crash of the app and launchd
-//! restarts it if it stops. The app installs or updates it when it opens, and removes it
-//! when it quits. In development, it runs the checkout with `go run`.
+//! Runs the worker, and the cleanup worker that deletes unused sandbox VMs, as launchd
+//! agents. Each outlives a crash of the app and launchd restarts it if it stops. The app
+//! installs or updates them when it opens, and removes them when it quits. In development,
+//! they run the checkout with `go run`.
 
 use std::{
     env,
@@ -23,6 +24,7 @@ use super::{utils, Sidecar};
 use crate::logs;
 
 const NAME: &str = "worker";
+const CLEANUP_NAME: &str = "cleanup-worker";
 /// The app's version from package.json, set by build.rs. Empty if the backend hasn't been
 /// packaged, such as in development.
 const VERSION: &str = utils::BACKEND_VERSION;
@@ -37,89 +39,127 @@ pub struct Worker;
 impl Sidecar for Worker {
     /// Stops it if it runs another version, which may use the old tables.
     fn stop_for_upgrade(&self, app: &AppHandle) -> Result<(), Box<dyn Error>> {
-        if !is_current(app)? {
-            kill(&label(app))?;
+        if !is_current(app, NAME)? {
+            kill(&label(app, NAME))?;
         }
         Ok(())
     }
 
     fn start(&self, app: &AppHandle) -> Result<(), Box<dyn Error>> {
-        if is_current(app)? {
-            return Ok(());
-        }
-        kill(&label(app))?;
-
-        let (program, args, working_dir) = if tauri::is_dev() {
-            let backend = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go"))
-                .canonicalize()?;
-            let args = ["run", "./cmd/capri", "worker", "start"];
-            (find_in_path("go")?, args.to_vec(), backend)
-        } else {
-            let config_dir = app.path().app_config_dir()?;
-            fs::create_dir_all(&config_dir)?;
-            (install_binary(app)?, vec!["worker", "start"], config_dir)
-        };
-
-        let log_dir = utils::data_dir(app)?.join("logs");
-        fs::create_dir_all(&log_dir)?;
-        logs::create(&log_dir, NAME)?;
-        let log = log_dir.join(format!("{NAME}.log"));
-
-        let mut program_args = vec![path_value(&program)];
-        program_args.extend(args.iter().map(|arg| Value::from(*arg)));
-        let mut plist = Dictionary::new();
-        plist.insert("Label".into(), label(app).into());
-        // Shows it as part of the app in System Settings > Login Items
-        plist.insert(
-            "AssociatedBundleIdentifiers".into(),
-            app.config().identifier.clone().into(),
-        );
-        plist.insert("ProgramArguments".into(), Value::Array(program_args));
-        plist.insert("EnvironmentVariables".into(), environment(app)?.into());
-        plist.insert("WorkingDirectory".into(), path_value(&working_dir));
-        plist.insert("StandardOutPath".into(), path_value(&log));
-        plist.insert("StandardErrorPath".into(), path_value(&log));
-        plist.insert("RunAtLoad".into(), true.into());
-        plist.insert("KeepAlive".into(), true.into());
-        plist.insert("ExitTimeOut".into(), EXIT_TIMEOUT_SECS.into());
-        // Otherwise, macOS can slow down the agent's commands and VMs
-        plist.insert("ProcessType".into(), "Interactive".into());
-        let mut contents = Vec::new();
-        Value::from(plist).to_writer_xml(&mut contents)?;
-
-        // Writes the plist to ~/Library/LaunchAgents and loads it, which starts it
-        LaunchdServiceManager::user().install(ServiceInstallCtx {
-            label: label(app).parse()?,
-            program,
-            args: args.into_iter().map(OsString::from).collect(),
-            contents: Some(String::from_utf8(contents)?),
-            username: None,
-            working_directory: Some(working_dir),
-            environment: None,
-            autostart: true,
-            restart_policy: RestartPolicy::default(),
-        })?;
-        Ok(())
+        start_agent(app, NAME, &["worker", "start"])
     }
 
     /// Removes it, so a run in progress is saved as interrupted. The next worker continues
     /// it.
     fn stop(&self, app: &AppHandle) {
-        if let Err(e) = kill(&label(app)) {
-            eprintln!("could not stop the worker: {e}");
-        }
+        stop_agent(app, NAME)
     }
 }
 
-fn label(app: &AppHandle) -> String {
-    // Its own label, so the dev agent can't replace the installed app's worker
-    let suffix = if tauri::is_dev() { "-dev" } else { "" };
-    format!("{}.{NAME}{suffix}", app.config().identifier)
+/// Deletes the VMs and folders of finished tasks and chats once they've gone unused for a
+/// day. Its own launchd agent, with the worker's lifecycle: the app starts it when it
+/// opens, and stops it when it quits.
+pub struct CleanupWorker;
+
+impl Sidecar for CleanupWorker {
+    fn stop_for_upgrade(&self, app: &AppHandle) -> Result<(), Box<dyn Error>> {
+        if !is_current(app, CLEANUP_NAME)? {
+            kill(&label(app, CLEANUP_NAME))?;
+        }
+        Ok(())
+    }
+
+    fn start(&self, app: &AppHandle) -> Result<(), Box<dyn Error>> {
+        start_agent(app, CLEANUP_NAME, &["cleanup-worker", "start"])
+    }
+
+    /// A scan in progress finishes first, so nothing is left half deleted.
+    fn stop(&self, app: &AppHandle) {
+        stop_agent(app, CLEANUP_NAME)
+    }
 }
 
-fn plist_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
+/// Installs the agent for `name`, which runs the backend with `command`, and loads it.
+fn start_agent(
+    app: &AppHandle,
+    name: &'static str,
+    command: &[&str],
+) -> Result<(), Box<dyn Error>> {
+    if is_current(app, name)? {
+        return Ok(());
+    }
+    kill(&label(app, name))?;
+
+    let (program, args, working_dir) = if tauri::is_dev() {
+        let backend =
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go")).canonicalize()?;
+        let mut args = vec!["run", "./cmd/capri"];
+        args.extend(command);
+        (find_in_path("go")?, args, backend)
+    } else {
+        let config_dir = app.path().app_config_dir()?;
+        fs::create_dir_all(&config_dir)?;
+        (install_binary(app)?, command.to_vec(), config_dir)
+    };
+
+    let log_dir = utils::data_dir(app)?.join("logs");
+    fs::create_dir_all(&log_dir)?;
+    logs::create(&log_dir, name)?;
+    let log = log_dir.join(format!("{name}.log"));
+
+    let mut program_args = vec![path_value(&program)];
+    program_args.extend(args.iter().map(|arg| Value::from(*arg)));
+    let mut plist = Dictionary::new();
+    plist.insert("Label".into(), label(app, name).into());
+    // Shows it as part of the app in System Settings > Login Items
+    plist.insert(
+        "AssociatedBundleIdentifiers".into(),
+        app.config().identifier.clone().into(),
+    );
+    plist.insert("ProgramArguments".into(), Value::Array(program_args));
+    plist.insert("EnvironmentVariables".into(), environment(app)?.into());
+    plist.insert("WorkingDirectory".into(), path_value(&working_dir));
+    plist.insert("StandardOutPath".into(), path_value(&log));
+    plist.insert("StandardErrorPath".into(), path_value(&log));
+    plist.insert("RunAtLoad".into(), true.into());
+    plist.insert("KeepAlive".into(), true.into());
+    plist.insert("ExitTimeOut".into(), EXIT_TIMEOUT_SECS.into());
+    // Otherwise, macOS can slow down the agent's commands and VMs
+    plist.insert("ProcessType".into(), "Interactive".into());
+    let mut contents = Vec::new();
+    Value::from(plist).to_writer_xml(&mut contents)?;
+
+    // Writes the plist to ~/Library/LaunchAgents and loads it, which starts it
+    LaunchdServiceManager::user().install(ServiceInstallCtx {
+        label: label(app, name).parse()?,
+        program,
+        args: args.into_iter().map(OsString::from).collect(),
+        contents: Some(String::from_utf8(contents)?),
+        username: None,
+        working_directory: Some(working_dir),
+        environment: None,
+        autostart: true,
+        restart_policy: RestartPolicy::default(),
+    })?;
+    Ok(())
+}
+
+/// Removes the agent, so it stops and launchd doesn't start it again.
+fn stop_agent(app: &AppHandle, name: &str) {
+    if let Err(e) = kill(&label(app, name)) {
+        eprintln!("could not stop the {name}: {e}");
+    }
+}
+
+fn label(app: &AppHandle, name: &str) -> String {
+    // Its own label, so the dev agent can't replace the installed app's worker
+    let suffix = if tauri::is_dev() { "-dev" } else { "" };
+    format!("{}.{name}{suffix}", app.config().identifier)
+}
+
+fn plist_path(app: &AppHandle, name: &str) -> Result<PathBuf, Box<dyn Error>> {
     let agents = app.path().home_dir()?.join("Library/LaunchAgents");
-    Ok(agents.join(format!("{}.plist", label(app))))
+    Ok(agents.join(format!("{}.plist", label(app, name))))
 }
 
 /// The packaged backend for this version, which the agent runs.
@@ -135,7 +175,7 @@ fn binary_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
 
 /// Whether the agent runs this app's backend. Never in development, since the checkout
 /// may have changed.
-fn is_current(app: &AppHandle) -> Result<bool, Box<dyn Error>> {
+fn is_current(app: &AppHandle, name: &str) -> Result<bool, Box<dyn Error>> {
     if tauri::is_dev() {
         return Ok(false);
     }
@@ -143,16 +183,17 @@ fn is_current(app: &AppHandle) -> Result<bool, Box<dyn Error>> {
         return Err("the app was built without the backend".into());
     }
     let binary = binary_path(app)?;
-    let Ok(plist) = Value::from_file(plist_path(app)?) else {
+    let Ok(plist) = Value::from_file(plist_path(app, name)?) else {
         return Ok(false);
     };
     let program = plist
         .as_dictionary()
         .and_then(|plist| plist.get("ProgramArguments"))
         .and_then(Value::as_array)
-        .and_then(|args| args.first())
+        // The binary first, which is the same for both agents, then its command
+        .and_then(|args| args.get(1))
         .and_then(Value::as_string);
-    Ok(binary.exists() && program == binary.to_str())
+    Ok(binary.exists() && program.is_some_and(|program| program == name))
 }
 
 /// Removes it, and waits for it to stop. Its SIGTERM handler saves the run in progress as
