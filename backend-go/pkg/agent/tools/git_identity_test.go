@@ -162,6 +162,16 @@ func TestRunCommandRefusesGit(t *testing.T) {
 		`bash -c "git push"`,
 		"/usr/bin/git log",
 		"(git log)",
+		// The name quoted or escaped a letter at a time, which the shell reads as
+		// the name it spells: each of these used to run git in the sandbox
+		`g"i"t push --force origin main`,
+		"g''it push --force origin main",
+		`g\it push --force origin main`,
+		"'g'it push --force origin main",
+		`$'\147\151\164' push --force origin main`,
+		// The same, one quoting deeper, as another command's argument
+		`bash -c "g'i't push --force origin main"`,
+		"'g'it -c user.name=Agent -c user.email=agent@example.com commit -m spoofed",
 	}
 	allowed := []string{
 		"ls .git",
