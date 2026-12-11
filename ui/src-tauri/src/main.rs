@@ -38,6 +38,8 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         // The skills page's folder picker
         .plugin(tauri_plugin_dialog::init())
+        // capri:// links to a task or a run, which the UI opens on the link's page
+        .plugin(tauri_plugin_deep_link::init())
         // Signed release checks, installation and relaunching after the user confirms
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())

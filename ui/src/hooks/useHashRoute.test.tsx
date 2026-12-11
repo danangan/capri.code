@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { runHref, runLogsHref, type Route, useHashRoute } from './useHashRoute'
+import { runHref, runLogsHref, runOnlyHref, type Route, useHashRoute } from './useHashRoute'
 
 /** The route the app parses for this hash. */
 function routeOf(hash: string): Route {
@@ -26,6 +26,16 @@ describe('useHashRoute', () => {
     expect(routeOf(runHref('task-1', 'run-1'))).toEqual(run)
     cleanup()
     expect(routeOf(runLogsHref('task-1', 'run-1'))).toEqual({ ...run, view: 'logs' })
+  })
+
+  it('opens a run whose link names only the run, as a capri://run link does', () => {
+    expect(routeOf(runOnlyHref('run-1'))).toEqual({ section: 'task', view: 'run', runId: 'run-1' })
+    cleanup()
+    expect(routeOf(runOnlyHref('run/1'))).toEqual({
+      section: 'task',
+      view: 'run',
+      runId: 'run/1',
+    })
   })
 
   it('keeps the task page and its edit form apart from a run', () => {

@@ -8,8 +8,9 @@ export type Route =
   | { section: Section; view: 'new' | 'history' }
   | { section: Section; view: 'detail'; id: string }
   | { section: 'task'; view: 'edit'; id: string }
-  /** A run's own page, with its result and activity, and the task it belongs to. */
-  | { section: 'task'; view: 'run'; id: string; runId: string }
+  /** A run's own page, with its result and activity, and the task it belongs to. A link
+   * that names only the run has no task, which the page reads from the run instead. */
+  | { section: 'task'; view: 'run'; id?: string; runId: string }
   /** A run's logs, on their own page so a long run isn't rendered at once. */
   | { section: 'task'; view: 'logs'; id: string; runId: string }
   | { section: 'skills' }
@@ -45,6 +46,9 @@ export const editTaskHref = (id: string) => `${detailHref('task', id)}/edit`
 export const runHref = (taskId: string, runId: string) =>
   `${detailHref('task', taskId)}/runs/${encodeURIComponent(runId)}`
 export const runLogsHref = (taskId: string, runId: string) => `${runHref(taskId, runId)}/logs`
+/** A run's page from a link that knows only the run, as a `capri://run/{id}` link does.
+ * The page reads the task from the run, and the sidebar leaves the task alone. */
+export const runOnlyHref = (runId: string) => `#/runs/${encodeURIComponent(runId)}`
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
@@ -60,6 +64,8 @@ function parse(hash: string): Route {
     }
     return { section: 'settings', page, adding: settings[2] === 'new' }
   }
+  const onlyRun = hash.match(/^#\/runs\/(.+)$/)
+  if (onlyRun) return { section: 'task', view: 'run', runId: decodeURIComponent(onlyRun[1]) }
   const match = hash.match(/^#\/(chats|tasks)(?:\/(.+))?$/)
   if (!match) return { section: 'task', view: 'new' }
   const section = match[1] === 'chats' ? 'chat' : 'task'

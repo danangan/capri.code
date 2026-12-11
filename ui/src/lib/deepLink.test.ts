@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { parseDeepLink } from './deepLink'
+
+describe('parseDeepLink', () => {
+  it('opens the task or run a link names', () => {
+    expect(parseDeepLink('capri://task/task-1')).toEqual({ kind: 'task', id: 'task-1' })
+    expect(parseDeepLink('capri://run/run-1')).toEqual({ kind: 'run', id: 'run-1' })
+  })
+
+  it('keeps an id that has characters a URL escapes', () => {
+    expect(parseDeepLink('capri://task/task%2F1')).toEqual({ kind: 'task', id: 'task/1' })
+  })
+
+  it('takes a link without a host, as the shell may pass it', () => {
+    expect(parseDeepLink('capri:///task/task-1')).toEqual({ kind: 'task', id: 'task-1' })
+    expect(parseDeepLink('capri:task/task-1')).toEqual({ kind: 'task', id: 'task-1' })
+  })
+
+  it('ignores a link that points at nothing in the app', () => {
+    expect(parseDeepLink('capri://task')).toBeNull()
+    expect(parseDeepLink('capri://settings/task-1')).toBeNull()
+    expect(parseDeepLink('capri://task/task-1/runs/run-1')).toBeNull()
+    expect(parseDeepLink('capri://')).toBeNull()
+    expect(parseDeepLink('https://example.com/task/task-1')).toBeNull()
+    expect(parseDeepLink('not a link')).toBeNull()
+  })
+})
