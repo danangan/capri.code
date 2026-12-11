@@ -146,8 +146,11 @@ export function Steps() {
         <div>
           <h3 className="font-heading text-sm font-semibold">Keeping an eye on it</h3>
           <p className="text-muted-foreground mt-2 text-sm leading-6">
-            Open a task to see its runs. Each run has an <Ui>Activity</Ui> tab with what the agent
-            is doing and a <Ui>Logs</Ui> tab with every step. From the task page you can:
+            Open a task to see its runs. Each run shows its model, when it started, how long it
+            took and what it used, with an <Ui>Activity</Ui> tab for what the agent is up to and a{' '}
+            <Ui>Result</Ui> tab for what it reported. <Ui>See logs</Ui> opens every step on its own
+            page, and <Ui>Open run</Ui> gives the run a page of its own, which reloading returns to.
+            From the task page you can:
           </p>
           <ul className="text-muted-foreground mt-3 grid gap-2 text-sm leading-6">
             <li>
@@ -241,7 +244,7 @@ export function Steps() {
               thinks.
             </li>
             <li>
-              Stuck on a weird failure? The run's <Ui>Logs</Ui> tab usually says why.
+              Stuck on a weird failure? The run's logs usually say why.
             </li>
             <li>
               Something left behind after a crash? See{' '}
