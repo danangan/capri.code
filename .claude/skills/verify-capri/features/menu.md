@@ -15,7 +15,7 @@ A user can start a chat or task, and open the history, skills and settings.
 
 ## How to get to it (user POV)
 
-- Use the menu at the top of the sidebar. It has `New chat`, `New task`, `Chats`, `Tasks`, `Skills` and `Settings` (with `General`, `API integrations` and `Secrets`), in that order.
+- Use the menu at the top of the sidebar. It has `New chat`, `New task`, `Chats`, `Tasks`, `Skills`, `Usage` and `Settings` (with `General`, `API integrations` and `Secrets`), in that order.
 
 ## Driving it with verify.mjs
 
@@ -25,7 +25,7 @@ Preconditions:
 
 Steps:
 
-- **Check the order.** Run `v snapshot` and `v capture menu/start`. The menu is in the order above. `Chats`, `Tasks` and `Skills` are links; only `Settings` is a submenu, and it's open.
+- **Check the order.** Run `v snapshot` and `v capture menu/start`. The menu is in the order above. `Chats`, `Tasks`, `Skills` and `Usage` are links; only `Settings` is a submenu, and it's open.
 - **Open the chat history.** Choose `Chats`. Run `v click link "Chats"`, `v wait "No chats yet."` and `v capture menu/chat`. `Chats` is highlighted, with the brand-colored bar.
 - **Open the task history.** Choose `Tasks`. Run `v click link "Tasks"`, `v wait "No tasks yet."` and `v capture menu/task`. Only `Tasks` is highlighted.
 - **Open the other pages.** Choose each one. Run `v click-nav link "New chat"`, `v wait "Choose a repository to let the agent work on it"`, `v click-nav link "New task"`, `v wait "Task options"`, `v click link "General"`, `v wait "LLM server"` and `v capture menu/settings`. Each page opens, and `General` is highlighted. `Skills` opens the skills page and says `No skills yet.`.

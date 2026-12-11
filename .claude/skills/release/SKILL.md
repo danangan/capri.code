@@ -108,7 +108,7 @@ If you changed anything, commit it before going on, so the release ships with th
 
 ```sh
 git add .claude/skills/verify-capri
-git commit -m "Update the verify-capri journeys for v<version>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "Update the verify-capri journeys for v<version>"
 ```
 
 ## 6. Run every verification journey
@@ -133,7 +133,7 @@ The script sets the version in `ui/package.json`, `ui/src-tauri/Cargo.toml` and 
 
 ```sh
 git add ui/package.json ui/src-tauri/Cargo.toml ui/src-tauri/Cargo.lock
-git commit -m "Release v<version>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "Release v<version>"
 ```
 
 ## 8. Open the pull request and merge it

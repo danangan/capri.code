@@ -31,7 +31,7 @@ Steps:
 - **Reload it.** Run `v reload`, `v wait "Run ID"` and `v capture links/run-reloaded`. The same run's page opens again, not the task's page or the list.
 - **Open a task that doesn't exist.** Run `v goto "#/tasks/no-such-task"`, `v wait "Task not found"` and `v capture links/task-missing`. The page shows the API's `Task not found`, with the sidebar and the menu still working.
 - **Open a run that doesn't exist.** Run `v goto "#/runs/no-such-run"`, `v wait "Run not found"` and `v capture links/run-missing`. The page shows `Run not found` rather than an empty page or an error the user can't read.
-- **Open a chat by its ID.** Run `v api POST /chats '{"message":"Link chat [calc]"}'`, `v db "SELECT id FROM chats"`, `v goto "#/chats/<the chat id>"` and `v capture links/chat`. The chat's page opens with the reply, the same as from the history.
+- **Open a chat by its ID.** Run `v api POST /chats '{"message":"Link chat [calc]","model":"verify-model"}'`, `v db "SELECT id FROM chats"`, `v goto "#/chats/<the chat id>"` and `v capture links/chat`. The chat's page opens with the reply, the same as from the history.
 - **Open a chat that doesn't exist.** Run `v goto "#/chats/no-such-chat"`, `v wait "Chat not found"` and `v capture links/chat-missing`. The page shows the API's `Chat not found` rather than an empty page or an error the user can't read.
 - **Go somewhere else.** Run `v click link "Tasks"` and `v wait "Link job [calc]"`. The history opens, so a missing link's page doesn't trap the app.
 
