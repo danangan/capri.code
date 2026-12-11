@@ -61,6 +61,20 @@ type TaskDTO struct {
 	Repo           *string     `json:"repo"`
 }
 
+// RunDetail is a run with the task it belongs to. The run's page is reached by the run's
+// id alone, so the task's id comes from the run.
+type RunDetail struct {
+	RunSummary
+	Task TaskRef `json:"task"`
+}
+
+// TaskRef is the task a run belongs to, as the run's page shows it.
+type TaskRef struct {
+	ID          string  `json:"id"`
+	Title       *string `json:"title"`
+	Instruction string  `json:"instruction"`
+}
+
 // RunLogsPage is a page of a run's logs, and the run they belong to.
 type RunLogsPage struct {
 	Run RunSummary `json:"run"`

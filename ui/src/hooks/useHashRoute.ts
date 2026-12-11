@@ -8,6 +8,8 @@ export type Route =
   | { section: Section; view: 'new' | 'history' }
   | { section: Section; view: 'detail'; id: string }
   | { section: 'task'; view: 'edit'; id: string }
+  /** A run's own page, with its result and activity, and the task it belongs to. */
+  | { section: 'task'; view: 'run'; id: string; runId: string }
   /** A run's logs, on their own page so a long run isn't rendered at once. */
   | { section: 'task'; view: 'logs'; id: string; runId: string }
   | { section: 'skills' }
@@ -37,8 +39,12 @@ export const newHref = (section: Section) => `${PATHS[section]}/new`
 export const detailHref = (section: Section, id: string) =>
   `${PATHS[section]}/${encodeURIComponent(id)}`
 export const editTaskHref = (id: string) => `${detailHref('task', id)}/edit`
-export const runLogsHref = (taskId: string, runId: string) =>
-  `${detailHref('task', taskId)}/runs/${encodeURIComponent(runId)}/logs`
+/** A run's own page. The task is in the link so the sidebar keeps it selected and the
+ * page has somewhere to return to; the run's API response says which task it belongs to,
+ * so a stale task in the link doesn't show the wrong one. */
+export const runHref = (taskId: string, runId: string) =>
+  `${detailHref('task', taskId)}/runs/${encodeURIComponent(runId)}`
+export const runLogsHref = (taskId: string, runId: string) => `${runHref(taskId, runId)}/logs`
 
 function parse(hash: string): Route {
   if (hash === skillsHref) return { section: 'skills' }
@@ -61,13 +67,13 @@ function parse(hash: string): Route {
   if (match[2] === 'new') return { section, view: 'new' }
   const edit = section === 'task' && match[2].match(/^(.+)\/edit$/)
   if (edit) return { section, view: 'edit', id: decodeURIComponent(edit[1]) }
-  const logs = section === 'task' && match[2].match(/^(.+)\/runs\/(.+)\/logs$/)
-  if (logs) {
+  const run = section === 'task' && match[2].match(/^(.+)\/runs\/(.+?)(\/logs)?$/)
+  if (run) {
     return {
       section,
-      view: 'logs',
-      id: decodeURIComponent(logs[1]),
-      runId: decodeURIComponent(logs[2]),
+      view: run[3] ? 'logs' : 'run',
+      id: decodeURIComponent(run[1]),
+      runId: decodeURIComponent(run[2]),
     }
   }
   return { section, view: 'detail', id: decodeURIComponent(match[2]) }

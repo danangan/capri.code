@@ -55,6 +55,12 @@ export interface Run {
   context_window: number
 }
 
+/** A run on its own page, with the task it belongs to, which the run's id alone
+ * doesn't say. */
+export interface RunDetail extends Run {
+  task: { id: string; title: string | null; instruction: string }
+}
+
 export interface TaskRequest {
   title?: string
   instruction: string
@@ -120,6 +126,9 @@ export const listRuns = (
   if (filters.order) params.set('order', filters.order)
   return request<Page<Run>>(`/tasks/${encodeURIComponent(taskId)}/runs?${params}`)
 }
+
+/** A run, with the task it belongs to. */
+export const getRun = (id: string) => request<RunDetail>(`/runs/${encodeURIComponent(id)}`)
 
 /** A page of the run's logs, oldest first unless `order` is desc. */
 export interface RunLogsPage extends Page<RunLog> {

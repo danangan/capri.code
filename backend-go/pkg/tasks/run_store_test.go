@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -177,5 +178,64 @@ func TestRunKeepsItsModelWhenTheTaskChanges(t *testing.T) {
 	}
 	if next.Model == nil || *next.Model != secondModel {
 		t.Fatalf("next run model = %v, want %q", next.Model, secondModel)
+	}
+}
+
+// TestRunDetailCarriesTheTaskAndItsContextWindow is what the run's own page reads: the
+// run's facts, and the task it belongs to, which the run's id alone doesn't say.
+func TestRunDetailCarriesTheTaskAndItsContextWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.db")
+	taskStore, err := NewTaskStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewTaskService(taskStore, runStore)
+	service.ContextWindow = func(string) int { return 32768 }
+	model, title := "m", "A title"
+	taskID, err := service.CreateTask(TaskDTO{
+		Instruction: "Do it", Title: &title, Model: &model, TimeoutMinutes: 5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID, err := runStore.CreateRun(taskID, &model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.AddUsage(runID, 100, 10, 110); err != nil {
+		t.Fatal(err)
+	}
+	result := "Done.\n\n```results\n[{\"title\":\"Pull request\",\"value\":\"https://github.com/o/r/pull/1\"}]\n```"
+	if err := service.FinishRun(runID, RunSuccess, &result); err != nil {
+		t.Fatal(err)
+	}
+
+	detail, err := service.GetRunDetail(runID)
+	if err != nil || detail == nil {
+		t.Fatalf("detail = %+v, %v", detail, err)
+	}
+	if detail.ID != runID || detail.Status != RunSuccess || detail.InputTokens != 100 {
+		t.Errorf("run = %+v", detail.RunSummary)
+	}
+	if detail.ContextWindow != 32768 {
+		t.Errorf("context window = %d, want the model's", detail.ContextWindow)
+	}
+	// The page shows the parsed outcomes, so the API gives it them
+	if len(detail.Results) != 1 || detail.PRURL == nil {
+		t.Errorf("results = %+v, pr = %v", detail.Results, detail.PRURL)
+	}
+	if detail.Task.ID != taskID || detail.Task.Title == nil || *detail.Task.Title != title {
+		t.Errorf("task = %+v, want task %q", detail.Task, taskID)
+	}
+
+	var missing *RunNotFoundError
+	if _, err := service.GetRunDetail("missing"); err == nil {
+		t.Fatal("a missing run had a detail")
+	} else if !errors.As(err, &missing) {
+		t.Fatalf("err = %v, want RunNotFoundError", err)
 	}
 }

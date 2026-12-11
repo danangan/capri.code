@@ -24,10 +24,10 @@ interface Props {
 export function RecentSection({ section, label, route, items = [], error }: Props) {
   const [open, setOpen] = useState(true)
   const contentId = useId()
-  // The logs page belongs to a task, so it keeps it selected
+  // A run's page and its logs belong to a task, so they keep it selected
   const isOpen =
     route.section === section &&
-    (route.view === 'detail' || route.view === 'edit' || route.view === 'logs')
+    (route.view === 'detail' || route.view === 'edit' || route.view === 'run' || route.view === 'logs')
   const selectedId = isOpen ? route.id : null
 
   if (items.length === 0 && !error) return null

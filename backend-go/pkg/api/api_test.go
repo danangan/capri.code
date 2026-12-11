@@ -632,6 +632,32 @@ func TestTaskRunsAndLogs(t *testing.T) {
 	c.mustStatus(http.MethodGet, "/runs/"+run.ID+"/logs?limit=0", nil, http.StatusUnprocessableEntity)
 	c.mustStatus(http.MethodGet, "/runs/missing/logs", nil, http.StatusNotFound)
 
+	// The run's own page reads the run, and needs the task it belongs to, which the run's
+	// id alone doesn't say
+	var detail struct {
+		ID        string  `json:"id"`
+		Status    string  `json:"status"`
+		Result    *string `json:"result"`
+		Model     *string `json:"model"`
+		StartedAt string  `json:"started_at"`
+		Task      struct {
+			ID          string  `json:"id"`
+			Title       *string `json:"title"`
+			Instruction string  `json:"instruction"`
+		} `json:"task"`
+	}
+	c.decode(http.MethodGet, "/runs/"+run.ID, http.StatusOK, &detail)
+	if detail.ID != run.ID || detail.Status != "success" || detail.Result == nil || *detail.Result == "" {
+		t.Fatalf("run = %+v, want %q with its result", detail, run.ID)
+	}
+	if detail.Model == nil || *detail.Model != "test-model" || detail.StartedAt == "" {
+		t.Fatalf("run = %+v, want its model and start", detail)
+	}
+	if detail.Task.ID != created.ID || detail.Task.Instruction != "Say hello" {
+		t.Fatalf("run task = %+v, want task %q", detail.Task, created.ID)
+	}
+	c.mustStatus(http.MethodGet, "/runs/missing", nil, http.StatusNotFound)
+
 	c.mustStatus(http.MethodDelete, "/tasks/"+created.ID, nil, http.StatusNoContent)
 	c.decode(http.MethodGet, "/tasks", http.StatusOK, &tasksPage)
 	if len(tasksPage.Items) != 0 {

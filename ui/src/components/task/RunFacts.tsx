@@ -1,0 +1,39 @@
+import type { Run } from '@/api'
+import { formatDuration } from '@/lib/duration'
+import { formatTokens } from '@/lib/tokens'
+
+/** What the LLM server reported, if anything. A run it didn't report usage for has none. */
+function tokenUsage(run: Run): string | null {
+  if (run.input_tokens === 0 && run.output_tokens === 0) return null
+  const percent = run.context_window > 0 ? Math.round((run.context_tokens / run.context_window) * 100) : null
+  const used = `${formatTokens(run.input_tokens)} in · ${formatTokens(run.output_tokens)} out tokens`
+  if (run.context_tokens === 0) return used
+  return `${used} · Context ${formatTokens(run.context_tokens)} of ${formatTokens(run.context_window)}${percent !== null ? ` (${percent}%)` : ''}`
+}
+
+/** The run's facts, one per line, so each can be read on its own. */
+export function RunFacts({ run }: { run: Run }) {
+  const tokens = tokenUsage(run)
+  return (
+    <dl className="text-muted-foreground grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+      <dt>Model</dt>
+      <dd className="font-mono break-all">{run.model ?? 'Not recorded'}</dd>
+      <dt>Started</dt>
+      <dd>{new Date(run.started_at).toLocaleString()}</dd>
+      {run.finished_at && (
+        <>
+          <dt>Elapsed time</dt>
+          <dd className="tabular-nums">{formatDuration(run.started_at, run.finished_at)}</dd>
+        </>
+      )}
+      <dt>Run ID</dt>
+      <dd className="font-mono break-all">{run.id}</dd>
+      {tokens && (
+        <>
+          <dt>Token usage</dt>
+          <dd className="tabular-nums">{tokens}</dd>
+        </>
+      )}
+    </dl>
+  )
+}

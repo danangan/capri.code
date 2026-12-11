@@ -168,6 +168,15 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		WriteJSON(w, http.StatusOK, page)
 	})
 
+	r.Handle(http.MethodGet, "/runs/{run_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
+		run, err := service.GetRunDetail(params["run_id"])
+		if err != nil {
+			writeTaskError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, run)
+	})
+
 	r.Handle(http.MethodGet, "/runs/{run_id}/logs", func(w http.ResponseWriter, request *http.Request, params Params) {
 		limit, offset, ok := pagination(w, request)
 		if !ok {
@@ -251,6 +260,8 @@ func writeTaskError(w http.ResponseWriter, err error) {
 	switch typed := err.(type) {
 	case *tasks.TaskNotFoundError:
 		WriteError(w, http.StatusNotFound, "Task not found")
+	case *tasks.RunNotFoundError:
+		WriteError(w, http.StatusNotFound, "Run not found")
 	case *tasks.TaskConflictError:
 		WriteError(w, http.StatusConflict, typed.Message)
 	default:

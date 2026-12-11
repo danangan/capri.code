@@ -67,7 +67,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | Prefix | Routes |
 | --- | --- |
 | `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs |
-| `/runs` | a page of a run's logs for the logs page, and a run's newest log for the activity tab |
+| `/runs` | a run for its own page, and a page of its logs for the logs page, and its newest log for the activity tab |
 | `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |
@@ -126,6 +126,8 @@ One row per attempt. `model` is the model selected when the run starts, so it st
 ### logs
 
 One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KEY` (the SQLite `rowid`) and the `seq` the UI reads. Logs are redacted before insert.
+
+`GET /runs/{id}` returns the run as its own page shows it: the fields of a task's run list (`id`, `model`, `status`, `result`, `started_at`, `finished_at` and the token counts), the model's `context_window` and the outcomes parsed from `result`, plus a `task` with the `id`, `title` and `instruction` of the task it belongs to. The run's page is reached by the run's id alone, so the task's id comes from the run rather than from the link. A run that doesn't exist is `404`.
 
 `GET /runs/{id}/logs` pages through them like the other lists, with `limit`, `offset` and `order` (`asc`, the default, or `desc`), and returns the page with the run it belongs to. The logs page reads 10 at a time rather than rendering a long run at once. `GET /runs/{id}/logs/latest` returns only the newest one, which the activity tab polls.
 
