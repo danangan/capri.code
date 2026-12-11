@@ -91,7 +91,7 @@ func TestEditTaskToolNeedsATaskID(t *testing.T) {
 func TestTaskToolsAreOnlyThereWithATaskService(t *testing.T) {
 	for _, tool := range CreateChatTools(nil, 1024, nil, nil, nil, nil, nil) {
 		switch tool.Definition.Function.Name {
-		case "create_task", "edit_task", "list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs":
+		case "create_task", "edit_task", "list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs", "search_task_run_logs":
 			t.Fatalf("a chat without a task service still has %s", tool.Definition.Function.Name)
 		}
 	}
@@ -136,7 +136,7 @@ func between(t *testing.T, text, start, end string) string {
 // run's logs, but none of the tools changes anything.
 func TestChatToolsDiscoverTasksReadOnly(t *testing.T) {
 	byName, service := newTaskToolFixture(t)
-	for _, name := range []string{"list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs"} {
+	for _, name := range []string{"list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs", "search_task_run_logs"} {
 		if _, ok := byName[name]; !ok {
 			t.Fatalf("the chat has no %s tool", name)
 		}
@@ -160,11 +160,15 @@ func TestChatToolsDiscoverTasksReadOnly(t *testing.T) {
 	if err != nil || !strings.Contains(runs, "No runs found") {
 		t.Fatalf("list_task_runs = %q, %v", runs, err)
 	}
-	for _, name := range []string{"get_task_run", "get_task_run_logs"} {
+	for _, name := range []string{"get_task_run", "get_task_run_logs", "search_task_run_logs"} {
 		if _, err := byName[name].Run(context.Background(), nil, map[string]any{}); err == nil ||
 			!strings.Contains(err.Error(), "run_id") {
 			t.Fatalf("%s: err = %v, want the run_id", name, err)
 		}
+	}
+	if _, err := byName["search_task_run_logs"].Run(context.Background(), nil, map[string]any{"run_id": "x"}); err == nil ||
+		!strings.Contains(err.Error(), "text") {
+		t.Fatalf("search_task_run_logs without text: err = %v, want the text", err)
 	}
 	if _, err := service.GetTask(taskID); err != nil {
 		t.Fatalf("the task is gone: %v", err)
@@ -188,7 +192,7 @@ func TestChatPromptNamesTheDiscoveryTools(t *testing.T) {
 	if agent.HasTaskDiscoveryTools(CreateTools(nil, 1024, nil, nil, nil)) {
 		t.Fatal("a chat's plain tools are recognized as the discovery tools")
 	}
-	for _, name := range []string{"list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs"} {
+	for _, name := range []string{"list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs", "search_task_run_logs"} {
 		if !strings.Contains(agent.TaskDiscoveryPrompt, name) {
 			t.Fatalf("the prompt doesn't mention %s:\n%s", name, agent.TaskDiscoveryPrompt)
 		}

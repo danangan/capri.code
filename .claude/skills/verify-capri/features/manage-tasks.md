@@ -22,7 +22,7 @@ A user can follow a task's progress, read its result and logs, see its details a
 - `task-schedule` shows a task's schedule and next run. The summary line also shows the next run for a scheduled task.
 - `task-disable` stops a scheduled task from running. It shows `Disabled` and `Enable`, and hides `Next run` and `Retry` or `Run again`. `Enable` schedules the next run from now.
 - `task-delete-failed` shows why a task couldn't be deleted. The confirmation can't be closed before then.
-- `task-discovery` lets an agent list the workspace's tasks, their runs and their logs, read-only. A task run gets it to read the tasks its work depends on, and a chat gets it to answer questions about the tasks it set up; neither can change a task with it.
+- `task-discovery` lets an agent list the workspace's tasks, their runs and their logs, and search a run's logs for text, read-only. A task run gets it to read the tasks its work depends on, and a chat gets it to answer questions about the tasks it set up; neither can change a task with it.
 - `task-delete` deletes a task, its runs and its logs after confirmation. It can't be deleted while it's running.
 
 ## How to get to it (user POV)

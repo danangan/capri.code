@@ -457,6 +457,22 @@ func (s *TaskService) GetRunLogs(
 	return RunLogsPage{Run: *summary, Page: page}, nil
 }
 
+// SearchRunLogs returns logs matching text, oldest first. The page holds the run too.
+func (s *TaskService) SearchRunLogs(runID string, text string, limit, offset int) (RunLogsPage, error) {
+	summary, err := s.RunStore.GetRunSummary(runID)
+	if err != nil {
+		return RunLogsPage{}, err
+	}
+	if summary == nil {
+		return RunLogsPage{}, &TaskNotFoundError{}
+	}
+	page, err := s.RunStore.SearchLogs(runID, text, limit, offset)
+	if err != nil {
+		return RunLogsPage{}, err
+	}
+	return RunLogsPage{Run: *summary, Page: page}, nil
+}
+
 // GetRunDetail returns a run as its own page shows it, with the task it belongs to. The
 // page is reached by the run's id alone, so the task's id comes from the run.
 func (s *TaskService) GetRunDetail(runID string) (*RunDetail, error) {
