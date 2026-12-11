@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Search } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Pause, Play, Search } from 'lucide-react'
 import { useState } from 'react'
 import { isUnfinished, type Run } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
@@ -37,6 +37,7 @@ interface Props {
 export function RunLogsPage({ taskId, runId }: Props) {
   const [order, setOrder] = useState<'asc' | 'desc'>('asc')
   const [search, setSearch] = useState('')
+  const [paused, setPaused] = useState(false)
 
   return (
     <PageLayout
@@ -72,7 +73,7 @@ export function RunLogsPage({ taskId, runId }: Props) {
         />
       </div>
       {/* Keyed by the order and search, so changing them starts again from the first page */}
-      <RunLogPages key={order + '\0' + search} runId={runId} order={order} search={search} />
+      <RunLogPages key={order + '\0' + search} runId={runId} order={order} search={search} paused={paused} onPausedChange={setPaused} />
     </PageLayout>
   )
 }
@@ -81,16 +82,36 @@ function RunLogPages({
   runId,
   order,
   search,
+  paused,
+  onPausedChange,
 }: {
   runId: string
   order: 'asc' | 'desc'
   search: string
+  paused: boolean
+  onPausedChange: (paused: boolean) => void
 }) {
-  const { logs, run, error, page, pages, setPage, total } = useRunLogPages(runId, order, search)
+  const { logs, run, error, page, pages, setPage, total } = useRunLogPages(runId, order, search, paused)
 
   return (
     <>
       {run && <RunSummary run={run} />}
+      {run && isUnfinished(run.status) && (
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={paused ? 'Resume log updates' : 'Pause log updates'}
+            aria-pressed={paused}
+            onClick={() => onPausedChange(!paused)}
+          >
+            {paused ? <Play /> : <Pause />}
+            {paused ? 'Resume' : 'Pause'}
+          </Button>
+          <span className="text-muted-foreground text-xs">{paused ? 'Updates paused' : 'Updating live'}</span>
+        </div>
+      )}
       {error && <ErrorAlert>Could not load logs: {error}</ErrorAlert>}
       {!logs && !error && <Skeleton className="h-48" />}
       {logs?.length === 0 && (

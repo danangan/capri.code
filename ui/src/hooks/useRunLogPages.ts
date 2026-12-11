@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getRunLogs, isUnfinished } from '@/api'
 import { usePolling } from './usePolling'
 
@@ -7,20 +7,45 @@ const POLL_MS = 3000
 
 /** Pages through a run's logs, 10 at a time, oldest first unless `order` is desc. Pages
  * start from 0. A run that has ended isn't polled, since its logs can't grow. Use the
- * order and search as the component's key, so changing them starts again from the first page. */
-export function useRunLogPages(id: string, order: 'asc' | 'desc', search = '') {
+ * order and search as the component's key, so changing them starts again from the first page.
+ * `paused` stops automatic refreshes for a running run so the view stays still while reading. */
+export function useRunLogPages(id: string, order: 'asc' | 'desc', search = '', paused = false) {
   const [page, setPage] = useState(0)
-  const fetcher = useCallback(
-    async () => ({ page, ...(await getRunLogs(id, PAGE_SIZE, page * PAGE_SIZE, order, search)) }),
-    [id, order, page, search],
-  )
-  // Until a response says the run ended
-  const [polling, setPolling] = useState(true)
-  const { data, error, refresh } = usePolling(fetcher, polling ? POLL_MS : null)
+  const pageRef = useRef(page)
+  pageRef.current = page
 
+  const fetcher = useCallback(
+    async () => {
+      const p = pageRef.current
+      return { page: p, ...(await getRunLogs(id, PAGE_SIZE, p * PAGE_SIZE, order, search)) }
+    },
+    [id, order, search],
+  )
+  // Until a response says the run ended. Polling is driven here (not via usePolling's interval)
+  // so pausing does not trigger a refetch.
+  const [polling, setPolling] = useState(true)
+  const { data, error, refresh } = usePolling(fetcher, null)
+
+  // Refetch when the page changes.
+  const prevPage = useRef(page)
   useEffect(() => {
+    if (prevPage.current === page) return
+    prevPage.current = page
     refresh()
   }, [page, refresh])
+
+  // Resuming reads the logs again.
+  const wasPaused = useRef(paused)
+  useEffect(() => {
+    if (wasPaused.current && !paused) refresh()
+    wasPaused.current = paused
+  }, [paused, refresh])
+
+  useEffect(() => {
+    if (!polling || paused) return
+    const timer = setInterval(refresh, POLL_MS)
+    return () => clearInterval(timer)
+  }, [polling, paused, refresh])
 
   useEffect(() => {
     if (data && !isUnfinished(data.run.status)) setPolling(false)
