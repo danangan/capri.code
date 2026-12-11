@@ -108,7 +108,7 @@ Tasks, chats, their queues and the settings above are in one SQLite database, `~
 
 When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`db migrate`) before it starts the API and worker. It first backs up the whole database to `capri-go.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
 
-The LLM API key, GitHub token and other saved secrets are encrypted (AES-GCM) with a key derived from a random salt in the database and `capri.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page. The database file itself is also encrypted; see [architecture.md](../docs/architecture.md#database-models).
+The LLM API key, GitHub token and other saved secrets are encrypted (AES-GCM) with a key derived from a random salt in the database and `capri-go.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page. The database file itself is also encrypted; see [architecture.md](../docs/architecture.md#database-models).
 
 ## Tasks
 
