@@ -22,7 +22,6 @@ var refusedGhSubcommands = map[string]string{
 	"repo sync":   "sync with run_github_command instead",
 	"pr checkout": "check out the branch with run_github_command instead",
 	"repo delete": "deleting a repository isn't allowed",
-	"pr merge":    "merging a pull request isn't allowed",
 }
 
 type tokenSource interface {
