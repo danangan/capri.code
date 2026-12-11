@@ -23,7 +23,7 @@ const cleanupScanInterval = time.Hour
 // starts it with the worker and stops it with the worker.
 type CleanupWorker struct {
 	Config config.Config
-	// DeleteStale is what it runs, and how many sandboxes it deleted.
+	// DeleteStale deletes the sandboxes unused for that many hours, and returns how many.
 	DeleteStale func(hours float64) ([]string, error)
 	// Between scans, which a test shortens.
 	Interval time.Duration
