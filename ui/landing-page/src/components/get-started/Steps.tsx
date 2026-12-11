@@ -174,6 +174,11 @@ export function Steps() {
               Pin it from the sidebar's <Ui>⋯</Ui> menu, or with <Ui>Pin</Ui> on the task page, so
               it stays at the top.
             </li>
+            <li>
+              Read a long instruction in full: the page shows its first few lines, and{' '}
+              <Ui>Show full instruction</Ui> expands it, with <Ui>Hide full instruction</Ui> to put
+              it back.
+            </li>
           </ul>
           <p className="text-muted-foreground mt-3 text-sm leading-6">
             <Ui>Tasks</Ui> in the sidebar lists everything, with search and status filters. You can
