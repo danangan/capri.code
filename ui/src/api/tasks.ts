@@ -105,6 +105,15 @@ export const listTasks = (limit: number, offset: number, filters: Filters = {}) 
 
 export const getTask = (id: string) => request<Task>(`/tasks/${encodeURIComponent(id)}`)
 
+export interface TaskTokens {
+  input_tokens: number
+  output_tokens: number
+}
+
+/** Summed tokens of all runs, computed lazily and cached server-side. */
+export const getTaskTokens = (id: string) =>
+  request<TaskTokens>(`/tasks/${encodeURIComponent(id)}/tokens`)
+
 export const pinTask = (id: string) =>
   request<Task>(`/tasks/${encodeURIComponent(id)}/pin`, { method: 'POST' })
 

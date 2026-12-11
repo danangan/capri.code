@@ -1,7 +1,9 @@
 package tasks
 
 import (
+	"encoding/json"
 	"sort"
+	"time"
 
 	"github.com/danangan/capri/backend-go/pkg/db"
 	"github.com/danangan/capri/backend-go/pkg/llm"
@@ -29,10 +31,18 @@ type TaskService struct {
 	RunStore  *RunStore
 	// Optional. A model's context window, for the runs the API lists.
 	ContextWindow func(model string) int
+	// Optional. Cache for task token totals.
+	Cache    TaskTokenCache
+	CacheNow func() time.Time
+}
+
+type TaskTokenCache interface {
+	Get(key string) (*string, error)
+	Set(key, value, expiresAt string) error
 }
 
 func NewTaskService(taskStore *TaskStore, runStore *RunStore) *TaskService {
-	return &TaskService{TaskStore: taskStore, RunStore: runStore}
+	return &TaskService{TaskStore: taskStore, RunStore: runStore, CacheNow: time.Now}
 }
 
 func (s *TaskService) CreateTask(task TaskDTO) (string, error) {
@@ -296,6 +306,8 @@ func (s *TaskService) ListTasks(
 	return db.Page[TaskDTO]{Items: items, Total: page.Total}, nil
 }
 
+const taskTokenCacheTTL = time.Hour
+
 func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 	task, err := s.TaskStore.GetTask(taskID)
 	if err != nil {
@@ -305,6 +317,42 @@ func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 		return nil, &TaskNotFoundError{}
 	}
 	return task, nil
+}
+
+// GetTaskTokens returns the summed tokens of all runs for the task, cached for an hour.
+func (s *TaskService) GetTaskTokens(taskID string) (TokenTotals, error) {
+	task, err := s.TaskStore.GetTask(taskID)
+	if err != nil {
+		return TokenTotals{}, err
+	}
+	if task == nil {
+		return TokenTotals{}, &TaskNotFoundError{}
+	}
+	key := "task_tokens:" + taskID
+	if s.Cache != nil {
+		value, err := s.Cache.Get(key)
+		if err != nil {
+			return TokenTotals{}, err
+		}
+		if value != nil {
+			var totals TokenTotals
+			if err := json.Unmarshal([]byte(*value), &totals); err == nil {
+				return totals, nil
+			}
+			// damaged entry: recompute
+		}
+	}
+	totals, err := s.TaskStore.TokenTotals(taskID)
+	if err != nil {
+		return TokenTotals{}, err
+	}
+	if s.Cache != nil {
+		data, err := json.Marshal(totals)
+		if err == nil {
+			_ = s.Cache.Set(key, string(data), db.ToText(s.CacheNow().Add(taskTokenCacheTTL)))
+		}
+	}
+	return totals, nil
 }
 
 // UpdateTask replaces every field, except Disabled when it's nil. It's allowed while

@@ -1,6 +1,6 @@
 import { CalendarClock, Coins, FolderGit2, Pencil, Pin, PinOff, Sparkles, Timer } from 'lucide-react'
-import { useCallback, useEffect, type ReactNode } from 'react'
-import { getTask, isUnfinished, listModels, pinTask, unpinTask, type Task } from '@/api'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { getTask, getTaskTokens, isUnfinished, listModels, pinTask, unpinTask, type Task } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { PageLayout } from '@/components/page/PageLayout'
@@ -40,6 +40,44 @@ function ModelName({ task }: { task: Task }) {
   const { data: models } = usePolling(listModels, null)
   if (task.model) return <>{task.model}</>
   return <>{models?.default ? `${models.default} (default)` : 'Default model'}</>
+}
+
+function TaskTokens({ taskId, status }: { taskId: string; status: string }) {
+  const [tokens, setTokens] = useState<{ input_tokens: number; output_tokens: number } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    async function load() {
+      try {
+        const data = await getTaskTokens(taskId)
+        if (!cancelled) setTokens(data)
+      } catch {
+        // totals are optional; the page still shows the task and runs
+      }
+    }
+
+    load()
+    // While a run is active, refresh occasionally so totals catch up after it ends.
+    if (status === 'pending' || status === 'running' || status === 'interrupted' || status === 'cancelling') {
+      timer = setInterval(load, 15000)
+    }
+    return () => {
+      cancelled = true
+      if (timer) clearInterval(timer)
+    }
+  }, [taskId, status])
+
+  if (!tokens || (tokens.input_tokens === 0 && tokens.output_tokens === 0)) return null
+  return (
+    <Fact icon={<Coins />} label="Tokens used">
+      <span className="tabular-nums">
+        {formatTokens(tokens.input_tokens)} in · {formatTokens(tokens.output_tokens)} out
+      </span>
+      <span className="text-muted-foreground"> (all runs)</span>
+    </Fact>
+  )
 }
 
 /** One line under the title: what kind of task it is and when it last changed or runs next. */
@@ -164,14 +202,7 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
         <Fact icon={<Timer />} label="Timeout">
           {task.timeout_minutes} {task.timeout_minutes === 1 ? 'minute' : 'minutes'}
         </Fact>
-        {(task.input_tokens > 0 || task.output_tokens > 0) && (
-          <Fact icon={<Coins />} label="Tokens used">
-            <span className="tabular-nums">
-              {formatTokens(task.input_tokens)} in · {formatTokens(task.output_tokens)} out
-            </span>
-            <span className="text-muted-foreground"> (all runs)</span>
-          </Fact>
-        )}
+        <TaskTokens taskId={task.id} status={task.status} />
         {task.schedule && (
           <Fact icon={<CalendarClock />} label="Schedule">
             {describeCron(task.schedule)}
