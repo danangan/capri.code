@@ -126,6 +126,11 @@ func (a *ChatAgent) Reply(
 	return a.agent.Run(ctx, messages, onToken, onStep, onMessages)
 }
 
+// SetConfirm sets the confirmation callback for tools that need it. Pass nil to clear.
+func (a *ChatAgent) SetConfirm(confirm func(ctx context.Context, call llm.ToolCall, args map[string]any) (bool, error)) {
+	a.agent.Confirm = confirm
+}
+
 // Tokens is what the agent used since it was made.
 func (a *ChatAgent) Tokens() TokenUsage {
 	return a.agent.Tokens

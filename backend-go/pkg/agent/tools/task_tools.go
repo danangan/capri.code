@@ -13,7 +13,8 @@ import (
 func TaskToolBindings(class *tasks.TaskTools) []agent.ToolBinding {
 	return []agent.ToolBinding{
 		{
-			Definition: class.CreateDefinition(),
+			Definition:        class.CreateDefinition(),
+			NeedsConfirmation: true,
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
 				return class.Create(tasks.TaskFields{
 					Instruction:    stringArg(args, "instruction"),
@@ -28,7 +29,8 @@ func TaskToolBindings(class *tasks.TaskTools) []agent.ToolBinding {
 			},
 		},
 		{
-			Definition: class.EditDefinition(),
+			Definition:        class.EditDefinition(),
+			NeedsConfirmation: true,
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
 				taskID := stringArg(args, "task_id")
 				if taskID == "" {

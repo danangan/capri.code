@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { ChatEvent } from '@/api'
+import type { ChatEvent, ToolConfirmation } from '@/api'
 import { errorMessage } from '@/lib/errors'
 
 /** A reply that's streaming, or that ended but isn't in the loaded chat yet */
@@ -13,6 +13,7 @@ export interface LiveReply {
   stopped: boolean
   /** How many messages the chat had before. The reply is in a chat that has more. */
   after: number
+  confirmation: ToolConfirmation | null
 }
 
 const replies = new Map<string, LiveReply>()
@@ -41,7 +42,7 @@ export async function startReply(
   if (first.done) throw new Error('No reply')
   const chatId = first.value.chat_id
   controllers.set(chatId, controller)
-  replies.set(chatId, { message, content: '', steps: [], error: null, done: false, stopped: false, after })
+  replies.set(chatId, { message, content: '', steps: [], error: null, done: false, stopped: false, after, confirmation: null })
   listeners.forEach((listener) => listener())
   void (async () => {
     try {
@@ -51,15 +52,16 @@ export async function startReply(
           update(chatId, { error: event.error.message })
           continue
         }
-        const { content, step } = event.choices[0].delta
+        const { content, step, confirmation } = event.choices[0].delta
         if (content) update(chatId, { content: reply.content + content })
         if (step) update(chatId, { steps: [...reply.steps, step] })
+        if (confirmation) update(chatId, { confirmation })
       }
     } catch (e) {
       if (!replies.get(chatId)?.stopped) update(chatId, { error: errorMessage(e) })
     } finally {
       controllers.delete(chatId)
-      update(chatId, { done: true })
+      update(chatId, { done: true, confirmation: null })
     }
   })()
   return chatId
@@ -72,6 +74,13 @@ export function stopReply(chatId: string) {
 
 export function clearReply(chatId: string) {
   if (replies.delete(chatId)) listeners.forEach((listener) => listener())
+}
+
+export function clearConfirmation(chatId: string) {
+  const reply = replies.get(chatId)
+  if (!reply?.confirmation) return
+  replies.set(chatId, { ...reply, confirmation: null })
+  listeners.forEach((listener) => listener())
 }
 
 function subscribe(listener: () => void) {

@@ -44,10 +44,16 @@ export interface ChatRequest {
   model: string
 }
 
+export interface ToolConfirmation {
+  id: string
+  tool: string
+  args: Record<string, unknown>
+}
+
 /** An OpenAI chat.completion.chunk, with the chat's ID. A step is a tool call. */
 export interface ChatChunk {
   chat_id: string
-  choices: { delta: { role?: string; content?: string; step?: string }; finish_reason: string | null }[]
+  choices: { delta: { role?: string; content?: string; step?: string; confirmation?: ToolConfirmation }; finish_reason: string | null }[]
 }
 
 export interface ChatError {
@@ -89,3 +95,9 @@ export const sendMessage = (id: string, message: string, signal?: AbortSignal) =
 export const deleteChat = (id: string) => request<void>(chatPath(id), { method: 'DELETE' })
 
 export const deleteChats = (ids: string[]) => bulkDelete('/chats', ids)
+
+export const confirmTool = (chatId: string, confirmationId: string, confirmed: boolean) =>
+  request<void>(`${chatPath(chatId)}/confirmations/${encodeURIComponent(confirmationId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmed }),
+  })

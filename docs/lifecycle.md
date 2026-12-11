@@ -40,8 +40,8 @@ stateDiagram-v2
 | API crashes | Nothing is saved: the user's message and the partial reply are lost, and the chat keeps its previous state. A new chat that crashes on its first reply is left with no messages. | |
 | **Retry** | Sends the last user message again | [Chat.tsx](../ui/src/components/chat/Chat.tsx) |
 | Change model or repos | State unchanged. The agent and its sandbox VM are replaced at the next reply. | `ChatService.getAgent` |
-| Agent creates a task | The task is saved as `pending` (one-time) or `scheduled`, as `POST /tasks` saves it. The reply carries on with the new task's ID and title. | `create_task` in [tasks/task_tools.go](../backend-go/pkg/tasks/task_tools.go) |
-| Agent edits a task | The fields it passes are saved and the rest keep their value, as `PATCH /tasks/{task_id}` saves them. A rejected field changes nothing, and the error goes back to the agent to fix. | `edit_task` in the same file |
+| Agent creates a task | The chat asks the user to confirm the action and its fields first. Only a confirmation saves the task as `pending` (one-time) or `scheduled`, as `POST /tasks` saves it. A cancellation applies nothing and the reply carries on. | `create_task` in [tasks/task_tools.go](../backend-go/pkg/tasks/task_tools.go), `ChatService.makeConfirm` |
+| Agent edits a task | The chat asks the user to confirm the action and its fields first. Only a confirmation saves the fields it passes and keeps the rest, as `PATCH /tasks/{task_id}` saves them. A rejected field or a cancellation changes nothing, and the result goes back to the agent. | `edit_task` in the same file |
 | Delete | Deletes the chat and its sandbox. While `replying`, the reply stops without being saved, and deletes the sandbox once it has, so its commands aren't using it. | `ChatService.DeleteChat` |
 
 A chat's sandbox VM stops when its agent is retired: after a failed reply, an hour unused, a model or repo change, or the app quitting. Its workspace folder lasts until the chat is deleted.

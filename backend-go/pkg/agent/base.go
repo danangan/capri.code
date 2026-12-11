@@ -23,6 +23,9 @@ type Agent struct {
 	Debug     bool
 	// Since the agent was made. One call at a time, so it needs no lock.
 	Tokens TokenUsage
+	// Confirm asks the user before a tool that needs confirmation runs. It returns true
+	// to run it, or false to skip it. When nil, such tools run.
+	Confirm func(ctx context.Context, call llm.ToolCall, args map[string]any) (bool, error)
 }
 
 func (a *Agent) toolDefinitions() []llm.Tool {
@@ -147,6 +150,16 @@ func (a *Agent) runTool(ctx context.Context, call llm.ToolCall, maxChars int) ll
 	var args map[string]any
 	if err := json.Unmarshal([]byte(call.Args), &args); err != nil {
 		return toolMessage("Error: the arguments aren't valid JSON: "+err.Error(), true)
+	}
+
+	if binding.NeedsConfirmation && a.Confirm != nil {
+		ok, err := a.Confirm(ctx, call, args)
+		if err != nil {
+			return toolMessage("Error: "+err.Error(), true)
+		}
+		if !ok {
+			return toolMessage("The user cancelled this action. Don't try it again unless the user asks.", false)
+		}
 	}
 
 	output, err := func() (result string, err error) {
