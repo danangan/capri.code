@@ -33,14 +33,15 @@ type ChatAgentConfig struct {
 // Close, across replies. Its system prompt is fixed: the user can't change it, unlike a
 // task's instructions.
 type ChatAgent struct {
-	ChatID     string
-	Repo       string
-	BaseBranch *string
-	Model      string
-	Config     ChatAgentConfig
-	Context    *AgentContext
-	agent      *Agent
-	chatModel  *llm.OpenAIChat
+	ChatID       string
+	Repo         string
+	BaseBranch   *string
+	Model        string
+	Config       ChatAgentConfig
+	Context      *AgentContext
+	SystemPrompt string
+	agent        *Agent
+	chatModel    *llm.OpenAIChat
 }
 
 func NewChatAgent(
@@ -94,7 +95,7 @@ func NewChatAgent(
 	if HasTaskDiscoveryTools(agentTools) {
 		end = append(end, TaskDiscoveryPrompt)
 	}
-	end = append(end, SecretsPromptFor(sandboxProvider, secrets))
+	end = append(end, SecretsPromptFor(sandboxProvider, secrets), ChatSignature(chatID))
 	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, end...)
 
 	headers := map[string]string{}
@@ -109,7 +110,7 @@ func NewChatAgent(
 	context.SecretMetas = secretMetas
 	return &ChatAgent{
 		ChatID: chatID, Repo: repo, BaseBranch: baseBranch, Model: model,
-		Config: config, Context: context, chatModel: chatModel,
+		Config: config, Context: context, SystemPrompt: systemPrompt, chatModel: chatModel,
 		agent: &Agent{
 			Model: chatModel, SystemPrompt: systemPrompt, Tools: agentTools,
 			ContextWindow: config.ContextWindow, Context: context, Debug: config.Debug,

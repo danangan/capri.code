@@ -33,7 +33,7 @@ flowchart TB
 | Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Registers the `capri` URL scheme, and passes the link the app was opened with, or is asked to open, to the UI. Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker and cleanup worker as launchd agents while the app is open. On quit, asks the UI to warn first while something is running, then sends them all SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
 | API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations, secrets and skills, plus the read-only token usage and `/status`, which says whether work is in progress, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
 | Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 10). Continues interrupted runs first, after stopping their sandboxes. `CleanupWorker` deletes the VMs of finished work once it has gone unused for 24 hours. |
-| Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
+| Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. Both prompts end with the signature that goes on the pull requests they open ([pr_signature.go](../backend-go/pkg/agent/pr_signature.go)). It calls OpenAI-compatible APIs ([openai.go](../backend-go/pkg/llm/openai.go)). |
 | Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
 | Sandbox | [pkg/sandbox](../backend-go/pkg/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
 | Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
@@ -180,6 +180,24 @@ A chat's agent sets tasks up from what the user describes: `create_task` takes a
 The same five read-only tools let an agent find out what the tasks in the workspace are doing: `list_tasks` filters by a search, a status and scheduled or one-time tasks, `get_task` returns one task, `list_task_runs` lists a task's runs, `get_task_run` returns one run with its status, times, token totals and final result, and `get_task_run_logs` returns a page of a run's logs. They read through `TaskService` and need no sandbox, and each list call is capped (20 by default, 50 or 100 at most), so they can't fill the context window. None of them changes anything.
 
 A task run gets them to read the tasks its work depends on. A chat gets them too, alongside the tools that create and edit tasks, so a user can follow up on a task it set up ("what did that run cost?", "why did it fail?") without leaving the chat. `CreateChatTools` adds them when the chat service has a `TaskService`, and `CreateTaskTools` adds them to a task run. The system prompt names them only when they're bound, so a chat without a task service never promises them.
+
+### Pull request signature
+
+[pkg/agent/pr_signature.go](../backend-go/pkg/agent/pr_signature.go)
+
+Every pull request the agent opens ends with a signature, so whoever reads it can see how it was made and open the work behind it in one click:
+
+```
+Authored by: Capri
+Task: [1b9d6](capri://tasks/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed)
+Run: [3f2a7](capri://runs/3f2a7c10-9e4d-4b8a-8f21-1c5d6e7f8a90)
+```
+
+A task run's signature names the task it belongs to and the run itself; a chat's is one line, `Chat: [9c8b7](capri://chats/{chat id})`. The link text is the first 5 characters of the id (`SignatureID`), which is for the eye only: the link carries the whole UUIDv4, so two items that start with the same 5 characters still open the right page, and the ids don't have to resolve to anything shorter. The paths are the plural `capri://tasks/`, `capri://runs/` and `capri://chats/` forms, which `parseDeepLink` reads alongside the singular ones.
+
+The lines are rendered into the system prompt, not fetched by the agent: `TaskRunSignature` and `ChatSignature` fill [PR_SIGNATURE_PROMPT.txt](../backend-go/pkg/agent/prompts/PR_SIGNATURE_PROMPT.txt), which `JoinPrompts` appends last, so the ids are in it exactly once and the model copies them rather than looking them up. The prompt also says the signature belongs on a pull request the agent opens and nowhere else, so it doesn't end up in an issue, a comment or a commit message. `TaskAgent` takes the task's id and the run's separately, since the run's id is also its sandbox's, and a chat's prompt names its chat.
+
+Nothing enforces it: like the delivery rules, it's an instruction the model follows, so a pull request can come out without it. The ids are fixed when the agent is built, so a resumed run keeps the signature of the run it continues, and a retry is a new run with a signature of its own.
 
 ### system_data
 

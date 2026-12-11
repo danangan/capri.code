@@ -15,6 +15,7 @@ import (
 // the user's own. One for each run.
 type TaskAgent struct {
 	TaskID       string
+	RunID        string
 	Repo         string
 	Repos        []string
 	Instruction  string
@@ -26,7 +27,7 @@ type TaskAgent struct {
 }
 
 func NewTaskAgent(
-	taskID, model string,
+	taskID, runID, model string,
 	repos []string,
 	instruction string,
 	llmConfig settings.LLMConfig,
@@ -78,24 +79,26 @@ func NewTaskAgent(
 	if HasTaskDiscoveryTools(agentTools) {
 		end = append(end, TaskDiscoveryPrompt)
 	}
-	end = append(end, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets))
+	end = append(end, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets),
+		TaskRunSignature(taskID, runID))
 	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, end...)
 
 	headers := map[string]string{}
 	if strings.Contains(strings.ToLower(llmConfig.APIURL), "opencode") {
-		headers["x-opencode-session"] = taskID
+		headers["x-opencode-session"] = runID
 	}
 	chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, model)
 	chatModel.Headers = headers
 
-	context := AgentContextScope(taskID, repo, gitHelper, sandboxProvider, nil)
+	// The run's id, not the task's, since each run needs its own folder and VM
+	context := AgentContextScope(runID, repo, gitHelper, sandboxProvider, nil)
 	// A finished task's VM is stopped, not deleted, so the run can be retried with its
 	// files still there. The cleanup worker deletes it after long enough.
 	context.RetainSandbox = true
 	context.Secrets = secrets
 	context.SecretMetas = secretMetas
 	return &TaskAgent{
-		TaskID: taskID, Repo: repo, Repos: repos, Instruction: instruction,
+		TaskID: taskID, RunID: runID, Repo: repo, Repos: repos, Instruction: instruction,
 		Messages: messages, Logged: logged, SystemPrompt: fullPrompt, Context: context,
 		agent: &Agent{
 			Model: chatModel, SystemPrompt: fullPrompt, Tools: agentTools,

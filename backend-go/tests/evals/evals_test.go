@@ -72,7 +72,7 @@ func TestTaskAgent(t *testing.T) {
 		llmConfig := settings.LLMConfig{APIURL: agentSettings.BaseURL, APIKey: agentSettings.APIKey}
 		model := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, agentSettings.Model)
 		taskAgent := agent.NewTaskAgent(
-			NewID(), agentSettings.Model, []string{repo}, instruction, llmConfig, agentSettings.ContextWindow,
+			NewID(), NewID(), agentSettings.Model, []string{repo}, instruction, llmConfig, agentSettings.ContextWindow,
 			GiteaHelper{gitea}, limaProvider(t), nil, false, gitea.LimaURL(), gitea.APIURL(),
 			nil, nil, nil, tools.CreateTools(model, agentSettings.ContextWindow, nil, nil, nil), nil, nil,
 		)

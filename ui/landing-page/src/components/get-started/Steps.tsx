@@ -142,8 +142,10 @@ export function Steps() {
         <Note>
           Changes land on a <code className="font-mono text-xs">capri/&lt;short-name&gt;</code>{' '}
           branch, with a draft pull request if you asked for one. It never pushes to your default
-          branch. Schedules only run while Capri is open and nap while your Mac sleeps; anything
-          that came due while it was closed runs once when you open it.
+          branch. That pull request ends with <Ui>Authored by: Capri</Ui> and a link to the task
+          and run that made it, so you can tell at a glance where it came from and open the run
+          behind it. Schedules only run while Capri is open and nap while your Mac sleeps;
+          anything that came due while it was closed runs once when you open it.
         </Note>
 
         <div>
