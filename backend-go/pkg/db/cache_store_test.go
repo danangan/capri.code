@@ -52,6 +52,17 @@ func TestCacheStoreKeepsFreshEntriesAndDropsExpiredOnes(t *testing.T) {
 	if err != nil || value == nil || *value != "two" {
 		t.Fatalf("a after clean = %v, %v", value, err)
 	}
+
+	// Delete drops a fresh entry, and deleting it twice isn't an error
+	if err := store.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
+	if value, err = store.Get("a"); err != nil || value != nil {
+		t.Fatalf("a after delete = %v, %v", value, err)
+	}
+	if err := store.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // nowPlus keeps the test free of the time package and db.Now's fixed format.

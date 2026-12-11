@@ -39,6 +39,8 @@ type TaskService struct {
 type TaskTokenCache interface {
 	Get(key string) (*string, error)
 	Set(key, value, expiresAt string) error
+	// Delete drops an entry, so the next Get recomputes it.
+	Delete(key string) error
 }
 
 func NewTaskService(taskStore *TaskStore, runStore *RunStore) *TaskService {
@@ -155,6 +157,8 @@ func (s *TaskService) FinishRun(runID string, status RunStatus, result *string) 
 	if err != nil || !ended {
 		return err
 	}
+	// The run's tokens are final now, so a total read before this is stale
+	s.invalidateTaskTokens(run.TaskID)
 	switch status {
 	case RunFailed:
 		if err := s.RunStore.AddLog(runID, map[string]any{"type": "error", "content": deref(result)}); err != nil {
@@ -312,6 +316,17 @@ func (s *TaskService) ListTasks(
 
 const taskTokenCacheTTL = time.Hour
 
+func taskTokenCacheKey(taskID string) string { return "task_tokens:" + taskID }
+
+// invalidateTaskTokens drops the task's cached totals, so the next read sums its runs
+// again. Deleting an entry that isn't there is fine.
+func (s *TaskService) invalidateTaskTokens(taskID string) {
+	if s.Cache == nil {
+		return
+	}
+	_ = s.Cache.Delete(taskTokenCacheKey(taskID))
+}
+
 func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 	task, err := s.TaskStore.GetTask(taskID)
 	if err != nil {
@@ -332,7 +347,7 @@ func (s *TaskService) GetTaskTokens(taskID string) (TokenTotals, error) {
 	if task == nil {
 		return TokenTotals{}, &TaskNotFoundError{}
 	}
-	key := "task_tokens:" + taskID
+	key := taskTokenCacheKey(taskID)
 	if s.Cache != nil {
 		value, err := s.Cache.Get(key)
 		if err != nil {
@@ -403,9 +418,21 @@ func (s *TaskService) ListRuns(
 	return page, err
 }
 
-// AddUsage adds model calls' tokens to the run. A context of 0 keeps the saved one.
+// AddUsage adds model calls' tokens to the run. A context of 0 keeps the saved one. It
+// drops the task's cached totals, so the run's tokens show at the next read.
 func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextTokens int) error {
-	return s.RunStore.AddUsage(runID, inputTokens, outputTokens, contextTokens)
+	if err := s.RunStore.AddUsage(runID, inputTokens, outputTokens, contextTokens); err != nil {
+		return err
+	}
+	if s.Cache == nil {
+		return nil
+	}
+	run, err := s.RunStore.GetRun(runID)
+	if err != nil || run == nil {
+		return err
+	}
+	s.invalidateTaskTokens(run.TaskID)
+	return nil
 }
 
 // GetRunLogs returns a page of the run's logs, oldest first unless order is "desc". The

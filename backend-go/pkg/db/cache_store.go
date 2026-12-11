@@ -57,6 +57,12 @@ func (s *CacheStore) Set(key, value, expiresAt string) error {
 	}).Create(&row).Error
 }
 
+// Delete drops an entry, so the next Get misses and the caller recomputes it. Deleting a
+// missing key is not an error.
+func (s *CacheStore) Delete(key string) error {
+	return s.DB.Delete(&CacheRow{}, "key = ?", key).Error
+}
+
 // CleanExpired deletes every entry whose expiry has passed.
 func (s *CacheStore) CleanExpired() error {
 	return s.DB.Delete(&CacheRow{}, "expires_at <= ?", ToText(s.Now())).Error
