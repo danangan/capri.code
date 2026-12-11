@@ -46,6 +46,8 @@ stateDiagram-v2
 
 A chat's sandbox VM stops when its agent is retired: after a failed reply, an hour unused, a model or repo change, or the app quitting. Its workspace folder lasts until the chat is deleted.
 
+A pull request the chat's agent opens ends with a signature naming the chat, `Chat: [9c8b7](capri://chats/{chat id})` under `Authored by: Capri`, so a reader can open the chat it came from ([pr_signature.go](../backend-go/pkg/agent/pr_signature.go)). The id is the chat's, which doesn't change as the chat goes on, so every pull request from its replies carries the same one.
+
 ## Task
 
 A task's status isn't stored. It's derived from its `queued` flag and its latest run ([task_store.go](../backend-go/pkg/tasks/task_store.go), `statusExpr`):
@@ -105,6 +107,8 @@ stateDiagram-v2
 Each run gets a new sandbox, named after the run's id, which stops when the run ends.
 
 A run has a page of its own, at `#/tasks/{task}/runs/{run}`, so a link can point at one ([useHashRoute.ts](../ui/src/hooks/useHashRoute.ts)). It reads the run from `GET /runs/{id}`, which returns the task it belongs to, so the page works whether the task in its link is the right one or not. A run that's unfinished is polled until it ends, and one that has ended isn't, since its result and logs can't change. `#/runs/{run}` is the same page with no task in the link, which is what a `capri://run/{id}` link opens.
+
+A pull request a run opens ends with a signature naming the task and the run, `Task: [1b9d6](capri://tasks/{task id})` and `Run: [3f2a7](capri://runs/{run id})` under `Authored by: Capri`, so a reader can tell which run made it and open either page ([pr_signature.go](../backend-go/pkg/agent/pr_signature.go)). A resumed run keeps the signature it started with, and a retry is a new run with its own. Nothing enforces it: the prompt says to end a pull request with it, as it says where the branch and the draft go.
 
 A `capri://task/{id}`, `capri://run/{id}` or `capri://chat/{id}` link opens that page, or asks the open app to ([DeepLink.tsx](../ui/src/components/app/DeepLink.tsx)). It's the page that reads the id, so a link to a task, run or chat that no longer exists, such as a deleted one, shows `Task not found`, `Run not found` or `Chat not found` rather than doing nothing. The pages don't need the task, run or chat to exist to open.
 

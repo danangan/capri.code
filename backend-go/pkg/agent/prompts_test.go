@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/llm"
+	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
@@ -117,5 +118,84 @@ func TestTaskToolsPromptOnlyWithTheTools(t *testing.T) {
 		if !strings.Contains(TaskToolsPrompt, name) {
 			t.Fatalf("the prompt doesn't mention %s:\n%s", name, TaskToolsPrompt)
 		}
+	}
+}
+
+// The signature shows the first 5 characters of an id, and links with the whole one, so a
+// reader can tell which pull request came from which item and open it.
+func TestSignatureLinesLinkTheFullIDAndShowFiveCharacters(t *testing.T) {
+	taskID := "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+	runID := "3f2a7c10-9e4d-4b8a-8f21-1c5d6e7f8a90"
+	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
+	if got := SignatureID(taskID); got != "1b9d6" {
+		t.Fatalf("short id = %q", got)
+	}
+
+	run := TaskRunSignature(taskID, runID)
+	for _, want := range []string{
+		"Authored by: Capri\n",
+		"Task: [1b9d6](capri://tasks/" + taskID + ")",
+		"Run: [3f2a7](capri://runs/" + runID + ")",
+	} {
+		if !strings.Contains(run, want) {
+			t.Fatalf("the task run's signature is missing %q:\n%s", want, run)
+		}
+	}
+	if strings.Contains(run, "Chat:") {
+		t.Fatalf("a task run's signature names a chat:\n%s", run)
+	}
+
+	chat := ChatSignature(chatID)
+	for _, want := range []string{
+		"Authored by: Capri\n",
+		"Chat: [9c8b7](capri://chats/" + chatID + ")",
+	} {
+		if !strings.Contains(chat, want) {
+			t.Fatalf("the chat's signature is missing %q:\n%s", want, chat)
+		}
+	}
+	for _, unwanted := range []string{"Task:", "Run:"} {
+		if strings.Contains(chat, unwanted) {
+			t.Fatalf("a chat's signature names a %s:\n%s", unwanted, chat)
+		}
+	}
+}
+
+// An id shorter than 5 characters is shown whole rather than cut.
+func TestSignatureIDShowsAShortIDWhole(t *testing.T) {
+	if got := SignatureID("abc"); got != "abc" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A task run's prompt ends with the task and the run it can be traced back to.
+func TestTaskAgentPromptEndsWithItsSignature(t *testing.T) {
+	taskID := "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+	runID := "3f2a7c10-9e4d-4b8a-8f21-1c5d6e7f8a90"
+	taskAgent := NewTaskAgent(
+		taskID, runID, "gpt-test", nil, "Do the thing", settings.LLMConfig{}, 0,
+		nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
+		nil, nil, nil, nil, nil, nil,
+	)
+	if !strings.HasSuffix(taskAgent.SystemPrompt, strings.TrimSpace(TaskRunSignature(taskID, runID))) {
+		t.Fatalf("the prompt doesn't end with the signature:\n%s", taskAgent.SystemPrompt)
+	}
+	if strings.Contains(taskAgent.SystemPrompt, "Chat:") {
+		t.Fatalf("a task run's prompt names a chat:\n%s", taskAgent.SystemPrompt)
+	}
+}
+
+// A chat's prompt ends with the chat its pull requests can be traced back to.
+func TestChatAgentPromptEndsWithItsSignature(t *testing.T) {
+	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
+	chatAgent := NewChatAgent(
+		chatID, nil, nil, "gpt-test", ChatAgentConfig{}, nil, promptTestProvider{},
+		nil, nil, nil, "https://github.com", "https://api.github.com", nil, nil,
+	)
+	if !strings.HasSuffix(chatAgent.SystemPrompt, strings.TrimSpace(ChatSignature(chatID))) {
+		t.Fatalf("the prompt doesn't end with the signature:\n%s", chatAgent.SystemPrompt)
+	}
+	if strings.Contains(chatAgent.SystemPrompt, "Task:") {
+		t.Fatalf("a chat's prompt names a task:\n%s", chatAgent.SystemPrompt)
 	}
 }

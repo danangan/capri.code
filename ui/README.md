@@ -44,7 +44,7 @@ See [landing-page/README.md](landing-page/README.md) for the section outline and
 
 ## Chat
 
-Each chat keeps its messages, tool results and files. Long chats are summarized to fit the model's context window. The repository is optional; without one, the agent has no GitHub tools. With one, it's told to only commit, push or open pull requests when you ask, but nothing enforces that.
+Each chat keeps its messages, tool results and files. Long chats are summarized to fit the model's context window. The repository is optional; without one, the agent has no GitHub tools. With one, it's told to only commit, push or open pull requests when you ask, but nothing enforces that. A pull request it opens ends with `Authored by: Capri` and a `capri://chats/{id}` link to the chat.
 
 Replies run in the API, at the same time as tasks and as each other. Quitting the app stops a reply, which is saved as interrupted. With the sandbox on, a reply that needs a VM starts one and deletes it afterwards, so packages installed outside the chat's folder aren't kept. Each reply and the task can have a VM running at the same time, so several busy chats use more memory.
 

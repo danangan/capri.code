@@ -35,6 +35,7 @@ var (
 	RunContextPrompt      = prompt("RUN_CONTEXT_PROMPT")
 	TaskDiscoveryPrompt   = prompt("TASK_DISCOVERY_PROMPT")
 	TaskToolsPrompt       = prompt("TASK_TOOLS_PROMPT")
+	PRSignaturePrompt     = prompt("PR_SIGNATURE_PROMPT")
 	TaskRepoPrompt        = prompt("TASK_REPO_PROMPT")
 	TaskReposPrompt       = prompt("TASK_REPOS_PROMPT")
 	ChatPrompt            = prompt("CHAT_PROMPT")
