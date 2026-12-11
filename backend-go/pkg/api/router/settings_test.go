@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/settings"
@@ -94,5 +95,60 @@ func TestPutConfigQuitWarning(t *testing.T) {
 	}
 	if !store.Get().QuitWarning.Disabled {
 		t.Fatal("quit warning was not saved")
+	}
+}
+
+// Turning the id lines off is a GitHub setting, and it keeps the token the card saves
+// separately.
+func TestPutConfigGitHubSignatureIDs(t *testing.T) {
+	r, store := settingsRouter(t)
+	if err := store.SaveGitHub(settings.GitHubConfig{APIToken: "token"}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := putJSON(t, r, "/config/github", `{"signature_ids":false}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if store.SignatureIDs() {
+		t.Fatal("the id lines were not turned off")
+	}
+	if saved := store.Get().GitHub; saved == nil || saved.APIToken != "token" {
+		t.Fatalf("the token was lost: %+v", saved)
+	}
+
+	rec = putJSON(t, r, "/config/github", `{"signature_ids":true}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !store.SignatureIDs() {
+		t.Fatal("the id lines were not turned back on")
+	}
+}
+
+// The API reports the setting the signature is built from, and a token saved on its own
+// does not change it.
+func TestGetConfigReportsSignatureIDs(t *testing.T) {
+	r, store := settingsRouter(t)
+	if err := store.SaveGitHub(settings.GitHubConfig{APIToken: "token"}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/config", nil))
+	if !strings.Contains(rec.Body.String(), `"github":{"signature_ids":true}`) {
+		t.Fatalf("body = %s", rec.Body.String())
+	}
+
+	if rec := putJSON(t, r, "/config/github", `{"signature_ids":false}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if rec := putJSON(t, r, "/config/github", `{"api_token":"other"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/config", nil))
+	if !strings.Contains(rec.Body.String(), `"github":{"signature_ids":false}`) {
+		t.Fatalf("a token saved later turned the id lines on: %s", rec.Body.String())
 	}
 }

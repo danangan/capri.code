@@ -19,10 +19,14 @@ export interface LLMConfig {
 }
 
 // Present once a token is saved, which the API never returns
-export type GitHubConfig = Record<string, never>
+export interface GitHubConfig {
+  /** The task, run or chat id lines in a pull request signature, on by default */
+  signature_ids: boolean
+}
 
 export interface GitHubConfigUpdate {
   api_token?: string
+  signature_ids?: boolean
 }
 
 export interface SandboxConfig {
