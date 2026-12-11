@@ -114,7 +114,7 @@ The LLM API key, GitHub token and other saved secrets are encrypted (AES-GCM) wi
 
 A task has runs, and each run has its own logs, folder and VM. A run has a page of its own at `#/tasks/{task}/runs/{run}` ([RunPage.tsx](src/components/task/RunPage.tsx)), which reads `GET /runs/{id}`. That request returns the task the run belongs to, so the page opens the right run even when the task in its link is stale. An unfinished run is polled; one that has ended isn't, since its result and logs can't change. A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see `statusExpr` in [task_store.go](../backend-go/pkg/tasks/task_store.go)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
 
-The worker does as many runs at once as `Settings → General`'s **Tasks at once** says, from 1 to 5, and starts another as soon as one ends. When it's below that, it looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
+The worker does as many runs at once as `Settings → General`'s **Tasks at once** says, from 1 to 10, and starts another as soon as one ends. When it's below that, it looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
 
 Schedules are stored as cron with the time zone they were created in. They can run as often as every minute, and only while the app's worker is running. Times missed because it wasn't running, or was busy with another task, result in a single run. Times during the task's own run are skipped. To stop a schedule, delete its task.
 

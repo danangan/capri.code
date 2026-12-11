@@ -87,7 +87,7 @@ stateDiagram-v2
 | Case | Result | Code |
 | --- | --- | --- |
 | New task | `pending` if one-time, `scheduled` if scheduled | `TaskStore.CreateTask` |
-| Worker picks the next run | `running`. Interrupted runs first, then due scheduled tasks, then pending ones, until as many are going as `Settings → General`'s **Tasks at once** allows (1 to 5). It checks every 60 seconds when it's below the limit and has nothing to start. | `TaskService.StartNextRun`, `Worker.runTasks` |
+| Worker picks the next run | `running`. Interrupted runs first, then due scheduled tasks, then pending ones, until as many are going as `Settings → General`'s **Tasks at once** allows (1 to 10). It checks every 60 seconds when it's below the limit and has nothing to start. | `TaskService.StartNextRun`, `Worker.runTasks` |
 | Agent finishes | `success` | `Worker.doRun` in [worker.go](../backend-go/pkg/worker/worker.go) |
 | Agent error, timeout, or no model | `failed` | same |
 | Cancel while `pending` | Leaves the queue. Goes back to the last run's status, or `cancelled` if it never ran. | `TaskStore.CancelTask` |
