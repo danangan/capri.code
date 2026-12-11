@@ -33,7 +33,7 @@ The built app needs Lima, unless the sandbox is off. It doesn't include `.env`. 
 
 ## Landing page
 
-A standalone marketing page lives in [landing-page](landing-page). It reuses the app's components, theme, and fonts, and has its own Vite entry.
+Standalone marketing pages live in [landing-page](landing-page): the landing page and the get-started guide. They reuse the app's components, theme, and fonts, and have their own Vite entries.
 
 ```sh
 pnpm run landing:dev     # http://localhost:5174

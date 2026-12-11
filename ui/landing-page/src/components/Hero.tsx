@@ -1,6 +1,6 @@
 import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { GET_STARTED_URL } from '../links'
+import { GET_STARTED_PATH } from '../links'
 import { AppPreview } from './AppPreview'
 import { useDownload } from './Download'
 
@@ -32,7 +32,7 @@ export function Hero() {
           <div className="mt-8 flex flex-wrap items-center gap-3">
             {download.button}
             <Button size="lg" variant="outline" asChild>
-              <a href={GET_STARTED_URL} target="_blank" rel="noreferrer">
+              <a href={GET_STARTED_PATH}>
                 Get started
                 <ArrowUpRight />
               </a>

@@ -1,6 +1,6 @@
 ---
 name: capri-docs
-description: Writes and updates Capri's documentation in the project's voice, casual and light for user-facing docs and plain technical for reference docs, with every claim checked against the code. Use whenever you write, rewrite, extend or proofread a README or anything under docs/ in this repo, document a new feature or setting, write a user guide or how-to, or change behaviour that a doc describes, even when the user just says "update the docs" or "add a section about X".
+description: Writes and updates Capri's documentation in the project's voice, casual and light for user-facing docs and plain technical for reference docs, with every claim checked against the code. Use whenever you write, rewrite, extend or proofread a README or anything under docs/ in this repo, document a new feature or setting, write a user guide or how-to, update the get-started page on the landing site, or change behaviour that a doc describes, even when the user just says "update the docs" or "add a section about X".
 ---
 
 # Capri docs
@@ -12,12 +12,16 @@ Capri's docs come in two voices. Pick the voice from the file, check every claim
 | Casual and light | Plain technical reference |
 | --- | --- |
 | `README.md` | `docs/architecture.md` |
-| `docs/get-started.md` | `ui/README.md`, `backend-go/README.md`, `build/README.md` |
+| `ui/landing-page/src/**` (the landing page and the get-started guide) | `ui/README.md`, `backend-go/README.md`, `build/README.md` |
 | `docs/sandbox.md` | `ui/landing-page/README.md` |
 | `docs/development.md` | `.claude/skills/**` |
 | any new guide for people who use Capri | any new doc for people who change Capri's code |
 
 A new file goes on the side of its reader: someone using the app gets the casual voice, someone changing the code gets the technical one. Don't make a technical doc casual just because it sits next to a casual one.
+
+## Where the get-started guide lives
+
+There is no `docs/get-started.md`. Installing, setup and the first task and chat are the get-started page on the landing site: `ui/landing-page/src/GetStartedPage.tsx` (the header, download and step links) and `ui/landing-page/src/components/get-started/Steps.tsx` (the four steps). A change to a setting, a button or first-run behaviour is a docs change to those files, and the README's **More docs** list points readers there instead of a Markdown guide.
 
 ## The casual voice
 
@@ -65,8 +69,9 @@ Don't describe a feature that isn't in the code, however likely it seems. For ex
 
 Some facts appear in more than one place. When you change one, check the others:
 
-- The README's **More docs** list links every doc in `docs/` and the area READMEs. Add new docs there.
+- The README's **More docs** list links every doc in `docs/` and the area READMEs, plus the get-started page on the landing site. Add new docs there.
 - The landing page repeats the README's pitch: `ui/landing-page/src/components/Hero.tsx`, `ui/landing-page/src/components/Features.tsx` and the meta tags in `ui/landing-page/index.html`. If a README claim changes, point out which landing page lines now disagree; editing them is a separate change unless the user asked for it.
+- The get-started page is the only setup guide, so a change to Settings, the sandbox or the first task and chat is a docs change to `GetStartedPage.tsx` and `components/get-started/Steps.tsx`, in the same change.
 - Reuse the GitHub URLs already in the docs and in `ui/landing-page/src/links.ts` instead of guessing new ones.
 
 ## Before you hand it over

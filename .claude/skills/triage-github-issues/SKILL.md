@@ -195,7 +195,7 @@ As a <who>, I want <what>, so that <why>.
   - the feature map in `.claude/skills/verify-capri/features/`
   - `docs/architecture.md`
   - `docs/lifecycle.md`
-  - the user guides: `README.md`, `docs/get-started.md`, `docs/sandbox.md` and `docs/development.md`
+  - the user guides: `README.md`, `ui/landing-page/src/**` (the landing and get-started pages), `docs/sandbox.md` and `docs/development.md`
 
 ## Details
 

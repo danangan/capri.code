@@ -1,6 +1,6 @@
 # Capri landing page
 
-A one-page marketing site: navigation, a hero with a product mock, a features section that follows the root README, and a closing CTA. It reuses the desktop app's components, theme, and fonts, and is a separate Vite entry so it can be published without the API or Tauri shell.
+A marketing site with two pages: the landing page (navigation, a hero with a product mock, a features section that follows the root README, and a closing CTA) and a get-started guide (prerequisites, setup, the first task and chat, usage and tips). It reuses the desktop app's components, theme, and fonts, and is a separate Vite entry so it can be published without the API or Tauri shell.
 
 ## Run
 
@@ -17,10 +17,13 @@ The `@` alias points at `ui/src`, so the hero imports the app's own `Button`, `B
 
 ```
 landing-page/
+  index.html         the landing page
+  get-started.html   the get-started guide
   src/
-    components/    Nav, Hero, AppPreview, Features, GitHubIcon
-    landing.css    app theme + landing-only utilities
-    links.ts       external URLs
+    components/      Nav, Hero, AppPreview, Modes, Features, GitHubIcon
+    components/get-started/   the guide's steps
+    landing.css      app theme + landing-only utilities
+    links.ts         external URLs and the get-started path
 ```
 
 ## Why this shape

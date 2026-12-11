@@ -1,4 +1,13 @@
-import { ArrowUpRight, Bug, GitPullRequest, PackageOpen, Wrench, type LucideIcon } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Blocks,
+  Bug,
+  GitPullRequest,
+  ListFilter,
+  PackageOpen,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { GITHUB_URL } from '../links'
 import { GitHubIcon } from './GitHubIcon'
@@ -16,6 +25,16 @@ const CHORES: [LucideIcon, string, string][] = [
     'It reads the change, pokes at it, and tells you what it found.',
   ],
   [Wrench, 'Small chores', 'Cleanups, test updates, all the stuff that keeps piling up.'],
+  [
+    ListFilter,
+    'Triage backlog',
+    'Triage your backlog, split and refine issues, and get them ready to pick up.',
+  ],
+  [
+    Blocks,
+    'Build features',
+    'Feeling ambitious? Set up a task to build a feature end to end.',
+  ],
 ]
 
 export function Features() {
@@ -26,7 +45,7 @@ export function Features() {
           <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
             What you can hand off to Capri
           </h2>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {CHORES.map(([Icon, title, body]) => (
               <Card key={title} icon={Icon} title={title}>
                 {body}

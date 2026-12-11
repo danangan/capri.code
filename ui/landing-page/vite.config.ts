@@ -18,5 +18,11 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        getStarted: path.resolve(__dirname, 'get-started.html'),
+      },
+    },
   },
 })

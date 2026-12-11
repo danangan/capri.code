@@ -36,7 +36,7 @@ Your chats, tasks, settings and tokens live in an encrypted database on your Mac
 
 ## More docs
 
-- [docs/get-started.md](docs/get-started.md) — install, set up, and your first chat and task
+- [capri-code.com/get-started](https://capri-code.com/get-started.html) — install, set up, and your first task and chat
 - [docs/sandbox.md](docs/sandbox.md) — what the sandbox keeps out, and how to turn it off
 - [docs/development.md](docs/development.md) — running from source and building the app
 - [docs/architecture.md](docs/architecture.md) — how the pieces fit together

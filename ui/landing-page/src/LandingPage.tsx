@@ -1,5 +1,6 @@
 import { Features } from './components/Features'
 import { Hero } from './components/Hero'
+import { Modes } from './components/Modes'
 import { Nav } from './components/Nav'
 
 export function LandingPage() {
@@ -8,6 +9,7 @@ export function LandingPage() {
       <Nav />
       <main>
         <Hero />
+        <Modes />
         <Features />
       </main>
     </div>
