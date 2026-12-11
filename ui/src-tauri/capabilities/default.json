@@ -8,6 +8,7 @@
     "opener:allow-default-urls",
     "opener:allow-open-url",
     "dialog:allow-open",
+    "deep-link:default",
     "updater:allow-check",
     "updater:allow-download-and-install",
     "process:allow-restart",

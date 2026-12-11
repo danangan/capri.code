@@ -42,6 +42,7 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Bulk delete](./bulk-delete.md): selecting and deleting several chats or tasks, and keeping ones that are running.
 - [Skills](./skills.md): adding, rescanning and removing skill folders, and using their skills.
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
+- [Links](./links.md): `capri://task/{id}` and `capri://run/{id}` links, the pages they open, and ids that no longer exist.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
 - [Usage](./usage.md): total and daily tokens over 7, 14 or 30 days.
 - [Settings](./settings.md): LLM server, saved keys, a GitHub token and the sandbox warning.
