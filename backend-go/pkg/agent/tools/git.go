@@ -22,7 +22,7 @@ func AddCreds(command string, auth func([]string) ([]string, error)) (string, er
 			return nil
 		}
 		args := segment
-		if start := commandStart(segment); start < len(segment) && segment[start] == "git" {
+		if start := git.CommandStart(segment); start < len(segment) && segment[start] == "git" {
 			withCreds, err := auth(segment[start:])
 			if err != nil {
 				return err
@@ -53,21 +53,8 @@ func AddCreds(command string, auth func([]string) ([]string, error)) (string, er
 	return strings.Join(out, " "), nil
 }
 
-// commandStart skips the NAME=value assignments before a command's name.
-func commandStart(segment []string) int {
-	for i, token := range segment {
-		if !assignment.MatchString(token) {
-			return i
-		}
-	}
-	return len(segment)
-}
-
-var (
-	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-	// git as a word, but not .git, .github or my-git
-	gitWord = regexp.MustCompile(`(^|[^\w.-])git(\W|$)`)
-)
+// git as a word, but not .git, .github or my-git
+var gitWord = regexp.MustCompile(`(^|[^\w.-])git(\W|$)`)
 
 // MentionsGit reports whether a shell command may run git.
 func MentionsGit(command string) bool {
@@ -83,7 +70,7 @@ func identityRefusal(command string) string {
 		if len(segment) == 0 {
 			return ""
 		}
-		rest := segment[commandStart(segment):]
+		rest := segment[git.CommandStart(segment):]
 		if len(rest) > 0 && rest[0] == "git" {
 			for _, arg := range rest[1:] {
 				if arg == "--author" || strings.HasPrefix(arg, "--author=") {

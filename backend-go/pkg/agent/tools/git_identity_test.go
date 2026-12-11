@@ -94,6 +94,64 @@ func TestRunGithubCommandRefusesOtherIdentities(t *testing.T) {
 	}
 }
 
+func TestRunGithubCommandRefusesPushesHiddenBehindAssignments(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	// fakeGit reports main as the default branch, so a push to it is refused
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	refused := map[string]string{
+		"CI=1 git push --force origin main":                    "force-pushing",
+		"CI=1 git push origin :main":                           "deleting remote branches or tags",
+		"CI=1 git push --delete origin main":                   "`git push --delete`, which can delete",
+		"CI=1 git push origin HEAD:main":                       "a push to main, the base or default branch",
+		"GIT_TRACE=1 git push --mirror":                        "`git push --mirror`",
+		"CI=1 git -c push.default=current push origin feature": "setting push.default",
+	}
+	for command, want := range refused {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(out, "Refused:") || !strings.Contains(out, want) {
+			t.Errorf("%q wasn't refused for %q: %q", command, want, out)
+		}
+		bare := strings.TrimPrefix(command, "CI=1 ")
+		bare = strings.TrimPrefix(bare, "GIT_TRACE=1 ")
+		bareOut, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": bare})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != bareOut {
+			t.Errorf("%q got %q, but its bare form got %q", command, out, bareOut)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Errorf("refused commands ran: %q", sandbox.commands)
+	}
+}
+
+func TestRunGithubCommandRunsGitBehindAssignmentsThatPushNowhere(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	for _, command := range []string{
+		"CI=1 git status",
+		"FOO=1 git push origin HEAD:capri/fix",
+	} {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(out, "Refused:") {
+			t.Errorf("%q was refused: %q", command, out)
+		}
+	}
+	if len(sandbox.commands) != 2 {
+		t.Fatalf("want 2 commands run, got %q", sandbox.commands)
+	}
+	if !strings.Contains(sandbox.commands[0], "git status") || !strings.Contains(sandbox.commands[1], "git push origin HEAD:capri/fix") {
+		t.Errorf("the assignments were dropped: %q", sandbox.commands)
+	}
+}
+
 func TestRunCommandRefusesGit(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", SandboxProvider: sandbox}
