@@ -2,6 +2,7 @@ import { listChats, listTasks, MAX_BATCH } from '@/api'
 import { Chat } from '@/components/chat/Chat'
 import { ChatHistory } from '@/components/chat/ChatHistory'
 import { AutoUpdater } from '@/components/app/AutoUpdater'
+import { DeepLink } from '@/components/app/DeepLink'
 import { QuitWarning } from '@/components/app/QuitWarning'
 import { LlmGate } from '@/components/app/LlmGate'
 import { NewChat } from '@/components/chat/NewChat'
@@ -150,6 +151,7 @@ function App() {
     <>
       <AutoUpdater />
       <QuitWarning />
+      <DeepLink />
       <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
         <Sidebar
           route={route}

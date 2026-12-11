@@ -112,13 +112,21 @@ The LLM API key, GitHub token and other saved secrets are encrypted (AES-GCM) wi
 
 ## Tasks
 
-A task has runs, and each run has its own logs, folder and VM. A run has a page of its own at `#/tasks/{task}/runs/{run}` ([RunPage.tsx](src/components/task/RunPage.tsx)), which reads `GET /runs/{id}`. That request returns the task the run belongs to, so the page opens the right run even when the task in its link is stale. An unfinished run is polled; one that has ended isn't, since its result and logs can't change. A task's instruction is shown in full on its page until it gets long: past six lines or 400 characters it's cut short with an ellipsis, and **Show full instruction** opens it with **Hide full instruction** to close it again ([TaskInstruction.tsx](src/components/task/TaskInstruction.tsx), and the limits in [instruction.ts](src/lib/instruction.ts)). A short instruction has neither button, so the page reads the same as before.
+A task has runs, and each run has its own logs, folder and VM. A run has a page of its own at `#/tasks/{task}/runs/{run}` ([RunPage.tsx](src/components/task/RunPage.tsx)), which reads `GET /runs/{id}`. That request returns the task the run belongs to, so the page opens the right run even when the task in its link is stale, and `#/runs/{run}` opens it without a task in the link at all (see [Links](#links)). An unfinished run is polled; one that has ended isn't, since its result and logs can't change.
+
+A task's instruction is shown in full on its page until it gets long: past six lines or 400 characters it's cut short with an ellipsis, and **Show full instruction** opens it with **Hide full instruction** to close it again ([TaskInstruction.tsx](src/components/task/TaskInstruction.tsx), and the limits in [instruction.ts](src/lib/instruction.ts)). A short instruction has neither button, so the page reads the same as before.
 
 A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see `statusExpr` in [task_store.go](../backend-go/pkg/tasks/task_store.go)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
 
 The worker does as many runs at once as `Settings → General`'s **Tasks at once** says, from 1 to 10, and starts another as soon as one ends. When it's below that, it looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
 
 Schedules are stored as cron with the time zone they were created in. They can run as often as every minute, and only while the app's worker is running. Times missed because it wasn't running, or was busy with another task, result in a single run. Times during the task's own run are skipped. To stop a schedule, delete its task.
+
+## Links
+
+The app registers the `capri` URL scheme, so `capri://task/{id}` and `capri://run/{id}` links open the task's or the run's page, whether Capri is closed or already running ([DeepLink.tsx](src/components/app/DeepLink.tsx), [deepLink.ts](src/lib/deepLink.ts)). A link names a task or a run, never a page: the app maps a task link to `#/tasks/{id}` and a run link to `#/runs/{id}`, the run's page without a task in the link. An id that doesn't exist, such as a deleted task's, still opens its page, which shows the API's `Task not found` or `Run not found`. A link the app has no page for, such as `capri://settings`, gets a dialog saying so instead of a blank window.
+
+The scheme is in [tauri.conf.json](src-tauri/tauri.conf.json)'s `plugins.deep-link.desktop.schemes`. macOS registers schemes when the app is built, from the bundle's `Info.plist`, not while it runs, so a link opens the [built app](#build) rather than `pnpm run app:dev`. On Windows and Linux the OS starts a new copy of the app with the link as its argument, because passing it to the running copy needs Tauri's [single-instance plugin](https://v2.tauri.app/plugin/single-instance/), which the app doesn't use.
 
 ## Sidecars
 

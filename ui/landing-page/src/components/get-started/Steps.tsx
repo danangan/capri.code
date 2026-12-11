@@ -150,7 +150,10 @@ export function Steps() {
             took and what it used, with an <Ui>Activity</Ui> tab for what the agent is up to and a{' '}
             <Ui>Result</Ui> tab for what it reported. <Ui>See logs</Ui> opens every step on its own
             page, and <Ui>Open run</Ui> gives the run a page of its own, which reloading returns to.
-            From the task page you can:
+            A <code className="font-mono text-xs">capri://task/&lt;id&gt;</code> or{' '}
+            <code className="font-mono text-xs">capri://run/&lt;id&gt;</code> link opens either page
+            from anywhere, such as a note to yourself or a comment on an issue. From the task page
+            you can:
           </p>
           <ul className="text-muted-foreground mt-3 grid gap-2 text-sm leading-6">
             <li>

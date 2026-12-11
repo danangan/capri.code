@@ -1,0 +1,39 @@
+# Links to a task or a run
+
+A `capri://` link opens the task or the run it names, whether Capri is closed or already open. A link to something that no longer exists opens its page, and the page says it's gone.
+
+## Sub-features
+
+- `link-task` opens a task's page from `capri://task/{id}`, in a closed app or one that's already running, without starting a second copy.
+- `link-run` opens a run's own page from `capri://run/{id}`, at `#/runs/{run}`, which is the run's page with no task in the link. The page reads the task from the run, so `Back to task` and the sidebar still point at it.
+- `link-missing` opens the page of a task or run that doesn't exist, such as a deleted one, and shows `Task not found` or `Run not found` rather than a blank window or a crash.
+- `link-unknown` says `Capri can't open that link` for a link the app has no page for, such as `capri://settings`, rather than opening nothing.
+- `link-run-route` keeps the run's page after a reload of `#/runs/{run}`, as a link's page has to survive one.
+
+## How to get to it (user POV)
+
+- Open a `capri://task/{id}` or `capri://run/{id}` link, from a note, a terminal, or another app.
+- The task and run IDs are on the task page's `Task options` and on the run's page, as `Run ID`.
+
+## Driving it with verify.mjs
+
+Preconditions:
+
+- A new run, as described in the [baseline](./README.md#baseline-preconditions).
+- The Tauri shell is replaced here, so the links themselves can't be opened. The pages they open are checked, and the shell's part is reported as unverified.
+
+Steps:
+
+- **Set up a successful task.** Run `v api POST /tasks '{"instruction":"Link job [calc]","repos":["verify/example"],"model":"verify-model"}'` and `v wait "Stub reply: calculator returned 42" 90`. The status is 202, and the run succeeds.
+- **Open a task's page by its ID.** Run `v db "SELECT id FROM tasks"` and `v goto "#/tasks/<the id>"`, `v wait "Link job [calc]"` and `v capture links/task`. The task's page opens, the same as from the history.
+- **Open a run's page by its ID alone.** Run `v db "SELECT id FROM runs"`, `v goto "#/runs/<the run id>"`, `v wait "Run ID"`, `v wait "Stub reply: calculator returned 42"` and `v capture links/run`. The run's page opens without a task in the link, with its result, and `Back to task` goes to `Link job [calc]`.
+- **Reload it.** Run `v reload`, `v wait "Run ID"` and `v capture links/run-reloaded`. The same run's page opens again, not the task's page or the list.
+- **Open a task that doesn't exist.** Run `v goto "#/tasks/no-such-task"`, `v wait "Task not found"` and `v capture links/task-missing`. The page shows the API's `Task not found`, with the sidebar and the menu still working.
+- **Open a run that doesn't exist.** Run `v goto "#/runs/no-such-run"`, `v wait "Run not found"` and `v capture links/run-missing`. The page shows `Run not found` rather than an empty page or an error the user can't read.
+- **Go somewhere else.** Run `v click link "Tasks"` and `v wait "Link job [calc]"`. The history opens, so a missing link's page doesn't trap the app.
+
+## Gotchas
+
+- **The links are unverified.** `v` runs the UI in a browser with a shim in place of the Tauri shell ([tauri-shim.js](../scripts/tauri-shim.js)), so `capri://` links, the scheme's registration, `getCurrent` for the link the app was started with, `onOpenUrl` for one that arrives while it runs, taking focus, and `link-unknown`'s dialog are all out of reach. Report them as unverified, as [SKILL.md](../SKILL.md#evidence) says. `link-unknown` is covered by `DeepLink.test.tsx` and the rest of the app by the steps above.
+- macOS only registers the scheme for a built app, so a source build's links open an installed Capri instead. Check this with a packaged build.
+- A link opens a page, not a check that the id exists: `link-missing` passes because the page reports the API's 404, not because the app looked the id up first.
