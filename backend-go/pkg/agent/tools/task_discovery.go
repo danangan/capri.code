@@ -50,6 +50,20 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 			},
 		},
 		{
+			Definition: discovery.SearchTaskRunLogsDefinition(),
+			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
+				runID := stringArg(args, "run_id")
+				if runID == "" {
+					return "", fmt.Errorf("give the run_id, from list_task_runs")
+				}
+				text := stringArg(args, "text")
+				if text == "" {
+					return "", fmt.Errorf("give the text to search for")
+				}
+				return discovery.SearchTaskRunLogs(runID, text, intArg(args, "limit"), intArg(args, "offset"))
+			},
+		},
+		{
 			Definition: discovery.GetTaskRunLogsDefinition(),
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
 				runID := stringArg(args, "run_id")

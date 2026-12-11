@@ -441,7 +441,7 @@ func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextT
 func (s *TaskService) GetRunLogs(
 	runID string,
 	limit, offset int,
-	order string,
+	order, search string,
 ) (RunLogsPage, error) {
 	summary, err := s.RunStore.GetRunSummary(runID)
 	if err != nil {
@@ -450,7 +450,23 @@ func (s *TaskService) GetRunLogs(
 	if summary == nil {
 		return RunLogsPage{}, &TaskNotFoundError{}
 	}
-	page, err := s.RunStore.GetLogPage(runID, limit, offset, order)
+	page, err := s.RunStore.GetLogPage(runID, limit, offset, order, search)
+	if err != nil {
+		return RunLogsPage{}, err
+	}
+	return RunLogsPage{Run: *summary, Page: page}, nil
+}
+
+// SearchRunLogs returns logs matching text, oldest first. The page holds the run too.
+func (s *TaskService) SearchRunLogs(runID string, text string, limit, offset int) (RunLogsPage, error) {
+	summary, err := s.RunStore.GetRunSummary(runID)
+	if err != nil {
+		return RunLogsPage{}, err
+	}
+	if summary == nil {
+		return RunLogsPage{}, &TaskNotFoundError{}
+	}
+	page, err := s.RunStore.SearchLogs(runID, text, limit, offset)
 	if err != nil {
 		return RunLogsPage{}, err
 	}

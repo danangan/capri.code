@@ -151,14 +151,16 @@ export const getRunLogs = (
   limit: number,
   offset: number,
   order: 'asc' | 'desc' = 'asc',
-) =>
-  request<RunLogsPage>(
-    `/runs/${encodeURIComponent(id)}/logs?${new URLSearchParams({
-      limit: String(limit),
-      offset: String(offset),
-      order,
-    })}`,
-  )
+  search = '',
+) => {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    order,
+  })
+  if (search) params.set('search', search)
+  return request<RunLogsPage>(`/runs/${encodeURIComponent(id)}/logs?${params}`)
+}
 
 /** The newest log, or null if the run has none yet. The activity polls this one instead
  * of the whole log. */

@@ -67,7 +67,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | Prefix | Routes |
 | --- | --- |
 | `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs, and lazy token totals for one task |
-| `/runs` | a run for its own page, and a page of its logs for the logs page, and its newest log for the activity tab |
+| `/runs` | a run for its own page, and a page of its logs for the logs page (with optional text search), and its newest log for the activity tab |
 | `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
 | `/api-integrations` | list, create, delete |
@@ -129,7 +129,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 `GET /runs/{id}` returns the run as its own page shows it: the fields of a task's run list (`id`, `model`, `status`, `result`, `started_at`, `finished_at` and the token counts), the model's `context_window` and the outcomes parsed from `result`, plus a `task` with the `id`, `title` and `instruction` of the task it belongs to. The run's page is reached by the run's id alone, so the task's id comes from the run rather than from the link. A run that doesn't exist is `404`.
 
-`GET /runs/{id}/logs` pages through them like the other lists, with `limit`, `offset` and `order` (`asc`, the default, or `desc`), and returns the page with the run it belongs to. The logs page reads 10 at a time rather than rendering a long run at once. `GET /runs/{id}/logs/latest` returns only the newest one, which the activity tab polls.
+`GET /runs/{id}/logs` pages through them like the other lists, with `limit`, `offset`, `order` (`asc`, the default, or `desc`) and an optional `search` (case-insensitive text match across the log JSON), and returns the page with the run it belongs to. The logs page reads 10 at a time rather than rendering a long run at once. `GET /runs/{id}/logs/latest` returns only the newest one, which the activity tab polls.
 
 ### chats and chat_messages
 
@@ -177,7 +177,7 @@ A chat's agent sets tasks up from what the user describes: `create_task` takes a
 
 [task_discovery.go](../backend-go/pkg/tasks/task_discovery.go), bound in [agent/tools/task_discovery.go](../backend-go/pkg/agent/tools/task_discovery.go)
 
-The same five read-only tools let an agent find out what the tasks in the workspace are doing: `list_tasks` filters by a search, a status and scheduled or one-time tasks, `get_task` returns one task, `list_task_runs` lists a task's runs, `get_task_run` returns one run with its status, times, token totals and final result, and `get_task_run_logs` returns a page of a run's logs. They read through `TaskService` and need no sandbox, and each list call is capped (20 by default, 50 or 100 at most), so they can't fill the context window. None of them changes anything.
+These read-only tools let an agent find out what the tasks in the workspace are doing: `list_tasks` filters by a search, a status and scheduled or one-time tasks, `get_task` returns one task, `list_task_runs` lists a task's runs, `get_task_run` returns one run with its status, times, token totals and final result, `get_task_run_logs` returns a page of a run's logs, and `search_task_run_logs` searches one run's logs for text (case-insensitively) and returns the matching entries with their count. They read through `TaskService` and need no sandbox, and each list call is capped (20 by default, 50 or 100 at most), so they can't fill the context window. None of them changes anything.
 
 A task run gets them to read the tasks its work depends on. A chat gets them too, alongside the tools that create and edit tasks, so a user can follow up on a task it set up ("what did that run cost?", "why did it fail?") without leaving the chat. `CreateChatTools` adds them when the chat service has a `TaskService`, and `CreateTaskTools` adds them to a task run. The system prompt names them only when they're bound, so a chat without a task service never promises them.
 

@@ -191,7 +191,8 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		if !ok {
 			return
 		}
-		order := request.URL.Query().Get("order")
+		query := request.URL.Query()
+		order := query.Get("order")
 		if order == "" {
 			order = "asc"
 		}
@@ -199,7 +200,12 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			WriteValidation(w, "order must be asc or desc")
 			return
 		}
-		page, err := service.GetRunLogs(params["run_id"], limit, offset, order)
+		search := query.Get("search")
+		if len(search) > 200 {
+			WriteValidation(w, "search must be at most 200 characters")
+			return
+		}
+		page, err := service.GetRunLogs(params["run_id"], limit, offset, order, search)
 		if err != nil {
 			writeTaskError(w, err)
 			return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -197,18 +198,45 @@ func (s *RunStore) GetRunSummary(runID string) (*RunSummary, error) {
 
 // GetLogPage returns a page of the run's logs and their total, oldest first unless order
 // is "desc". It leaves out logs that aren't valid JSON, so a page can be shorter than its
-// limit when the run has any.
+// limit when the run has any. When search isn't empty, it keeps only logs whose JSON
+// contains that text, ignoring case.
 func (s *RunStore) GetLogPage(
 	runID string,
 	limit, offset int,
-	order string,
+	order, search string,
 ) (db.Page[map[string]any], error) {
 	direction := "ASC"
 	if order == "desc" {
 		direction = "DESC"
 	}
-	rows, err := db.GetPage[Log](s.DB.Model(&Log{}).Where("run_id = ?", runID), "id "+direction, limit, offset)
+	query := s.DB.Model(&Log{}).Where("run_id = ?", runID)
+	if search != "" {
+		query = query.Where("instr(lower(log), lower(?)) > 0", search)
+	}
+	rows, err := db.GetPage[Log](query, "id "+direction, limit, offset)
 	page := db.Page[map[string]any]{Items: []map[string]any{}, Total: rows.Total}
+	if err != nil {
+		return page, err
+	}
+	for _, row := range rows.Items {
+		if log, ok := toLog(row); ok {
+			page.Items = append(page.Items, log)
+		}
+	}
+	return page, nil
+}
+
+// SearchLogs returns logs whose JSON contains text, ignoring case, oldest first. It
+// leaves out logs that are not valid JSON. An empty text matches no logs.
+func (s *RunStore) SearchLogs(runID string, text string, limit, offset int) (db.Page[map[string]any], error) {
+	page := db.Page[map[string]any]{Items: []map[string]any{}, Total: 0}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return page, nil
+	}
+	query := s.DB.Model(&Log{}).Where("run_id = ?", runID).Where("instr(lower(log), lower(?)) > 0", trimmed)
+	rows, err := db.GetPage[Log](query, "id ASC", limit, offset)
+	page.Total = rows.Total
 	if err != nil {
 		return page, err
 	}

@@ -116,6 +116,26 @@ func (t *TaskDiscoveryTools) GetTaskRunDefinition() llm.Tool {
 	}
 }
 
+func (t *TaskDiscoveryTools) SearchTaskRunLogsDefinition() llm.Tool {
+	return llm.Tool{
+		Type: "function",
+		Function: llm.ToolFunction{
+			Name:        "search_task_run_logs",
+			Description: "Search one run's logs for text (case-insensitive) and return the matching entries. Use it to find an error or a line in a long run without paging through the whole log. Results are capped.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"run_id": map[string]any{"type": "string", "description": "The run's ID, from list_task_runs"},
+					"text":   map[string]any{"type": "string", "description": "The text to find (matched case-insensitively)"},
+					"limit":  map[string]any{"type": "integer", "default": DefaultMaxDiscoveredLogs, "description": "How many matching entries to return, up to " + itoa(MaxDiscoveredLogs)},
+					"offset": map[string]any{"type": "integer", "default": 0, "description": "How many matches to skip"},
+				},
+				"required": []string{"run_id", "text"},
+			},
+		},
+	}
+}
+
 func (t *TaskDiscoveryTools) GetTaskRunLogsDefinition() llm.Tool {
 	return llm.Tool{
 		Type: "function",
@@ -262,6 +282,31 @@ func (t *TaskDiscoveryTools) GetTaskRun(runID string) (string, error) {
 	return toJSON(detail)
 }
 
+func (t *TaskDiscoveryTools) SearchTaskRunLogs(runID string, text string, limit, offset int) (string, error) {
+	limit = clamp(limit, DefaultMaxDiscoveredLogs, t.MaxLogLines, MaxDiscoveredLogs)
+	if offset < 0 {
+		offset = 0
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", fmt.Errorf("give the text to search for")
+	}
+	page, err := t.TaskService.SearchRunLogs(runID, text, limit, offset)
+	if err != nil {
+		return "", err
+	}
+	out := map[string]any{
+		"run":     page.Run,
+		"logs":    page.Items,
+		"total":   page.Total,
+		"limit":   limit,
+		"offset":  offset,
+		"matched": len(page.Items),
+		"query":   text,
+	}
+	return toJSON(out)
+}
+
 func (t *TaskDiscoveryTools) GetTaskRunLogs(runID string, limit, offset int, order string) (string, error) {
 	limit = clamp(limit, DefaultMaxDiscoveredLogs, t.MaxLogLines, MaxDiscoveredLogs)
 	if offset < 0 {
@@ -273,7 +318,7 @@ func (t *TaskDiscoveryTools) GetTaskRunLogs(runID string, limit, offset int, ord
 	if order != "asc" && order != "desc" {
 		return "", fmt.Errorf("order must be asc or desc")
 	}
-	page, err := t.TaskService.GetRunLogs(runID, limit, offset, order)
+	page, err := t.TaskService.GetRunLogs(runID, limit, offset, order, "")
 	if err != nil {
 		return "", err
 	}
