@@ -84,10 +84,13 @@ func Segments(tokens []string) [][]string {
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
 // CommandStart returns the index of a segment's command name, stepping over the
-// NAME=value assignments a shell reads before it runs the command.
+// NAME=value assignments and the keywords a shell reads before it runs the command, such
+// as the then in `if true; then git push ...; fi` and the do in
+// `for f in *.go; do git add "$f"; done`. keywords is the shell's own list, so this agrees
+// with WordsCommandStart about where a command starts.
 func CommandStart(segment []string) int {
 	for i, token := range segment {
-		if !assignment.MatchString(token) {
+		if !assignment.MatchString(token) && !keywords[token] {
 			return i
 		}
 	}
@@ -189,8 +192,9 @@ func pushProblem(args []string, protected func() []string) string {
 // called for pushes, and may return an error.
 func RefusedPush(command string, protected func() ([]string, error)) (string, error) {
 	for _, segment := range Segments(Tokenize(command)) {
-		// `CI=1 git push ...` runs git just as `git push ...` does, so a
-		// leading NAME=value is stepped over before the command's own name is read
+		// `CI=1 git push ...` and `if true; then git push ...; fi` run git just
+		// as `git push ...` does, so the NAME=value assignments and keywords in front
+		// of the command's own name are stepped over before it is read
 		args := segment[CommandStart(segment):]
 		if len(args) == 0 || args[0] != "git" {
 			continue

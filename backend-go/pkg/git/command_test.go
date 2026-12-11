@@ -29,6 +29,15 @@ func TestRefusedPush(t *testing.T) {
 		"CI=1 git -c push.default=current push origin feature",
 		"CI=1 FOO=bar git push --force origin main",
 		"CI=1 git push --force origin main && CI=1 git push origin main",
+		// A keyword before the command name does not change which command runs
+		"if true; then git push --force origin main; fi",
+		"for i in 1; do git push origin main; done",
+		"while true; do git push --force origin main; break; done",
+		"{ git push --force origin main; }",
+		"! git push --force origin main",
+		"time git push --force origin main",
+		"if true; then git -c push.default=current push origin feature; fi",
+		"CI=1 if true; then git push --force origin main; fi",
 	}
 	for _, command := range refused {
 		if problem, err := RefusedPush(command, protected); err != nil || problem == "" {
@@ -45,6 +54,12 @@ func TestRefusedPush(t *testing.T) {
 		"FOO=1 git status",
 		"CI=1 git push origin feature",
 		"A=1 B=2 git push origin HEAD:capri/fix",
+		// The same keywords in front of a push that goes to a new branch are fine
+		"if true; then git push origin HEAD:capri/fix; fi",
+		"{ git push origin feature; }",
+		"for f in *.go; do git add \"$f\"; done",
+		"time git status",
+		"if true; then git status; else git log --oneline; fi",
 		// A heredoc's body is data, so the push written in it never runs
 		"cat > msg.txt <<EOF\ngit push --force origin main\nEOF\ngit status",
 		"git status\ngit push origin HEAD:capri/fix",

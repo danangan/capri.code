@@ -157,6 +157,33 @@ func TestRunGithubCommandRefusesPushesOnALaterLine(t *testing.T) {
 	}
 }
 
+// A keyword in front of a git command does not change which command runs, so a push
+// written that way is refused like a bare one and nothing runs.
+func TestRunGithubCommandRefusesPushesBehindKeywords(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	for _, command := range []string{
+		"if true; then git push --force origin f; fi",
+		"for i in 1; do git push --force origin f; done",
+		"while true; do git push --force origin f; break; done",
+		"{ git push --force origin f; }",
+		"! git push --force origin f",
+		"time git push --force origin f",
+		"if true; then git -c push.default=current push origin f; fi",
+	} {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(out, "Refused:") {
+			t.Errorf("%q was not refused: %q", command, out)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Errorf("refused commands ran: %q", sandbox.commands)
+	}
+}
+
 func TestRunGithubCommandRunsGitBehindAssignmentsThatPushNowhere(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
