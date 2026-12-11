@@ -90,3 +90,22 @@ func TestRunContextPromptOnlyWithTheTools(t *testing.T) {
 		}
 	}
 }
+
+// A chat whose agent can change tasks reads what the tools do, and one without them
+// doesn't, so it never promises a task it can't make.
+func TestTaskToolsPromptOnlyWithTheTools(t *testing.T) {
+	withTools := []ToolBinding{{
+		Definition: llm.Tool{Function: llm.ToolFunction{Name: "create_task"}},
+	}}
+	if !HasTaskTools(withTools) {
+		t.Fatal("create_task isn't recognized")
+	}
+	if HasTaskTools([]ToolBinding{{Definition: llm.Tool{Function: llm.ToolFunction{Name: "list_tasks"}}}}) {
+		t.Fatal("list_tasks is recognized as the task tools")
+	}
+	for _, name := range []string{"create_task", "edit_task"} {
+		if !strings.Contains(TaskToolsPrompt, name) {
+			t.Fatalf("the prompt doesn't mention %s:\n%s", name, TaskToolsPrompt)
+		}
+	}
+}

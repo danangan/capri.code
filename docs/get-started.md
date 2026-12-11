@@ -68,6 +68,7 @@ Chats are for back-and-forth work: asking questions about a codebase, planning a
 A few things to know:
 
 - The agent works in the chat's own sandbox. Files in its folder stick around between replies, but anything installed outside it doesn't.
+- You can set a task up by describing it: "check the dependencies every Monday at 9 and bump the patch versions". The agent creates the task for you, or edits one you name, with the same fields and checks as the task form. A field it gets wrong comes back to it to fix, and it can't change a task's status, pin or disabled state. Once it's done, the task runs like any other.
 - Hit **Stop** to cut a reply short.
 - Use the **⋯** menu on a chat to rename, pin or delete it. The same menu shows up next to it in the sidebar, and you can drag pinned items to reorder them.
 
