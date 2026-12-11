@@ -424,6 +424,9 @@ func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextT
 	if err := s.RunStore.AddUsage(runID, inputTokens, outputTokens, contextTokens); err != nil {
 		return err
 	}
+	if s.Cache == nil {
+		return nil
+	}
 	run, err := s.RunStore.GetRun(runID)
 	if err != nil || run == nil {
 		return err
