@@ -358,7 +358,7 @@ func (w *Worker) recoverRuns() error {
 			w.StopSandbox(id)
 		}()
 	}
-	return w.TaskService.RecoverRuns()
+	return w.TaskService.RecoverRuns(w.Config.MaxInterruptions)
 }
 
 // runTasks starts runs until the limit, then starts another as each one ends. It returns

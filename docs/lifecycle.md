@@ -78,6 +78,7 @@ stateDiagram-v2
   cancelling --> cancelled: agent's next step
   interrupted --> running: worker restarts
   interrupted --> cancelling: Cancel
+  interrupted --> failed: CAPRI_MAX_INTERRUPTIONS interruptions (6 by default)
 
   done --> pending: Retry / Run again
   done --> running: schedule is due
