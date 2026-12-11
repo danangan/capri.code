@@ -33,17 +33,23 @@ func (s *SettingsService) UpdateLLM(update LLMConfigUpdate) error {
 	return nil
 }
 
+// UpdateGitHub saves the parts the update has and keeps the rest, so the signature setting
+// and the token, which share a card, do not clear each other.
 func (s *SettingsService) UpdateGitHub(update GitHubConfigUpdate) error {
-	token := update.APIToken
-	if token == nil {
-		if saved := s.UserConfigStore.Get().GitHub; saved != nil {
-			token = &saved.APIToken
-		}
+	var github GitHubConfig
+	if saved := s.UserConfigStore.Get().GitHub; saved != nil {
+		github = *saved
 	}
-	if token == nil {
+	if update.APIToken != nil {
+		github.APIToken = *update.APIToken
+	}
+	if update.SignatureIDs != nil {
+		github.SignatureIDs = update.SignatureIDs
+	}
+	if github.APIToken == "" {
 		return &SettingsError{Message: "Enter the API token"}
 	}
-	return s.UserConfigStore.SaveGitHub(GitHubConfig{APIToken: *token})
+	return s.UserConfigStore.SaveGitHub(github)
 }
 
 func (s *SettingsService) UpdateSandbox(sandbox SandboxConfig) error {

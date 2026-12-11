@@ -314,7 +314,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 		run.TaskID, run.ID, *run.Model, run.Repos, run.Instruction, llmConfig, contextWindow,
 		gitHelper, sandboxProvider, run.SystemPrompt, w.Config.Debug,
 		"https://github.com", "https://api.github.com", integrations, skillList,
-		run.History, agentTools, secrets, secretMetas,
+		run.History, agentTools, secrets, secretMetas, userConfigStore.SignatureIDs(),
 	), nil
 }
 

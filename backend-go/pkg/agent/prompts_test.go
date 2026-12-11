@@ -131,7 +131,7 @@ func TestSignatureLinesLinkTheFullIDAndShowFiveCharacters(t *testing.T) {
 		t.Fatalf("short id = %q", got)
 	}
 
-	run := TaskRunSignature(taskID, runID)
+	run := TaskRunSignature(taskID, runID, true)
 	for _, want := range []string{
 		"Authored by: Capri\n",
 		"Task: [1b9d6](capri://tasks/" + taskID + ")",
@@ -145,7 +145,7 @@ func TestSignatureLinesLinkTheFullIDAndShowFiveCharacters(t *testing.T) {
 		t.Fatalf("a task run's signature names a chat:\n%s", run)
 	}
 
-	chat := ChatSignature(chatID)
+	chat := ChatSignature(chatID, true)
 	for _, want := range []string{
 		"Authored by: Capri\n",
 		"Chat: [9c8b7](capri://chats/" + chatID + ")",
@@ -175,9 +175,9 @@ func TestTaskAgentPromptEndsWithItsSignature(t *testing.T) {
 	taskAgent := NewTaskAgent(
 		taskID, runID, "gpt-test", nil, "Do the thing", settings.LLMConfig{}, 0,
 		nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
-		nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, true,
 	)
-	if !strings.HasSuffix(taskAgent.SystemPrompt, strings.TrimSpace(TaskRunSignature(taskID, runID))) {
+	if !strings.HasSuffix(taskAgent.SystemPrompt, strings.TrimSpace(TaskRunSignature(taskID, runID, true))) {
 		t.Fatalf("the prompt doesn't end with the signature:\n%s", taskAgent.SystemPrompt)
 	}
 	if strings.Contains(taskAgent.SystemPrompt, "Chat:") {
@@ -190,9 +190,9 @@ func TestChatAgentPromptEndsWithItsSignature(t *testing.T) {
 	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
 	chatAgent := NewChatAgent(
 		chatID, nil, nil, "gpt-test", ChatAgentConfig{}, nil, promptTestProvider{},
-		nil, nil, nil, "https://github.com", "https://api.github.com", nil, nil,
+		nil, nil, nil, "https://github.com", "https://api.github.com", nil, nil, true,
 	)
-	if !strings.HasSuffix(chatAgent.SystemPrompt, strings.TrimSpace(ChatSignature(chatID))) {
+	if !strings.HasSuffix(chatAgent.SystemPrompt, strings.TrimSpace(ChatSignature(chatID, true))) {
 		t.Fatalf("the prompt doesn't end with the signature:\n%s", chatAgent.SystemPrompt)
 	}
 	if strings.Contains(chatAgent.SystemPrompt, "Task:") {

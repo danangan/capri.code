@@ -43,6 +43,7 @@ func NewTaskAgent(
 	agentTools []ToolBinding,
 	secrets []SecretEnv,
 	secretMetas []SecretMeta,
+	signatureIDs bool,
 ) *TaskAgent {
 	repo := ""
 	if len(repos) > 0 {
@@ -80,7 +81,7 @@ func NewTaskAgent(
 		end = append(end, TaskDiscoveryPrompt)
 	}
 	end = append(end, ResultsPrompt, SecretsPromptFor(sandboxProvider, secrets),
-		TaskRunSignature(taskID, runID))
+		TaskRunSignature(taskID, runID, signatureIDs))
 	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, end...)
 
 	headers := map[string]string{}

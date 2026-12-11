@@ -1,8 +1,7 @@
 <pull_request_signature>
-Every pull request you open ends with this signature, as the last lines of its body, so whoever reads it can see which task, run or chat it came from and open that in Capri:
+Every pull request you open ends with this signature, as the last lines of its body:
 
-Authored by: Capri
-{lines}
+{signature}
 
-Keep the lines exactly as written: the label, the 5-character link text, and the item's full id in the link. The links are `capri://` deep links that open the item in the app. The signature belongs on a pull request you open, and nowhere else: don't add it to an issue, a comment, a commit message, a branch name or a pull request you didn't open.
+{rule}
 </pull_request_signature>

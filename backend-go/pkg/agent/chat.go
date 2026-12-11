@@ -58,6 +58,7 @@ func NewChatAgent(
 	gitBaseURL, apiBaseURL string,
 	secrets []SecretEnv,
 	secretMetas []SecretMeta,
+	signatureIDs bool,
 ) *ChatAgent {
 	repo := ""
 	if len(repos) > 0 {
@@ -95,7 +96,7 @@ func NewChatAgent(
 	if HasTaskDiscoveryTools(agentTools) {
 		end = append(end, TaskDiscoveryPrompt)
 	}
-	end = append(end, SecretsPromptFor(sandboxProvider, secrets), ChatSignature(chatID))
+	end = append(end, SecretsPromptFor(sandboxProvider, secrets), ChatSignature(chatID, signatureIDs))
 	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, end...)
 
 	headers := map[string]string{}

@@ -465,7 +465,7 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		return nil, err
 	}
 	contextWindow := s.GetContextWindow(chatContext.Model)
-	checksum := checksum(chatContext, llmConfig, contextWindow)
+	checksum := checksum(chatContext, llmConfig, contextWindow, s.UserConfigStore.SignatureIDs())
 
 	var expired []*agent.ChatAgent
 	var cached *CachedAgent
@@ -518,6 +518,7 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 			agent.ChatAgentConfig{ContextWindow: contextWindow, APIURL: llmConfig.APIURL, APIKey: llmConfig.APIKey, Debug: s.Debug},
 			s.GitHelper, sandboxProvider, agentTools, integrations, skillList,
 			"https://github.com", "https://api.github.com", secrets, secretMetas,
+			s.UserConfigStore.SignatureIDs(),
 		)
 		cached = &CachedAgent{Agent: chatAgent, Checksum: checksum, UsedAt: time.Now()}
 	}
@@ -692,7 +693,7 @@ func (s *ChatService) popAgentLocked(chatID string) []*agent.ChatAgent {
 	return nil
 }
 
-func checksum(chatContext *ChatContext, llmConfig settings.LLMConfig, contextWindow int) string {
+func checksum(chatContext *ChatContext, llmConfig settings.LLMConfig, contextWindow int, signatureIDs bool) string {
 	keyHash := fmt.Sprintf("%x", sha256.Sum256([]byte(llmConfig.APIKey)))
 	parts := []string{chatContext.ChatID, chatContext.Model, llmConfig.APIURL, keyHash}
 	parts = append(parts, chatContext.Repos...)
@@ -701,7 +702,7 @@ func checksum(chatContext *ChatContext, llmConfig settings.LLMConfig, contextWin
 	} else {
 		parts = append(parts, "")
 	}
-	parts = append(parts, fmt.Sprint(contextWindow))
+	parts = append(parts, fmt.Sprint(contextWindow), fmt.Sprint(signatureIDs))
 	digest := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return fmt.Sprintf("%x", digest)
 }
