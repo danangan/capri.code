@@ -144,6 +144,8 @@ stateDiagram-v2
 
 An edit from a chat's agent goes through the same validation as the task page, so it can't set a task's status, pin or disabled state; those keep their own actions. The agent sees a rejected field's message and can fix it.
 
+A chat's agent reads tasks too: `list_tasks`, `get_task`, `list_task_runs`, `get_task_run` and `get_task_run_logs` show it the workspace's tasks, their runs and a run's logs, so it can answer follow-up questions about a task it set up. They only read, so a chat can't start, cancel, edit or delete a task through them, and a task run gets the same tools without the ones that change a task.
+
 A new schedule must be one the task form offers (`tasks.CheckCron`). A task saved earlier with another, such as every 2 weeks, keeps it when it's edited.
 
 A schedule's time zone is the one the request sends, or `UTC` when it sends none or an empty string (`tasks.NormalizeTimezone`). A whitespace-only or unknown zone is rejected with `422`. A scheduled task is never stored with an empty `timezone`.

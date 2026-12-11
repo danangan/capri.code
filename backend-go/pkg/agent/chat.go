@@ -87,9 +87,12 @@ func NewChatAgent(
 		})
 	}
 	end := []string{}
-	// Only the agent with the task tools is told about them
+	// Only the agent with the tools is told about them
 	if HasTaskTools(agentTools) {
-		end = append(end, TaskDiscoveryPrompt, TaskToolsPrompt)
+		end = append(end, TaskToolsPrompt)
+	}
+	if HasTaskDiscoveryTools(agentTools) {
+		end = append(end, TaskDiscoveryPrompt)
 	}
 	end = append(end, SecretsPromptFor(sandboxProvider, secrets))
 	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, end...)

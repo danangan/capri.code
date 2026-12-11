@@ -22,7 +22,7 @@ func newTaskToolFixture(t *testing.T) (map[string]agent.ToolBinding, *tasks.Task
 		t.Fatal(err)
 	}
 	service := tasks.NewTaskService(taskStore, runStore)
-	created := CreateChatTools(nil, 1024, nil, nil, nil, &tasks.TaskTools{TaskService: service})
+	created := CreateChatTools(nil, 1024, nil, nil, nil, &tasks.TaskTools{TaskService: service}, &tasks.TaskDiscoveryTools{TaskService: service})
 	byName := map[string]agent.ToolBinding{}
 	for _, tool := range created {
 		byName[tool.Definition.Function.Name] = tool
@@ -89,10 +89,10 @@ func TestEditTaskToolNeedsATaskID(t *testing.T) {
 
 // A chat without a task service has neither tool, and its prompt doesn't name them.
 func TestTaskToolsAreOnlyThereWithATaskService(t *testing.T) {
-	for _, tool := range CreateChatTools(nil, 1024, nil, nil, nil, nil) {
+	for _, tool := range CreateChatTools(nil, 1024, nil, nil, nil, nil, nil) {
 		switch tool.Definition.Function.Name {
-		case "create_task", "edit_task":
-			t.Fatal("a chat without a task service still has the task tools")
+		case "create_task", "edit_task", "list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs":
+			t.Fatalf("a chat without a task service still has %s", tool.Definition.Function.Name)
 		}
 	}
 	withTools, _ := newTaskToolFixture(t)
@@ -130,4 +130,67 @@ func between(t *testing.T, text, start, end string) string {
 		t.Fatalf("%q doesn't have %q", text, end)
 	}
 	return value
+}
+
+// A chat reads the tasks it sets up: it can list them, read one and its runs, and page a
+// run's logs, but none of the tools changes anything.
+func TestChatToolsDiscoverTasksReadOnly(t *testing.T) {
+	byName, service := newTaskToolFixture(t)
+	for _, name := range []string{"list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs"} {
+		if _, ok := byName[name]; !ok {
+			t.Fatalf("the chat has no %s tool", name)
+		}
+	}
+	created, err := byName["create_task"].Run(context.Background(), nil, map[string]any{
+		"instruction": "Bump the patch versions", "model": "gpt-5", "title": "Patch",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := between(t, created, `"id":"`, `"`)
+	listed, err := byName["list_tasks"].Run(context.Background(), nil, map[string]any{"search": "Patch"})
+	if err != nil || !strings.Contains(listed, taskID) {
+		t.Fatalf("list_tasks = %q, %v", listed, err)
+	}
+	got, err := byName["get_task"].Run(context.Background(), nil, map[string]any{"task_id": taskID})
+	if err != nil || !strings.Contains(got, taskID) {
+		t.Fatalf("get_task = %q, %v", got, err)
+	}
+	runs, err := byName["list_task_runs"].Run(context.Background(), nil, map[string]any{"task_id": taskID})
+	if err != nil || !strings.Contains(runs, "No runs found") {
+		t.Fatalf("list_task_runs = %q, %v", runs, err)
+	}
+	for _, name := range []string{"get_task_run", "get_task_run_logs"} {
+		if _, err := byName[name].Run(context.Background(), nil, map[string]any{}); err == nil ||
+			!strings.Contains(err.Error(), "run_id") {
+			t.Fatalf("%s: err = %v, want the run_id", name, err)
+		}
+	}
+	if _, err := service.GetTask(taskID); err != nil {
+		t.Fatalf("the task is gone: %v", err)
+	}
+	tasks, err := service.ListTasks(10, 0, "", nil, nil, nil)
+	if err != nil || tasks.Total != 1 {
+		t.Fatalf("tasks = %+v, %v; want the one task, since reading changes nothing", tasks, err)
+	}
+}
+
+// A chat with the read tools is told about them, and one without them isn't.
+func TestChatPromptNamesTheDiscoveryTools(t *testing.T) {
+	byName, _ := newTaskToolFixture(t)
+	bindings := make([]agent.ToolBinding, 0, len(byName))
+	for _, tool := range byName {
+		bindings = append(bindings, tool)
+	}
+	if !agent.HasTaskDiscoveryTools(bindings) {
+		t.Fatal("list_tasks isn't recognized")
+	}
+	if agent.HasTaskDiscoveryTools(CreateTools(nil, 1024, nil, nil, nil)) {
+		t.Fatal("a chat's plain tools are recognized as the discovery tools")
+	}
+	for _, name := range []string{"list_tasks", "get_task", "list_task_runs", "get_task_run", "get_task_run_logs"} {
+		if !strings.Contains(agent.TaskDiscoveryPrompt, name) {
+			t.Fatalf("the prompt doesn't mention %s:\n%s", name, agent.TaskDiscoveryPrompt)
+		}
+	}
 }

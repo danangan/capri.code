@@ -11,7 +11,7 @@ Capri is a desktop agent harness for software engineering work. Ask it to triage
 - **Pull request reviews** — it reads the change, pokes at it, and tells you what it found.
 - **Small chores** — cleanups, test updates, all the stuff that keeps piling up.
 
-Describe what you want in chat and the agent sets the task up for you, then tune it by asking.
+Describe what you want in chat and the agent sets the task up for you. Then tune it by asking, and ask how it went: its runs, what they cost and why one failed.
 
 Run a task once, or put it on a cron schedule and forget about it. Capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you.
 

@@ -213,6 +213,11 @@ export function Steps() {
               it to fix, and it can't change a task's status, pin or disabled state.
             </li>
             <li>
+              Ask it about a task it set up and it looks it up: its runs, what one cost in tokens
+              and why it failed. It can read a run's logs too. All of that is read-only, so a task
+              only starts, stops or changes when you say so.
+            </li>
+            <li>
               <Ui>Stop</Ui> cuts a reply short.
             </li>
             <li>

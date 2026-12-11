@@ -36,8 +36,8 @@ func CreateTools(
 	return tools
 }
 
-// CreateChatTools is CreateTools with the tools that create and edit tasks too, which
-// only a chat gets: the agent sets tasks up from what the user describes in chat.
+// CreateChatTools is CreateTools with the tools about tasks too, which only a chat gets:
+// the agent sets tasks up from what the user describes in chat, and reads them back.
 func CreateChatTools(
 	model *llm.OpenAIChat,
 	contextWindow int,
@@ -45,10 +45,14 @@ func CreateChatTools(
 	skillList []skills.Skill,
 	secretMetas []agent.SecretMeta,
 	taskTools *tasks.TaskTools,
+	discovery *tasks.TaskDiscoveryTools,
 ) []agent.ToolBinding {
 	created := CreateTools(model, contextWindow, integrations, skillList, secretMetas)
 	if taskTools != nil {
 		created = append(created, TaskToolBindings(taskTools)...)
+	}
+	if discovery != nil {
+		created = append(created, TaskDiscoveryToolBindings(discovery)...)
 	}
 	return created
 }
