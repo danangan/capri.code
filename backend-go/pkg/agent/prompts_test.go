@@ -131,7 +131,7 @@ func TestSignatureLinesLinkTheFullIDAndShowFiveCharacters(t *testing.T) {
 		t.Fatalf("short id = %q", got)
 	}
 
-	run := TaskRunSignature(taskID, runID)
+	run := TaskRunSignature(taskID, runID, true)
 	for _, want := range []string{
 		"Authored by: Capri\n",
 		"Task: [1b9d6](capri://tasks/" + taskID + ")",
@@ -145,7 +145,7 @@ func TestSignatureLinesLinkTheFullIDAndShowFiveCharacters(t *testing.T) {
 		t.Fatalf("a task run's signature names a chat:\n%s", run)
 	}
 
-	chat := ChatSignature(chatID)
+	chat := ChatSignature(chatID, true)
 	for _, want := range []string{
 		"Authored by: Capri\n",
 		"Chat: [9c8b7](capri://chats/" + chatID + ")",
@@ -175,9 +175,9 @@ func TestTaskAgentPromptEndsWithItsSignature(t *testing.T) {
 	taskAgent := NewTaskAgent(
 		taskID, runID, "gpt-test", nil, "Do the thing", settings.LLMConfig{}, 0,
 		nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
-		nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, true,
 	)
-	if !strings.HasSuffix(taskAgent.SystemPrompt, strings.TrimSpace(TaskRunSignature(taskID, runID))) {
+	if !strings.HasSuffix(taskAgent.SystemPrompt, strings.TrimSpace(TaskRunSignature(taskID, runID, true))) {
 		t.Fatalf("the prompt doesn't end with the signature:\n%s", taskAgent.SystemPrompt)
 	}
 	if strings.Contains(taskAgent.SystemPrompt, "Chat:") {
@@ -190,12 +190,73 @@ func TestChatAgentPromptEndsWithItsSignature(t *testing.T) {
 	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
 	chatAgent := NewChatAgent(
 		chatID, nil, nil, "gpt-test", ChatAgentConfig{}, nil, promptTestProvider{},
-		nil, nil, nil, "https://github.com", "https://api.github.com", nil, nil,
+		nil, nil, nil, "https://github.com", "https://api.github.com", nil, nil, true,
 	)
-	if !strings.HasSuffix(chatAgent.SystemPrompt, strings.TrimSpace(ChatSignature(chatID))) {
+	if !strings.HasSuffix(chatAgent.SystemPrompt, strings.TrimSpace(ChatSignature(chatID, true))) {
 		t.Fatalf("the prompt doesn't end with the signature:\n%s", chatAgent.SystemPrompt)
 	}
 	if strings.Contains(chatAgent.SystemPrompt, "Task:") {
 		t.Fatalf("a chat's prompt names a task:\n%s", chatAgent.SystemPrompt)
+	}
+}
+
+// With the ids off, the signature on a pull request is the author line alone, and the
+// prompt asks for the ids nowhere.
+func TestSignatureWithoutIDsIsTheAuthorLineAlone(t *testing.T) {
+	taskID := "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+	runID := "3f2a7c10-9e4d-4b8a-8f21-1c5d6e7f8a90"
+	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
+	for _, sig := range []string{
+		TaskRunSignature(taskID, runID, false),
+		ChatSignature(chatID, false),
+	} {
+		if !strings.Contains(sig, SignatureAuthor) {
+			t.Fatalf("the signature lost the author line:\n%s", sig)
+		}
+		for _, unwanted := range []string{"Task:", "Run:", "Chat:", taskID, runID, chatID} {
+			if strings.Contains(sig, unwanted) {
+				t.Fatalf("a signature without ids has %q:\n%s", unwanted, sig)
+			}
+		}
+	}
+}
+
+// The setting reaches both agents prompts, so a pull request either names its task, run or
+// chat or ends its signature with the author line alone.
+func TestAgentPromptSignatureFollowsTheSetting(t *testing.T) {
+	taskID := "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+	runID := "3f2a7c10-9e4d-4b8a-8f21-1c5d6e7f8a90"
+	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
+	taskPrompt := func(ids bool) string {
+		return NewTaskAgent(
+			taskID, runID, "gpt-test", nil, "Do the thing", settings.LLMConfig{}, 0,
+			nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
+			nil, nil, nil, nil, nil, nil, ids,
+		).SystemPrompt
+	}
+	chatPrompt := func(ids bool) string {
+		return NewChatAgent(
+			chatID, nil, nil, "gpt-test", ChatAgentConfig{}, nil, promptTestProvider{},
+			nil, nil, nil, "https://github.com", "https://api.github.com", nil, nil, ids,
+		).SystemPrompt
+	}
+
+	for _, prompt := range []string{taskPrompt(true), chatPrompt(true)} {
+		if !strings.Contains(prompt, "the 5-character link text") {
+			t.Fatalf("a prompt with ids does not say how to copy them:\n%s", prompt)
+		}
+	}
+	for _, prompt := range []string{taskPrompt(false), chatPrompt(false)} {
+		if !strings.Contains(prompt, "\n"+SignatureAuthor+"\n\n"+signatureOnlyRule) {
+			t.Fatalf("a prompt without ids does not have the author line alone:\n%s", prompt)
+		}
+		if strings.Contains(prompt, "the 5-character link text") {
+			t.Fatalf("a prompt without ids asks for link text:\n%s", prompt)
+		}
+		for _, unwanted := range []string{taskID, runID, chatID} {
+			if strings.Contains(prompt, unwanted) {
+				t.Fatalf("a prompt without ids carries %q:\n%s", unwanted, prompt)
+			}
+		}
 	}
 }

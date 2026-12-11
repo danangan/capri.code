@@ -161,6 +161,14 @@ func (s *UserConfigStore) GetGitHub() (GitHubConfig, error) {
 	return *github, nil
 }
 
+// SignatureIDs says whether a pull request signature carries the task, run or chat id
+// lines. It is on unless the user turned it off, and a GitHub section saved before the
+// setting existed reads the same as on.
+func (s *UserConfigStore) SignatureIDs() bool {
+	github := s.Get().GitHub
+	return github == nil || github.SignatureIDs == nil || *github.SignatureIDs
+}
+
 func (s *UserConfigStore) SaveLLM(llm LLMConfig) error {
 	return s.save("llm", llm, "api_key", llm.APIKey)
 }

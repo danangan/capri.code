@@ -136,3 +136,45 @@ func TestQuitWarningDefaultsOffAndIsKeptByOtherSettings(t *testing.T) {
 		t.Fatal("another setting reset the quit warning")
 	}
 }
+
+// The id lines are on until they are turned off, and saving another setting keeps them
+// off.
+func TestSignatureIDsDefaultsOnAndIsKeptByOtherSettings(t *testing.T) {
+	store, err := OpenUserConfigStore(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !store.SignatureIDs() {
+		t.Fatal("the id lines are off before anything is saved")
+	}
+
+	off := false
+	if err := store.SaveGitHub(GitHubConfig{APIToken: "token", SignatureIDs: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if store.SignatureIDs() {
+		t.Fatal("the id lines were not turned off")
+	}
+
+	if err := store.SaveLLM(LLMConfig{APIURL: "http://127.0.0.1:8080/v1", APIKey: "key"}); err != nil {
+		t.Fatal(err)
+	}
+	if store.SignatureIDs() {
+		t.Fatal("another setting turned the id lines back on")
+	}
+}
+
+// A GitHub section saved before the setting existed reads as on, since it has no value for
+// it.
+func TestSignatureIDsIsOnForAGitHubSectionWithoutIt(t *testing.T) {
+	store, err := OpenUserConfigStore(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveGitHub(GitHubConfig{APIToken: "token"}); err != nil {
+		t.Fatal(err)
+	}
+	if !store.SignatureIDs() {
+		t.Fatal("a saved token without the setting turned the id lines off")
+	}
+}

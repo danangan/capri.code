@@ -13,7 +13,7 @@ Capri is a desktop agent harness for software engineering work. Ask it to triage
 
 Describe what you want in chat and the agent sets the task up for you. Then tune it by asking, and ask how it went: its runs, what they cost and why one failed.
 
-Run a task once, or put it on a cron schedule and forget about it. Capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you. Every pull request it opens ends with `Authored by: Capri` and a `capri://` link to the task and run, or the chat, it came from, so you can tell how it was made and jump straight to the work behind it.
+Run a task once, or put it on a cron schedule and forget about it. Capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you. Every pull request it opens ends with `Authored by: Capri` and a `capri://` link to the task and run, or the chat, it came from, so you can tell how it was made and jump straight to the work behind it. Turn `Task/Chat info in Pull Request` off in Settings → GitHub and only `Authored by: Capri` is left.
 
 A task, a run or a chat has a link of its own, `capri://task/<id>`, `capri://run/<id>` or `capri://chat/<id>`, which opens it in Capri from a note, a terminal or a comment. Paste one that got mangled on the way and Capri says it can't open it, rather than leaving you staring at a blank window.
 

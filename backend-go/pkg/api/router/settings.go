@@ -42,14 +42,19 @@ type workerConfigUpdate struct {
 	MaxConcurrentRuns int `json:"max_concurrent_runs"`
 }
 
+// githubConfigPublic is there once a token is saved. The token itself is never returned.
+type githubConfigPublic struct {
+	SignatureIDs bool `json:"signature_ids"`
+}
+
 type userConfigPublic struct {
-	LLM         *llmConfigPublic  `json:"llm"`
-	GitHub      any               `json:"github"`
-	Sandbox     sandboxConfig     `json:"sandbox"`
-	Agent       agentConfig       `json:"agent"`
-	Worker      workerConfig      `json:"worker"`
-	Updater     updaterConfig     `json:"updater"`
-	QuitWarning quitWarningConfig `json:"quit_warning"`
+	LLM         *llmConfigPublic    `json:"llm"`
+	GitHub      *githubConfigPublic `json:"github"`
+	Sandbox     sandboxConfig       `json:"sandbox"`
+	Agent       agentConfig         `json:"agent"`
+	Worker      workerConfig        `json:"worker"`
+	Updater     updaterConfig       `json:"updater"`
+	QuitWarning quitWarningConfig   `json:"quit_warning"`
 }
 
 type llmConfigUpdate struct {
@@ -58,7 +63,8 @@ type llmConfigUpdate struct {
 }
 
 type githubConfigUpdate struct {
-	APIToken *string `json:"api_token"`
+	APIToken     *string `json:"api_token"`
+	SignatureIDs *bool   `json:"signature_ids"`
 }
 
 type agentConfigUpdate struct {
@@ -127,7 +133,8 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			}
 			body.APIToken = &token
 		}
-		if err := service.UpdateGitHub(settings.GitHubConfigUpdate{APIToken: body.APIToken}); err != nil {
+		update := settings.GitHubConfigUpdate{APIToken: body.APIToken, SignatureIDs: body.SignatureIDs}
+		if err := service.UpdateGitHub(update); err != nil {
 			if settingsError, ok := err.(*settings.SettingsError); ok {
 				WriteError(w, http.StatusUnprocessableEntity, settingsError.Message)
 				return
@@ -245,7 +252,8 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 		public.LLM = &llmConfigPublic{APIURL: config.LLM.APIURL}
 	}
 	if config.GitHub != nil {
-		public.GitHub = map[string]any{}
+		ids := config.GitHub.SignatureIDs == nil || *config.GitHub.SignatureIDs
+		public.GitHub = &githubConfigPublic{SignatureIDs: ids}
 	}
 	return public
 }

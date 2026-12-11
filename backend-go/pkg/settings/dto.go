@@ -22,10 +22,14 @@ type LLMConfigUpdate struct {
 
 type GitHubConfig struct {
 	APIToken string `json:"api_token"`
+	// SignatureIDs puts the task, run or chat id lines in a pull request signature. It is
+	// unset until the user turns it off in Settings, which means on.
+	SignatureIDs *bool `json:"signature_ids"`
 }
 
 type GitHubConfigUpdate struct {
-	APIToken *string `json:"api_token"`
+	APIToken     *string `json:"api_token"`
+	SignatureIDs *bool   `json:"signature_ids"`
 }
 
 type SandboxConfig struct {
