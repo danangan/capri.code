@@ -153,6 +153,27 @@ func TestWordsKeepQuotingAndHeredocs(t *testing.T) {
 	}
 }
 
+// $'...' is bash's ANSI-C quoting, which decodes its escapes before the command runs, so
+// it can spell a word that the text doesn't show.
+func TestWordsDecodeANSIQuoting(t *testing.T) {
+	quoted := []struct{ command, want string }{
+		{`$'\147\151\164' log`, `git`},
+		{`$'\x67\x69\x74' log`, `git`},
+		{`$'\u0067i\u0074' log`, `git`},
+		{`$'a\tb' log`, "a\tb"},
+		// Without the dollar it is a plain quoted string, left as it is
+		{`'\147it' log`, `\147it`},
+	}
+	for _, c := range quoted {
+		if got := Tokenize(c.command)[0]; got != c.want {
+			t.Errorf("%q read as %q, want %q", c.command, got, c.want)
+		}
+	}
+	if got := JoinWords(Words(`$'\147it' log`)); got != `$'\147it' log` {
+		t.Errorf("Words changed the command: %q", got)
+	}
+}
+
 func TestWordsKeepAHeredocsBodyAsData(t *testing.T) {
 	command := "cat <<EOF > msg.txt\ngit is a word\nEOF\ngit status"
 	words := Words(command)

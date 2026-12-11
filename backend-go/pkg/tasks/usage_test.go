@@ -85,7 +85,8 @@ func TestGetTaskTokensCachesForAnHour(t *testing.T) {
 		t.Fatalf("first = %+v, %v", first, err)
 	}
 
-	// Add more usage after the first read; cached value should still be returned.
+	// Write the tokens behind the service, as a run's writers don't: the cached value is
+	// still returned until its hour is up.
 	if err := runStore.DB.Model(&Run{}).Where("id = ?", "r1").Updates(map[string]any{"input_tokens": 999, "output_tokens": 99}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +101,96 @@ func TestGetTaskTokensCachesForAnHour(t *testing.T) {
 	third, err := service.GetTaskTokens(taskID)
 	if err != nil || third.InputTokens != 999 || third.OutputTokens != 99 {
 		t.Fatalf("after ttl = %+v, %v", third, err)
+	}
+}
+
+// TestTaskTokensCatchUpWhenARunEnds covers the page that's read before a run and again
+// after it: the totals are cached, but the run's tokens reach them as soon as it records
+// them, rather than when the cache's hour is up.
+func TestTaskTokensCatchUpWhenARunEnds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tasks.db")
+	taskStore, err := NewTaskStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewTaskService(taskStore, runStore)
+	cache, err := db.NewCacheStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	cache.Now = func() time.Time { return now }
+	service.Cache = cache
+	service.CacheNow = func() time.Time { return now }
+
+	taskID, err := service.CreateTask(TaskDTO{Instruction: "Do it", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The page opens before the first run, so 0 is cached for the task
+	cached, err := service.GetTaskTokens(taskID)
+	if err != nil || cached.InputTokens != 0 || cached.OutputTokens != 0 {
+		t.Fatalf("before the run = %+v, %v", cached, err)
+	}
+
+	// The run starts, uses tokens and ends
+	run, err := service.StartNextRun()
+	if err != nil || run == nil {
+		t.Fatalf("start = %v, %v", run, err)
+	}
+	if err := service.AddUsage(run.ID, 1200, 300, 1500); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.FinishRun(run.ID, RunSuccess, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// The page's 15-second poll and its reload both show the run's tokens
+	for _, later := range []time.Duration{15 * time.Second, time.Minute, 59 * time.Minute} {
+		cache.Now = func() time.Time { return now.Add(later) }
+		service.CacheNow = cache.Now
+		totals, err := service.GetTaskTokens(taskID)
+		if err != nil || totals.InputTokens != 1200 || totals.OutputTokens != 300 {
+			t.Fatalf("%v after the run ended = %+v, %v", later, totals, err)
+		}
+	}
+
+	// A later run adds to the total once it ends
+	if err := service.RetryTask(taskID); err != nil {
+		t.Fatal(err)
+	}
+	run, err = service.StartNextRun()
+	if err != nil || run == nil {
+		t.Fatalf("second start = %v, %v", run, err)
+	}
+	if err := service.AddUsage(run.ID, 800, 200, 1000); err != nil {
+		t.Fatal(err)
+	}
+	totals, err := service.GetTaskTokens(taskID)
+	if err != nil || totals.InputTokens != 2000 || totals.OutputTokens != 500 {
+		t.Fatalf("while the second run goes = %+v, %v", totals, err)
+	}
+	if err := service.FinishRun(run.ID, RunSuccess, nil); err != nil {
+		t.Fatal(err)
+	}
+	totals, err = service.GetTaskTokens(taskID)
+	if err != nil || totals.InputTokens != 2000 || totals.OutputTokens != 500 {
+		t.Fatalf("after the second run ended = %+v, %v", totals, err)
+	}
+
+	// The totals are still cached between runs, so writing a run's tokens behind the
+	// service doesn't show until the hour is up
+	if err := runStore.DB.Model(&Run{}).Where("id = ?", run.ID).
+		Updates(map[string]any{"input_tokens": 9999}).Error; err != nil {
+		t.Fatal(err)
+	}
+	totals, err = service.GetTaskTokens(taskID)
+	if err != nil || totals.InputTokens != 2000 {
+		t.Fatalf("cached after the runs = %+v, %v", totals, err)
 	}
 }
 

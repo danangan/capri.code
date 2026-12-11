@@ -98,10 +98,11 @@ stateDiagram-v2
 | App quits, updates, logout or shutdown | The app warns first if a run is `running` or `cancelling`, as for chat above, and leaves everything alone if the user cancels. Otherwise it removes the launchd agent, which sends the worker SIGTERM, and waits up to 5 seconds before SIGKILL: `interrupted`. It continues when the app opens again. | `Worker.terminate`, `TaskService.InterruptRun`, [worker.rs](../ui/src-tauri/src/sidecar/worker.rs) |
 | Worker crashes | Stays `running` until launchd restarts the worker, which marks it `interrupted` and continues it | `Worker.recoverRuns` |
 | Worker restarts | `interrupted` → `running`. The old sandbox is deleted, and the run continues from the messages saved after its last step with its full timeout. | `TaskService.RecoverRuns`, `resumeMessages` in [task.go](../backend-go/pkg/agent/task.go) |
-| Interrupted more than 3 times | `failed` | `TaskService.RecoverRuns` |
+| Interrupted `CAPRI_MAX_INTERRUPTIONS` times (6 by default; 0 disables the limit) | `failed` | `TaskService.RecoverRuns` |
 | **Retry** / **Run again** | `pending`. Refused while pending, unfinished or disabled. | `TaskStore.RetryTask` |
 | **Disable** / **Enable** (scheduled only) | Status unchanged. A disabled task is never due, and leaves the queue. A run in progress continues. | `TaskStore.SetDisabled` |
 | Delete | Refused with `409` while `running`, `cancelling` or `interrupted` | `TaskStore.DeleteTask` |
+| A run records tokens, or ends | The task's cached all-runs totals are dropped, so `GET /tasks/{id}/tokens` sums its runs again at the next read. The UI polls them every 15 seconds while a run is active, so the figure catches up as soon as the run ends, instead of when the cache's hour is up. | `TaskService.AddUsage`, `TaskService.FinishRun` |
 
 Each run gets a new sandbox, named after the run's id, which stops when the run ends.
 
@@ -187,7 +188,7 @@ stateDiagram-v2
 | Chat or run starts | No VM yet. The agent gets an `AgentContext` with the chat's or run's id. | `AgentContextScope` in [context.go](../backend-go/pkg/agent/context.go) |
 | First command | Creates the workspace folder, gets the base VM (building it first if needed), clones it and starts the clone. One creation per context, even with parallel tool calls. `SandboxCreated` is set before creating, so a failed start is still cleaned up. | `EnsureSandbox` in [tools/sandbox.go](../backend-go/pkg/agent/tools/sandbox.go), `LimaSandboxProvider.Create` in [lima.go](../backend-go/pkg/sandbox/lima.go) |
 | Clone or start fails | The tool call returns the error. The VM is deleted when the work ends, like a ready one. | same |
-| Command | `limactl shell` in the running VM | `LimaSandboxProvider.RunCommand` |
+| Command | `limactl shell` in the running VM. One that runs git is refused before it gets there, however the name is quoted or escaped. | `LimaSandboxProvider.RunCommand`, `MentionsGit` in [tools/git.go](../backend-go/pkg/agent/tools/git.go) |
 | Git command | The tool refuses a push it must not allow, then rewrites only the git invocations of the command and runs it unchanged otherwise (`AddCreds`). A refused command never reaches the VM. | `RunGithubCommand` in [tools/git.go](../backend-go/pkg/agent/tools/git.go), [`git/shell.go`](../backend-go/pkg/git/shell.go) |
 | Work ends | `limactl stop`. The VM and the workspace folder stay. No new VM can start for the context after. | `AgentContext.Close`, `LimaSandboxProvider.Stop` |
 | Task run ends (any status) | Its VM is stopped and kept, so the run's data is still there for a retry or a run that continues. `Create` starts that VM again rather than cloning a new one. | `TaskAgent` closes its context with `RetainSandbox` |
