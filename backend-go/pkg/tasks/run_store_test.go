@@ -113,22 +113,34 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	}
 	if empty.Total != 0 || len(empty.Items) != 0 {
 		t.Fatalf("another run's logs = %+v, want none", empty.Items)
+	}
 
-		matched, err := runStore.GetLogPage(runID, 10, 0, "asc", "SEC")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if matched.Total != 1 || len(matched.Items) != 1 || matched.Items[0]["content"] != "second" {
-			t.Fatalf("search = %+v (%d total), want only the matching log", matched.Items, matched.Total)
-		}
+	matched, err := runStore.GetLogPage(runID, 10, 0, "asc", "SEC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched.Total != 1 || len(matched.Items) != 1 || matched.Items[0]["content"] != "second" {
+		t.Fatalf("search = %+v (%d total), want only the matching log", matched.Items, matched.Total)
+	}
 
-		none, err := runStore.GetLogPage(runID, 10, 0, "asc", "missing")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if none.Total != 0 || len(none.Items) != 0 {
-			t.Fatalf("missing search = %+v, want none", none.Items)
-		}
+	none, err := runStore.GetLogPage(runID, 10, 0, "asc", "missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.Total != 0 || len(none.Items) != 0 {
+		t.Fatalf("missing search = %+v, want none", none.Items)
+	}
+
+	// A whitespace-only search is treated as no search.
+	whitespace, err := runStore.GetLogPage(runID, 10, 0, "asc", "   ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if whitespace.Total != 3 || len(whitespace.Items) != 3 {
+		t.Fatalf("whitespace search = %+v (%d total), want the unfiltered page", whitespace.Items, whitespace.Total)
+	}
+	if whitespace.Items[0]["content"] != "first" || whitespace.Items[2]["content"] != "third" {
+		t.Fatalf("whitespace search items = %+v, want all logs in order", whitespace.Items)
 	}
 }
 
