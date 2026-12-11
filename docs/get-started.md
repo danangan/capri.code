@@ -35,6 +35,10 @@ Capri asks your LLM server how much each model can take (its context window) and
 
 Paste a GitHub [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) so the agent can clone your repos, push branches and open pull requests. A classic token needs the `repo` scope. A fine-grained one needs write access to **Contents**, **Pull requests** and **Issues** on the repos you want.
 
+### Quitting
+
+Close the window or choose **Quit** with a task or a chat reply still running, and capri asks first: quitting would interrupt it. Choose **Quit** to go ahead anyway — the interrupted task picks itself back up the next time you open capri. Choose **Cancel** to stay put. Ticked **Don't show me again** and it won't ask next time; bring the warning back under **Settings → General → Quitting**.
+
 ### Sandbox
 
 It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. A finished task's VM sticks around for a day, so a retry doesn't start from scratch. More in [sandbox.md](sandbox.md).
