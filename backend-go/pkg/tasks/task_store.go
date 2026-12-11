@@ -31,13 +31,25 @@ const statusExpr = `CASE WHEN queued = 1 THEN 'pending' ELSE COALESCE(
 // startableExpr takes the time now.
 const startableExpr = "disabled = 0 AND (queued = 1 OR (next_run_at <= ? AND (" + statusExpr + ") NOT IN ?))"
 
-// withStatus selects tasks as TaskWithStatus.
+// withStatus selects tasks as TaskWithStatus. Token totals are loaded separately so
+// listing and opening a task doesn't wait on summing every run.
 func withStatus(tx *gorm.DB) *gorm.DB {
-	return tx.Model(&Task{}).Select("tasks.*, (" + statusExpr + ") AS status, " + tokensExpr)
+	return tx.Model(&Task{}).Select("tasks.*, (" + statusExpr + ") AS status")
 }
 
-const tokensExpr = `(SELECT COALESCE(SUM(runs.input_tokens), 0) FROM runs WHERE runs.task_id = tasks.id) AS input_tokens,
-	(SELECT COALESCE(SUM(runs.output_tokens), 0) FROM runs WHERE runs.task_id = tasks.id) AS output_tokens`
+type TokenTotals struct {
+	InputTokens  int `json:"input_tokens"`
+	OutputTokens int `json:"output_tokens"`
+}
+
+// TokenTotals sums the tokens of all runs for the task.
+func (s *TaskStore) TokenTotals(taskID string) (TokenTotals, error) {
+	var totals TokenTotals
+	err := s.DB.Model(&Run{}).
+		Select("COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens").
+		Where("task_id = ?", taskID).Take(&totals).Error
+	return totals, err
+}
 
 func (s *TaskStore) CreateTask(fields TaskDTO) (string, error) {
 	time := db.Now()

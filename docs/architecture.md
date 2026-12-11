@@ -66,7 +66,7 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 
 | Prefix | Routes |
 | --- | --- |
-| `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs |
+| `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs, and lazy token totals for one task |
 | `/runs` | a run for its own page, and a page of its logs for the logs page, and its newest log for the activity tab |
 | `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
 | `/config` | get, update LLM, GitHub, sandbox |
@@ -117,7 +117,7 @@ Standalone tables: `user_config`, `api_integrations`, `skill_folders`, `skills`,
 | `queued` | 1 when a one-time or retry run is waiting. |
 | `schedule`, `timezone`, `next_run_at` | Cron, IANA zone, and the next due time. `NULL` schedule means one-time. A scheduled task always has a zone: a request that sends none, or an empty string, stores `UTC`. |
 
-A task has no stored status. It is derived at read time from its latest run: `queued` means pending, otherwise the newest run's status, otherwise scheduled or cancelled.
+A task has no stored status. It is derived at read time from its latest run: `queued` means pending, otherwise the newest run's status, otherwise scheduled or cancelled. Its all-runs token totals are not part of that read; the UI loads them separately from `GET /tasks/{task_id}/tokens`, and the service caches them in the `cache` table for an hour.
 
 ### runs
 

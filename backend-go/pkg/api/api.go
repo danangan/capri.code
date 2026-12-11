@@ -113,6 +113,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	}
 	usageService := usage.NewUsageService(usageStore)
 	usageService.Cache = usageCache
+	taskService.Cache = usageCache
 
 	protected := router.New()
 	protected.Add(router.CreateChatRouter(chatService))

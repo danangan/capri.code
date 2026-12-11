@@ -97,6 +97,15 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		WriteJSON(w, http.StatusOK, task)
 	})
 
+	r.Handle(http.MethodGet, "/tasks/{task_id}/tokens", func(w http.ResponseWriter, request *http.Request, params Params) {
+		tokens, err := service.GetTaskTokens(params["task_id"])
+		if err != nil {
+			writeTaskError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, tokens)
+	})
+
 	r.Handle(http.MethodPatch, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		var body tasks.TaskFields
 		if !DecodeJSON(w, request, &body) {

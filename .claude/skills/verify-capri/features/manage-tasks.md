@@ -4,7 +4,7 @@ A user can follow a task's progress, read its result and logs, see its details a
 
 ## Sub-features
 
-- `task-details` shows the title and status, a summary line (one-time or the schedule, and when it was updated), then `Run again` or `Retry`, `Cancel`, `Disable` or `Enable` for a scheduled task, `Edit` and `Task options`, which has `Copy task ID`, the ID, the created time and `Delete`. Then the instruction, repositories, model, timeout and schedule, then its runs: the latest one open and older ones as one-line rows. It fits a small window.
+- `task-details` shows the title and status, a summary line (one-time or the schedule, and when it was updated), then `Run again` or `Retry`, `Cancel`, `Disable` or `Enable` for a scheduled task, `Edit` and `Task options`, which has `Copy task ID`, the ID, the created time and `Delete`. Then the instruction, repositories, model, timeout and schedule, then its runs: the latest one open and older ones as one-line rows. Token totals for all runs load after the page opens and are cached for an hour, so the details and runs appear without waiting for them. It fits a small window.
 - `task-result` shows a successful run's result.
 - `task-activity` shows the latest action of a run that hasn't ended, how long it's been running, and its last update.
 - `task-status` shows each status with its own icon in the sidebar, which changes as soon as the task's page does.
