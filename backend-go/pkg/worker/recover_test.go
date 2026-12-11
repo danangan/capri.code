@@ -35,6 +35,35 @@ func startRecovery(t *testing.T) (*Worker, string) {
 	return NewWorker(service, config.Config{DatabasePath: path}), taskID
 }
 
+// A run interrupted many times still continues. The worker used to fail one after three
+// interruptions, which ended long runs on a machine that kept restarting.
+func TestARunInterruptedManyTimesStillContinues(t *testing.T) {
+	w, _ := startRecovery(t)
+	w.StopSandbox = func(string) {}
+
+	ids, err := w.TaskService.ListUnfinishedRuns()
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("%v, %v", ids, err)
+	}
+	runID := ids[0]
+	if err := w.TaskService.RunStore.DB.Model(&tasks.Run{}).Where("id = ?", runID).
+		Update("interruptions", 4).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.recoverRuns(); err != nil {
+		t.Fatal(err)
+	}
+
+	run, err := w.TaskService.RunStore.GetRun(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Status != tasks.RunInterrupted {
+		t.Fatalf("status %s, want interrupted", run.Status)
+	}
+}
+
 // A run the last worker left behind keeps its sandbox, which is stopped rather than
 // deleted, so the run can continue with the files it already has.
 func TestRecoveryStopsTheSandboxInsteadOfDeletingIt(t *testing.T) {

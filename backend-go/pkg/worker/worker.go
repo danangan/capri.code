@@ -31,10 +31,6 @@ import (
 const scanSeconds = 60
 const stopCheckSeconds = 1
 
-// More than this, and the run fails instead of continuing, such as one that makes the
-// worker crash
-const maxInterruptions = 3
-
 // Worker does due and pending runs at the same time, up to the user's limit, each in a
 // goroutine. One worker at a time.
 type Worker struct {
@@ -362,7 +358,7 @@ func (w *Worker) recoverRuns() error {
 			w.StopSandbox(id)
 		}()
 	}
-	return w.TaskService.RecoverRuns(maxInterruptions)
+	return w.TaskService.RecoverRuns()
 }
 
 // runTasks starts runs until the limit, then starts another as each one ends. It returns
