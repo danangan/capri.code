@@ -101,3 +101,47 @@ func TestTaskDiscoveryMissingRunErrors(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestTaskDiscoverySearchRunLogs(t *testing.T) {
+	service, d, taskA, _ := newDiscoveryFixture(t)
+	runID, err := service.RunStore.CreateRun(taskA, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"first error", "second ok", "third ERROR"} {
+		if err := service.AddLog(runID, map[string]any{"type": "system", "content": content}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := d.SearchTaskRunLogs(runID, "error", 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "first error") || !strings.Contains(got, "third ERROR") {
+		t.Fatalf("search missing matches: %s", got)
+	}
+	if strings.Contains(got, "second ok") {
+		t.Fatalf("search returned non-match: %s", got)
+	}
+	if !strings.Contains(got, `"total":2`) {
+		t.Fatalf("search missing total: %s", got)
+	}
+	if !strings.Contains(got, `"query":"error"`) {
+		t.Fatalf("search missing query: %s", got)
+	}
+
+	none, err := d.SearchTaskRunLogs(runID, "missing", 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(none, `"total":0`) {
+		t.Fatalf("missing search = %s", none)
+	}
+
+	if _, err := d.SearchTaskRunLogs(runID, "", 10, 0); err == nil {
+		t.Fatal("expected error for empty text")
+	}
+	if _, err := d.SearchTaskRunLogs("nope", "x", 10, 0); err == nil {
+		t.Fatal("expected error for missing run")
+	}
+}
