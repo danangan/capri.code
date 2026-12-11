@@ -1,106 +1,32 @@
 package router
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
-
-type taskBody struct {
-	Title          *string  `json:"title"`
-	Instruction    string   `json:"instruction"`
-	Repos          []string `json:"repos"`
-	Repo           *string  `json:"repo"`
-	SystemPrompt   *string  `json:"system_prompt"`
-	Model          string   `json:"model"`
-	TimeoutMinutes *int     `json:"timeout_minutes"`
-	Schedule       *string  `json:"schedule"`
-	Timezone       *string  `json:"timezone"`
-	Disabled       *bool    `json:"disabled"`
-}
 
 type bulkDeleteTaskBody struct {
 	IDs []string `json:"ids"`
 }
 
-// parseTaskBody validates a task. current is the task's saved schedule, which an update
-// may keep even if CheckCron no longer accepts it.
-func parseTaskBody(w http.ResponseWriter, body taskBody, current *string) (tasks.TaskDTO, bool) {
-	dto := tasks.TaskDTO{
-		Instruction: strings.TrimSpace(body.Instruction), Repos: body.Repos,
-		Model: stringPtr(strings.TrimSpace(body.Model)), TimeoutMinutes: tasks.DefaultTimeoutMinutes,
-	}
-	if body.Title != nil {
-		title := strings.TrimSpace(*body.Title)
-		if title == "" || len(title) > 80 {
-			WriteValidation(w, "title must be between 1 and 80 characters")
-			return tasks.TaskDTO{}, false
-		}
-		dto.Title = &title
-	}
-	if dto.Instruction == "" {
-		WriteValidation(w, "instruction must not be empty")
+// parseTaskBody validates a task the way the tasks package does for the chat's task
+// tools. current is the task's saved schedule, which an update may keep even if CheckCron
+// no longer accepts it.
+func parseTaskBody(w http.ResponseWriter, body tasks.TaskFields, current *string) (tasks.TaskDTO, bool) {
+	dto, err := tasks.ValidateTask(body, current)
+	if err != nil {
+		WriteValidation(w, err.Error())
 		return tasks.TaskDTO{}, false
 	}
-	if len(dto.Repos) == 0 && body.Repo != nil {
-		dto.Repos = []string{*body.Repo}
-	}
-	if !validateRepos(w, dto.Repos) {
-		return tasks.TaskDTO{}, false
-	}
-	if body.SystemPrompt != nil {
-		prompt := strings.TrimSpace(*body.SystemPrompt)
-		if prompt == "" || len(prompt) > 20000 {
-			WriteValidation(w, "system_prompt must be between 1 and 20000 characters")
-			return tasks.TaskDTO{}, false
-		}
-		dto.SystemPrompt = &prompt
-	}
-	if dto.Model == nil || *dto.Model == "" {
-		WriteValidation(w, "model must not be empty")
-		return tasks.TaskDTO{}, false
-	}
-	if body.TimeoutMinutes != nil {
-		if *body.TimeoutMinutes < 1 || *body.TimeoutMinutes > tasks.MaxTimeoutMinutes {
-			WriteValidation(w, fmt.Sprintf("timeout_minutes must be between 1 and %d", tasks.MaxTimeoutMinutes))
-			return tasks.TaskDTO{}, false
-		}
-		dto.TimeoutMinutes = *body.TimeoutMinutes
-	}
-	// A missing time zone and an empty one both mean UTC
-	timezone := tasks.NormalizeTimezone(body.Timezone)
-	if _, err := tasks.CheckTimezone(timezone); err != nil {
-		WriteValidation(w, "timezone must be a known time zone")
-		return tasks.TaskDTO{}, false
-	}
-	if body.Schedule != nil {
-		schedule := strings.TrimSpace(*body.Schedule)
-		normalized, err := tasks.CheckCron(schedule)
-		if err != nil && current != nil && strings.Join(strings.Fields(schedule), " ") == *current {
-			normalized, err = *current, nil
-		}
-		if err != nil {
-			WriteValidation(w, err.Error())
-			return tasks.TaskDTO{}, false
-		}
-		dto.Schedule = &normalized
-		dto.Timezone = &timezone
-	}
-	if body.Disabled != nil && *body.Disabled && dto.Schedule == nil {
-		WriteValidation(w, "only a scheduled task can be disabled")
-		return tasks.TaskDTO{}, false
-	}
-	dto.Disabled = body.Disabled
 	return dto, true
 }
 
 func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r := New()
 	r.Handle(http.MethodPost, "/tasks", func(w http.ResponseWriter, request *http.Request, params Params) {
-		var body taskBody
+		var body tasks.TaskFields
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
@@ -172,7 +98,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	})
 
 	r.Handle(http.MethodPatch, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		var body taskBody
+		var body tasks.TaskFields
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
@@ -349,5 +275,3 @@ func validRunStatus(status tasks.RunStatus) bool {
 	}
 	return false
 }
-
-func stringPtr(value string) *string { return &value }

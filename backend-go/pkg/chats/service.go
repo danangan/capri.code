@@ -20,6 +20,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/security"
 	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/skills"
+	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
 
 // How long a chat's agent, and its sandbox, are kept after it was last used
@@ -58,8 +59,10 @@ type ChatService struct {
 	ApiIntegrationService *api_integration.ApiIntegrationService
 	AgentSecretService    *agent_secret.AgentSecretService
 	SkillStore            *skills.SkillStore
-	GetContextWindow      func(string) int
-	Debug                 bool
+	// TaskService backs the tools that create and edit tasks. A chat has none without it.
+	TaskService      *tasks.TaskService
+	GetContextWindow func(string) int
+	Debug            bool
 
 	lock    sync.Mutex
 	busy    map[string]bool
@@ -78,13 +81,15 @@ func NewChatService(
 	apiIntegrationService *api_integration.ApiIntegrationService,
 	agentSecretService *agent_secret.AgentSecretService,
 	skillStore *skills.SkillStore,
+	taskService *tasks.TaskService,
 	getContextWindow func(string) int,
 	debug bool,
 ) *ChatService {
 	service := &ChatService{
 		ChatStore: chatStore, UserConfigStore: userConfigStore,
 		GitHelper: gitHelper, ApiIntegrationService: apiIntegrationService, AgentSecretService: agentSecretService,
-		SkillStore: skillStore, GetContextWindow: getContextWindow, Debug: debug,
+		SkillStore: skillStore, TaskService: taskService,
+		GetContextWindow: getContextWindow, Debug: debug,
 		busy: map[string]bool{}, replies: map[string]*replyState{}, stops: map[string]chan struct{}{},
 		agents: map[string]*CachedAgent{}, closed: make(chan struct{}),
 	}
@@ -398,7 +403,11 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		if len(repos) == 0 && chatContext.Repo != nil {
 			repos = []string{*chatContext.Repo}
 		}
-		agentTools := tools.CreateTools(chatModel, contextWindow, integrations, skillList, secretMetas)
+		var taskTools *tasks.TaskTools
+		if s.TaskService != nil {
+			taskTools = &tasks.TaskTools{TaskService: s.TaskService}
+		}
+		agentTools := tools.CreateChatTools(chatModel, contextWindow, integrations, skillList, secretMetas, taskTools)
 		chatAgent := agent.NewChatAgent(
 			chatContext.ChatID, repos, chatContext.BaseBranch, chatContext.Model,
 			agent.ChatAgentConfig{ContextWindow: contextWindow, APIURL: llmConfig.APIURL, APIKey: llmConfig.APIKey, Debug: s.Debug},

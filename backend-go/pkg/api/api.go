@@ -74,15 +74,6 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		userConfigStore.GetLLM,
 		func() map[string]int { return userConfigStore.Get().Agent.ContextWindows },
 	)
-	chatStore, err := chats.NewChatStore(database)
-	if err != nil {
-		return nil, err
-	}
-	chatService := chats.NewChatService(
-		chatStore, userConfigStore, github, integrationService, agentSecretService, skillStore,
-		contextWindows.Get, configuration.Debug,
-	)
-
 	skillService := skills.NewSkillService(skillStore)
 	// Skill files may have changed while the app was closed
 	go func() {
@@ -101,6 +92,16 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	}
 	taskService := tasks.NewTaskService(taskStore, runStore)
 	taskService.ContextWindow = contextWindows.Get
+
+	// A chat sets tasks up too, through the agent's create_task and edit_task tools
+	chatStore, err := chats.NewChatStore(database)
+	if err != nil {
+		return nil, err
+	}
+	chatService := chats.NewChatService(
+		chatStore, userConfigStore, github, integrationService, agentSecretService, skillStore,
+		taskService, contextWindows.Get, configuration.Debug,
+	)
 
 	usageStore, err := usage.NewStore(database)
 	if err != nil {
