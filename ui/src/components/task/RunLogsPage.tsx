@@ -37,7 +37,6 @@ interface Props {
 export function RunLogsPage({ taskId, runId }: Props) {
   const [order, setOrder] = useState<'asc' | 'desc'>('asc')
   const [search, setSearch] = useState('')
-  const [search, setSearch] = useState('')
   const activeSearch = search.trim()
   const [paused, setPaused] = useState(false)
 
