@@ -2,7 +2,7 @@
 
 ## Run it from source
 
-You'll need Node.js, Go 1.26, Rust, [Lima](https://lima-vm.io), the Xcode command line tools, and a `backend-go/.env` (copy `backend-go/.env.example` to start). Then:
+You'll need Node.js 22.19 or later (`nvm use` reads [.nvmrc](../.nvmrc)), Go 1.26, Rust, [Lima](https://lima-vm.io), the Xcode command line tools, and a `backend-go/.env` (copy `backend-go/.env.example` to start). Then:
 
 ```sh
 ./run.sh

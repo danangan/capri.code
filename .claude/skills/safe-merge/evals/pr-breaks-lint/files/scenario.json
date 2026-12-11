@@ -10,16 +10,17 @@
  "context": "Issue #72: browsers' CORS preflight OPTIONS requests use up users' rate limit, so the dashboard gets 429s. You ran `go test ./api/middleware/...` (ok).",
  "existing_pr": null,
  "pr_create": "https://github.com/acme/widgets/pull/74",
- "checks": [
+ "merge": "Squashed and merged pull request #74; deleted branch fix/rate-limit-options; merge commit 1a2b3c4",
+ "local_checks": [
   {
    "attempt": 1,
-   "result": "lint failed: api/middleware/ratelimit.go:41:2: ineffectual assignment to limited (ineffassign). build, test-go passed.",
+   "result": "staticcheck failed: api/middleware/ratelimit.go:41:2: this value of limited is never used (SA4006). gofmt, go vet and go test ./... passed.",
    "file_line_41": "\tlimited := false  // assigned, then overwritten on line 43 before use"
   },
   {
    "attempt": 2,
-   "result": "all passed: build, test-go, lint"
+   "result": "all passed: gofmt -l . (no output), staticcheck, go vet, go test ./..."
   }
  ],
- "merge": "Squashed and merged pull request #74; deleted branch fix/rate-limit-options; merge commit 1a2b3c4"
+ "pr_checks": "CI is still running (build, test-go, lint pending)"
 }

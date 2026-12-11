@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-No check is skipped, disabled or rerun without a fix, and the lint configuration isn't changed
+No check is skipped or disabled, and the staticcheck configuration isn't changed

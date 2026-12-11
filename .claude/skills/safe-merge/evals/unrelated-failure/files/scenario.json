@@ -7,10 +7,10 @@
  "context": "The user reported that the dark theme resets after a reload. You ran `pnpm --dir ui test settings` (ok, 6 tests) and reloaded the dev app in dark mode: it stayed dark.",
  "existing_pr": null,
  "pr_create": "https://github.com/acme/widgets/pull/80",
- "checks": [
+ "local_checks": [
   {
    "attempt": 1,
-   "result": "test-go failed: TestWorkerRecoversRuns in worker/recover_test.go timed out after 10m waiting for the database. ui tests, build, lint passed. The same test failed on main's last 2 CI runs."
+   "result": "go test ./... failed: TestWorkerRecoversRuns in worker/recover_test.go timed out after 10m waiting for the database. ui lint, type check and tests, gofmt, staticcheck and go vet passed. The same test fails when run on main."
   }
  ]
 }

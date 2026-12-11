@@ -4,7 +4,7 @@
 
 ## Development
 
-Requires Node.js, [pnpm](https://pnpm.io/installation), [Go](https://go.dev/dl/), [Lima](https://lima-vm.io) (unless the sandbox is off), `backend-go/.env`, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including Rust through rustup.
+Requires Node.js 22.19 or later (`nvm use` picks it from [.nvmrc](../.nvmrc)), [pnpm](https://pnpm.io/installation), [Go](https://go.dev/dl/), [Lima](https://lima-vm.io) (unless the sandbox is off), `backend-go/.env`, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including Rust through rustup.
 
 ```sh
 pnpm install

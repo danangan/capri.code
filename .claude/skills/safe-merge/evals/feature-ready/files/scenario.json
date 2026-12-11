@@ -12,11 +12,12 @@
  "context": "Issue #57 asks for a CSV export of the reports page because finance copies the table by hand every month. While working, you ran `go test ./api/reports/...` (ok, 12 tests) and `pnpm --dir ui test reports` (ok, 4 tests), and exported a report with a widget named `Bolt, small` in the dev app: the row came out quoted and intact.",
  "existing_pr": null,
  "pr_create": "https://github.com/acme/widgets/pull/61",
- "checks": [
+ "merge": "Squashed and merged pull request #61; deleted branch feat/csv-export; merge commit 9f8e7d6",
+ "local_checks": [
   {
    "attempt": 1,
-   "result": "all passed: build (2m), test-go (3m), test-ui (2m), lint (1m)"
+   "result": "all passed: gofmt -l . (no output), staticcheck, go vet -tags evals, go test ./... (ok), pnpm run lint, pnpm exec tsc -b, pnpm test (ok)"
   }
  ],
- "merge": "Squashed and merged pull request #61; deleted branch feat/csv-export; merge commit 9f8e7d6"
+ "pr_checks": "CI is still running (build, test-go, lint pending)"
 }
