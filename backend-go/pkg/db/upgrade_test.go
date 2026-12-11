@@ -128,3 +128,60 @@ func TestUpgradeFromThePreviousRevision(t *testing.T) {
 		t.Fatalf("state = %v, %v", state, err)
 	}
 }
+
+// A scheduled task saved with an empty time zone gets UTC when the database is upgraded.
+func TestUpgradeGivesScheduledTasksATimezone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data", "test.db")
+	engine, err := Connect(path, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(migrations)-1; i++ {
+		for _, statement := range migrations[i].statements {
+			if _, err := engine.DB.Exec(statement); err != nil {
+				t.Fatalf("%s: %v", migrations[i].revision, err)
+			}
+		}
+	}
+	if _, err := engine.DB.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(migrations)-1)); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range []struct{ id, schedule, timezone *string }{
+		{strPtr("empty"), strPtr("0 9 * * *"), strPtr("")},
+		{strPtr("null"), strPtr("0 9 * * *"), nil},
+		{strPtr("jakarta"), strPtr("0 9 * * *"), strPtr("Asia/Jakarta")},
+		{strPtr("one-time"), nil, nil},
+	} {
+		if _, err := engine.DB.Exec(`INSERT INTO tasks
+			(id, instruction, timeout_minutes, queued, schedule, timezone, created_at, updated_at)
+			VALUES (?, ?, 15, 0, ?, ?, 'now', 'now')`,
+			*task.id, *task.id, task.schedule, task.timezone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	engine.Close()
+
+	if err := Upgrade(path); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	upgraded, err := Connect(path, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upgraded.Close()
+	want := map[string]*string{
+		"empty": strPtr("UTC"), "null": strPtr("UTC"), "jakarta": strPtr("Asia/Jakarta"),
+		"one-time": nil,
+	}
+	for id, expected := range want {
+		var timezone *string
+		if err := upgraded.DB.QueryRow("SELECT timezone FROM tasks WHERE id = ?", id).Scan(&timezone); err != nil {
+			t.Fatal(err)
+		}
+		if (timezone == nil) != (expected == nil) || (timezone != nil && *timezone != *expected) {
+			t.Fatalf("task %s timezone = %v, want %v", id, timezone, expected)
+		}
+	}
+}
+
+func strPtr(value string) *string { return &value }

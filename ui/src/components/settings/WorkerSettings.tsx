@@ -9,7 +9,7 @@ interface Props {
   onSaved: () => Promise<void>
 }
 
-const RUNS = [1, 2, 3, 4, 5]
+const RUNS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 export function WorkerSettings({ saved, onSaved }: Props) {
   const [runs, setRuns] = useState(saved.max_concurrent_runs)

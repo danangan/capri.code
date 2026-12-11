@@ -259,3 +259,13 @@ func CheckTimezone(timezone string) (string, error) {
 	}
 	return timezone, nil
 }
+
+// NormalizeTimezone is the zone to store for a schedule: the given one, or UTC when it
+// is missing or empty, the same as a missing one. A whitespace-only zone is returned as
+// it is, so CheckTimezone still rejects it.
+func NormalizeTimezone(timezone *string) string {
+	if timezone == nil || *timezone == "" {
+		return "UTC"
+	}
+	return *timezone
+}

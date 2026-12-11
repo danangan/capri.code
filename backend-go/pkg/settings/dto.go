@@ -7,7 +7,7 @@ import "time"
 const (
 	DefaultMaxConcurrentRuns = 1
 	MinMaxConcurrentRuns     = 1
-	MaxMaxConcurrentRuns     = 5
+	MaxMaxConcurrentRuns     = 10
 )
 
 type LLMConfig struct {

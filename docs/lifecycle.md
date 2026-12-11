@@ -140,6 +140,8 @@ stateDiagram-v2
 
 A new schedule must be one the task form offers (`tasks.CheckCron`). A task saved earlier with another, such as every 2 weeks, keeps it when it's edited.
 
+A schedule's time zone is the one the request sends, or `UTC` when it sends none or an empty string (`tasks.NormalizeTimezone`). A whitespace-only or unknown zone is rejected with `422`. A scheduled task is never stored with an empty `timezone`.
+
 ## Sandbox VM
 
 With the sandbox on, each chat and each task run gets its own Lima VM, cloned from a shared base VM. The VM is named after the chat's or run's id and has only its workspace folder mounted. Naming, mounts and commands are in [architecture.md](architecture.md#lima-provider). With the sandbox off there is no VM, only the workspace folder.

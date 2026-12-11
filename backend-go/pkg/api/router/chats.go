@@ -84,7 +84,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			WriteValidation(w, "model must not be empty")
 			return
 		}
-		baseBranch := body.BaseBranch
+		baseBranch := strings.TrimSpace(body.BaseBranch)
 		if baseBranch == "" {
 			baseBranch = "main"
 		}
@@ -174,10 +174,11 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		if !validateRepos(w, body.Repos) {
 			return
 		}
-		if body.BaseBranch == "" {
-			body.BaseBranch = "main"
+		baseBranch := strings.TrimSpace(body.BaseBranch)
+		if baseBranch == "" {
+			baseBranch = "main"
 		}
-		chat, err := service.UpdateRepos(params["chat_id"], chats.ChatRepos{Repos: body.Repos, BaseBranch: body.BaseBranch})
+		chat, err := service.UpdateRepos(params["chat_id"], chats.ChatRepos{Repos: body.Repos, BaseBranch: baseBranch})
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return

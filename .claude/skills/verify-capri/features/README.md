@@ -43,4 +43,5 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Skills](./skills.md): adding, rescanning and removing skill folders, and using their skills.
 - [Menu](./menu.md): new chats and tasks, the settings submenu, skills, and the recent lists.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
+- [Usage](./usage.md): total and daily tokens over 7, 14 or 30 days.
 - [Settings](./settings.md): LLM server, saved keys, a GitHub token and the sandbox warning.

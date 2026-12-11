@@ -176,6 +176,55 @@ func TestChatStreamsAChatCompletionChunkAndSavesIt(t *testing.T) {
 	}
 }
 
+func TestChatCreateAndUpdateReposNormalizeBaseBranch(t *testing.T) {
+	c, _ := newTestApp(t)
+	// Whitespace-only base_branch on create should be defaulted, not stored as whitespace.
+	data := c.mustStatus(http.MethodPost, "/chats", map[string]any{
+		"message": "hello", "model": "test-model",
+		"repos": []string{"o/r"}, "base_branch": "   ",
+	}, http.StatusOK)
+	_ = data
+	var page struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	c.decode(http.MethodGet, "/chats", http.StatusOK, &page)
+	if len(page.Items) != 1 {
+		t.Fatalf("chats = %+v", page)
+	}
+	chatID := page.Items[0].ID
+	var chat struct {
+		BaseBranch *string  `json:"base_branch"`
+		Repos      []string `json:"repos"`
+	}
+	c.decode(http.MethodGet, "/chats/"+chatID, http.StatusOK, &chat)
+	if chat.BaseBranch == nil || *chat.BaseBranch != "main" {
+		t.Fatalf("base_branch = %v, want main", chat.BaseBranch)
+	}
+	if len(chat.Repos) != 1 || chat.Repos[0] != "o/r" {
+		t.Fatalf("repos = %+v", chat.Repos)
+	}
+
+	// Whitespace-only base_branch on update should also be defaulted.
+	c.mustStatus(http.MethodPatch, "/chats/"+chatID+"/repos", map[string]any{
+		"repos": []string{"o/r"}, "base_branch": " \t ",
+	}, http.StatusOK)
+	c.decode(http.MethodGet, "/chats/"+chatID, http.StatusOK, &chat)
+	if chat.BaseBranch == nil || *chat.BaseBranch != "main" {
+		t.Fatalf("updated base_branch = %v, want main", chat.BaseBranch)
+	}
+
+	// A valid explicit base branch is preserved (trimmed).
+	c.mustStatus(http.MethodPatch, "/chats/"+chatID+"/repos", map[string]any{
+		"repos": []string{"o/r"}, "base_branch": "  develop  ",
+	}, http.StatusOK)
+	c.decode(http.MethodGet, "/chats/"+chatID, http.StatusOK, &chat)
+	if chat.BaseBranch == nil || *chat.BaseBranch != "develop" {
+		t.Fatalf("trimmed base_branch = %v, want develop", chat.BaseBranch)
+	}
+}
+
 func TestChatFailureIsStreamedAndSaved(t *testing.T) {
 	c, _ := newTestApp(t)
 	data := c.mustStatus(http.MethodPost, "/chats", map[string]any{
@@ -412,7 +461,7 @@ func TestWorkerRunsLimit(t *testing.T) {
 
 	// A limit outside 1-5 is refused, and the saved one stays
 	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 0}, http.StatusUnprocessableEntity)
-	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 6}, http.StatusUnprocessableEntity)
+	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": 11}, http.StatusUnprocessableEntity)
 	c.mustStatus(http.MethodPut, "/config/worker", map[string]any{"max_concurrent_runs": -1}, http.StatusUnprocessableEntity)
 	c.decode(http.MethodGet, "/config", http.StatusOK, &config)
 	if config.Worker.MaxConcurrentRuns != 3 {
@@ -716,6 +765,66 @@ func fakeLLM(w http.ResponseWriter, request *http.Request) {
 		fmt.Fprintf(w, "data: %s\n\n", data)
 	}
 	_, _ = io.WriteString(w, "data: [DONE]\n\n")
+}
+
+// An empty time zone means the default, UTC, rather than being stored as it is.
+func TestTaskTimezonesAreNormalized(t *testing.T) {
+	c, _ := newTestApp(t)
+	created := func(body map[string]any) string {
+		t.Helper()
+		var task struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(c.mustStatus(http.MethodPost, "/tasks", body, http.StatusAccepted), &task); err != nil {
+			t.Fatal(err)
+		}
+		return task.ID
+	}
+	timezoneOf := func(taskID string) string {
+		t.Helper()
+		var task struct {
+			Timezone string `json:"timezone"`
+		}
+		c.decode(http.MethodGet, "/tasks/"+taskID, http.StatusOK, &task)
+		return task.Timezone
+	}
+	scheduled := func(timezone any) map[string]any {
+		body := map[string]any{"instruction": "Daily report", "model": "test-model", "schedule": "0 9 * * *"}
+		if timezone != nil {
+			body["timezone"] = timezone
+		}
+		return body
+	}
+
+	// A missing time zone and an empty one both store UTC
+	missing := created(scheduled(nil))
+	if got := timezoneOf(missing); got != "UTC" {
+		t.Fatalf("timezone without one = %q, want UTC", got)
+	}
+	empty := created(scheduled(""))
+	if got := timezoneOf(empty); got != "UTC" {
+		t.Fatalf("timezone for an empty one = %q, want UTC", got)
+	}
+
+	// An update normalizes it the same way, and a known time zone is kept
+	c.mustStatus(http.MethodPatch, "/tasks/"+missing, scheduled(""), http.StatusOK)
+	if got := timezoneOf(missing); got != "UTC" {
+		t.Fatalf("timezone after an empty update = %q, want UTC", got)
+	}
+	jakarta := created(scheduled("Asia/Jakarta"))
+	c.mustStatus(http.MethodPatch, "/tasks/"+jakarta, scheduled("Asia/Jakarta"), http.StatusOK)
+	if got := timezoneOf(jakarta); got != "Asia/Jakarta" {
+		t.Fatalf("timezone after an update = %q, want Asia/Jakarta", got)
+	}
+
+	// Whitespace and unknown zones are still rejected
+	for _, timezone := range []string{"   ", "Mars/Olympus"} {
+		c.mustStatus(http.MethodPost, "/tasks", scheduled(timezone), http.StatusUnprocessableEntity)
+		c.mustStatus(http.MethodPatch, "/tasks/"+empty, scheduled(timezone), http.StatusUnprocessableEntity)
+	}
+	if got := timezoneOf(empty); got != "UTC" {
+		t.Fatalf("timezone after a rejected update = %q, want UTC", got)
+	}
 }
 
 func TestTasksOnlyTakeTheSchedulesTheFormOffers(t *testing.T) {

@@ -80,6 +80,8 @@ Text in the user's message or the task's instruction chooses the stub's response
 | `[code]` | Replies with Markdown that has a code block and a link, starting with `Stub reply: code` |
 | `[api]` | Calls `discover_api_integrations` and replies `Stub reply: APIs …` with what it returned, or `Stub reply: no API integrations` if the agent doesn't have the tool |
 | `[skill]` | Searches with `find_skills`, gets `review-code` with `load_skills`, then replies with its instructions, or with `Stub reply: no skills` if there are no skills |
+| `[secrets]` | Calls `list_secrets` and replies `Stub reply: secrets …` with what it returned, or `Stub reply: no secrets` if the agent doesn't have the tool, which it gets only when secrets are saved |
+| `[tasks]` | Calls `list_tasks` and replies `Stub reply: tasks …` with what it returned, or `Stub reply: no task tools` if the agent doesn't have the tool, which only a task run gets |
 | `[slow]` | Waits 2 minutes, then replies `Stub reply: slow` |
 | `[fail]` | Returns an error: `Stub LLM failure` |
 | A chat's title request, after its first successful reply | Replies with the first line of the chat's first message, so the title stays the same. It's logged as `title` |

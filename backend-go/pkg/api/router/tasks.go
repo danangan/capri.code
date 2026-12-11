@@ -70,10 +70,8 @@ func parseTaskBody(w http.ResponseWriter, body taskBody, current *string) (tasks
 		}
 		dto.TimeoutMinutes = *body.TimeoutMinutes
 	}
-	timezone := "UTC"
-	if body.Timezone != nil {
-		timezone = *body.Timezone
-	}
+	// A missing time zone and an empty one both mean UTC
+	timezone := tasks.NormalizeTimezone(body.Timezone)
 	if _, err := tasks.CheckTimezone(timezone); err != nil {
 		WriteValidation(w, "timezone must be a known time zone")
 		return tasks.TaskDTO{}, false

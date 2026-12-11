@@ -462,7 +462,18 @@ func (s *TaskService) setDisabled(taskID string, disabled bool) error {
 	if err != nil {
 		return err
 	}
-	return s.checkChanged(changed, taskID, "Only a scheduled task can be disabled or enabled")
+	if changed {
+		return nil
+	}
+	task, err := s.GetTask(taskID)
+	if err != nil {
+		return err
+	}
+	// Idempotent no-op: the scheduled task is already in the requested state.
+	if task.Schedule != nil && task.Disabled == disabled {
+		return nil
+	}
+	return &TaskConflictError{Message: "Only a scheduled task can be disabled or enabled"}
 }
 
 func (s *TaskService) checkChanged(changed bool, taskID, conflict string) error {

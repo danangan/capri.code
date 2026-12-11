@@ -52,7 +52,7 @@ func (s *SettingsService) UpdateSandbox(sandbox SandboxConfig) error {
 
 func (s *SettingsService) UpdateWorker(worker WorkerConfig) error {
 	if !ValidMaxConcurrentRuns(worker.MaxConcurrentRuns) {
-		return &SettingsError{Message: "max_concurrent_runs must be a whole number from 1 to 5"}
+		return &SettingsError{Message: "max_concurrent_runs must be a whole number from 1 to 10"}
 	}
 	return s.UserConfigStore.SaveWorker(worker)
 }
