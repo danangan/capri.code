@@ -28,6 +28,7 @@ type shellSandbox struct{ dir string }
 func (*shellSandbox) Instructions() string { return "" }
 func (*shellSandbox) Create(string) error  { return nil }
 func (*shellSandbox) Stop(string) error    { return nil }
+func (*shellSandbox) Discard(string) error { return nil }
 func (s *shellSandbox) RunCommand(_ context.Context, _ string, command string) agent.CommandResult {
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = s.dir
