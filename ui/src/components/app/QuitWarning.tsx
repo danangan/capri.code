@@ -15,6 +15,11 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 
+/** The shell's answer only has to get there; a failure leaves the shell quitting anyway. */
+const invokeQuietly = (command: string) => {
+  void invoke(command).catch(() => {})
+}
+
 /** The app asks before quitting while a task or a chat reply runs. */
 export function QuitWarning() {
   const [open, setOpen] = useState(false)
@@ -22,18 +27,20 @@ export function QuitWarning() {
 
   useEffect(() => {
     const unlisten = listen('quit-warning', () => {
-      void invoke('ack_quit_warning')
+      invokeQuietly('ack_quit_warning')
       setDontShowAgain(false)
       setOpen(true)
     })
+    // Without the shell, as in a browser, there's no one to ask
+    unlisten.catch(() => {})
     return () => {
-      void unlisten.then((stop) => stop())
+      void unlisten.then((stop) => stop()).catch(() => {})
     }
   }, [])
 
   function cancel() {
     setOpen(false)
-    void invoke('cancel_quit')
+    invokeQuietly('cancel_quit')
   }
 
   async function quit() {
@@ -41,7 +48,7 @@ export function QuitWarning() {
       // Quitting matters more than saving the choice, so a failure doesn't stop it
       await updateQuitWarningConfig({ disabled: true }).catch(() => {})
     }
-    await invoke('quit_app')
+    invokeQuietly('quit_app')
   }
 
   return (
