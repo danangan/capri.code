@@ -3,6 +3,7 @@ package router
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
@@ -80,7 +81,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			}
 			pinned = &value
 		}
-		page, err := service.ListTasks(limit, offset, search, statuses, scheduled, pinned)
+		page, err := service.ListTasks(limit, offset, strings.TrimSpace(search), statuses, scheduled, pinned)
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return
