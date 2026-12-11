@@ -171,7 +171,7 @@ export function Steps() {
           <p className="text-muted-foreground mt-3 text-sm leading-6">
             <Ui>Tasks</Ui> in the sidebar lists everything, with search and status filters. You can
             also control how many tasks run at once under <Ui>Settings → General</Ui> (
-            <Ui>Tasks at once</Ui>, up to 5).
+            <Ui>Tasks at once</Ui>, up to 10).
           </p>
         </div>
       </Step>
