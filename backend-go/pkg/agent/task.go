@@ -89,6 +89,9 @@ func NewTaskAgent(
 	chatModel.Headers = headers
 
 	context := AgentContextScope(taskID, repo, gitHelper, sandboxProvider, nil)
+	// A finished task's VM is stopped, not deleted, so the run can be retried with its
+	// files still there. The cleanup worker deletes it after long enough.
+	context.RetainSandbox = true
 	context.Secrets = secrets
 	context.SecretMetas = secretMetas
 	return &TaskAgent{

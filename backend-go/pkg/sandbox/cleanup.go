@@ -172,6 +172,51 @@ func diskUsage(path string) int64 {
 	return total
 }
 
+// staleSandboxes returns the sandboxes that are stopped or missing and unused for the
+// given hours, skipping saved chats and unfinished runs.
+func staleSandboxes(hours float64) (map[string]*Sandbox, []string, error) {
+	sandboxes, err := FindSandboxes(WorkspaceRoot())
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not list the sandboxes: %w", err)
+	}
+	databasePath := config.Load().DatabasePath
+	inUse, err := FindKeysInUse(databasePath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s can't be read: %w", databasePath, err)
+	}
+	cutoff := time.Now().Add(-time.Duration(hours * float64(time.Hour)))
+	stale := []string{}
+	for key, sandbox := range sandboxes {
+		if !inUse[key] && sandbox.IsStale(cutoff) {
+			stale = append(stale, key)
+		}
+	}
+	sortStrings(stale)
+	return sandboxes, stale, nil
+}
+
+// DeleteStaleSandboxes deletes the sandboxes stopped and unused for the given hours, and
+// returns the keys it deleted. It's what the cleanup worker runs, so a finished task's VM
+// and folder stay until they're this old. Nothing is deleted if the database can't be
+// read, since that's what says which sandboxes are in use.
+func DeleteStaleSandboxes(hours float64) ([]string, error) {
+	if _, err := exec.LookPath("limactl"); err != nil {
+		return nil, fmt.Errorf("limactl is required")
+	}
+	sandboxes, stale, err := staleSandboxes(hours)
+	if err != nil {
+		return nil, err
+	}
+	deleted := make([]string, 0, len(stale))
+	for _, key := range stale {
+		if err := sandboxes[key].Delete(); err != nil {
+			return deleted, fmt.Errorf("%s: %w", key, err)
+		}
+		deleted = append(deleted, key)
+	}
+	return deleted, nil
+}
+
 // CleanupSandboxes deletes sandboxes unused for the given hours, or previews them. It
 // returns the process exit code.
 func CleanupSandboxes(hours float64, doDelete bool) int {
@@ -184,25 +229,11 @@ func CleanupSandboxes(hours float64, doDelete bool) int {
 		fmt.Fprintln(os.Stderr, "limactl is required")
 		return 1
 	}
-	sandboxes, err := FindSandboxes(WorkspaceRoot())
+	sandboxes, staleKeys, err := staleSandboxes(hours)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "could not list the sandboxes: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Nothing was deleted, because %v\n", err)
 		return 1
 	}
-	databasePath := config.Load().DatabasePath
-	inUse, err := FindKeysInUse(databasePath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Nothing was deleted, because %s can't be read: %v\n", databasePath, err)
-		return 1
-	}
-	cutoff := time.Now().Add(-time.Duration(hours * float64(time.Hour)))
-	staleKeys := []string{}
-	for key, sandbox := range sandboxes {
-		if !inUse[key] && sandbox.IsStale(cutoff) {
-			staleKeys = append(staleKeys, key)
-		}
-	}
-	sortStrings(staleKeys)
 
 	var total int64
 	failed := false

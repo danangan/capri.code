@@ -71,25 +71,49 @@ type AgentContext struct {
 	// SecretMetas describes saved secrets (name/description only) so the agent can
 	// discover what is available without seeing values.
 	SecretMetas []SecretMeta
-	SandboxLock sync.Mutex
+	// RetainSandbox keeps the VM on disk when the work ends, so a task can be retried
+	// from it, and lets the cleanup worker delete it later. A chat doesn't: it uses the
+	// same VM name for its next reply, so it discards its VM when the agent is retired.
+	RetainSandbox bool
+	SandboxLock   sync.Mutex
 }
 
 // Close stops the sandbox, if the agent created it. It waits for one that's starting,
-// and no tool call can create another after.
+// and no tool call can create another after. A retained sandbox is only stopped, so its
+// files are still there. Otherwise the VM goes, as the workspace folder always does.
 func (c *AgentContext) Close() {
 	c.SandboxLock.Lock()
 	c.Closed = true
 	c.SandboxLock.Unlock()
-	if c.SandboxCreated {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				slog.Error("Failed to stop the sandbox", "task", c.TaskID, "panic", recovered)
-			}
-		}()
+	if !c.SandboxCreated {
+		return
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			slog.Error("Failed to stop the sandbox", "task", c.TaskID, "panic", recovered)
+		}
+	}()
+	if c.RetainSandbox {
 		if err := c.SandboxProvider.Stop(c.TaskID); err != nil {
 			slog.Error("Failed to stop the sandbox", "task", c.TaskID, "err", err)
 		}
+		return
 	}
+	if discarding, ok := c.SandboxProvider.(SandboxDiscarder); ok {
+		if err := discarding.Discard(c.TaskID); err != nil {
+			slog.Error("Failed to delete the sandbox", "task", c.TaskID, "err", err)
+		}
+		return
+	}
+	if err := c.SandboxProvider.Stop(c.TaskID); err != nil {
+		slog.Error("Failed to stop the sandbox", "task", c.TaskID, "err", err)
+	}
+}
+
+// SandboxDiscarder is a sandbox that can delete a VM in any state. Stop only stops it,
+// so a chat that drops its VM needs this.
+type SandboxDiscarder interface {
+	Discard(id string) error
 }
 
 // AgentContextScope makes a run's context. Close it to stop the sandbox

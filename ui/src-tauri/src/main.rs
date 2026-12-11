@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 use sidecar::{
     api::{Api, ApiToken, ApiUrl},
-    worker::Worker,
+    worker::{CleanupWorker, Worker},
     Sidecar,
 };
 
@@ -43,7 +43,12 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let state = AppState {
-                sidecars: vec![Box::new(Api::new()?), Box::new(Worker)],
+                sidecars: vec![
+                    Box::new(Api::new()?),
+                    Box::new(Worker),
+                    // Deletes the VMs of finished tasks and chats after a day unused
+                    Box::new(CleanupWorker),
+                ],
             };
             for sidecar in &state.sidecars {
                 sidecar.setup(app)?;

@@ -26,13 +26,15 @@ func run() int {
 		return api.Run()
 	case "worker start":
 		return worker.Run()
+	case "cleanup-worker start":
+		return worker.RunCleanupWorker()
 	case "db migrate":
 		return Migrate()
 	}
 	if len(args) > 0 && args[0] == "cleanup-sandboxes" {
 		return cleanupSandboxes(args[1:])
 	}
-	fmt.Fprintln(os.Stderr, "usage: capri api start | worker start | db migrate | cleanup-sandboxes [--hours N] [--delete]")
+	fmt.Fprintln(os.Stderr, "usage: capri api start | worker start | cleanup-worker start | db migrate | cleanup-sandboxes [--hours N] [--delete]")
 	return 2
 }
 
