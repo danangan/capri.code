@@ -144,7 +144,9 @@ export function Steps() {
           branch, with a draft pull request if you asked for one. It never pushes to your default
           branch. That pull request ends with <Ui>Authored by: Capri</Ui> and a link to the task
           and run that made it, so you can tell at a glance where it came from and open the run
-          behind it. Schedules only run while Capri is open and nap while your Mac sleeps;
+          behind it. Turn <Ui>Task/Chat info in Pull Request</Ui> off in {' '}
+          <Ui>Settings</Ui> → <Ui>GitHub</Ui> to leave just <Ui>Authored by: Capri</Ui>.
+          Schedules only run while Capri is open and nap while your Mac sleeps;
           anything that came due while it was closed runs once when you open it.
         </Note>
 

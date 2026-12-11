@@ -197,6 +197,8 @@ A task run's signature names the task it belongs to and the run itself; a chat's
 
 The lines are rendered into the system prompt, not fetched by the agent: `TaskRunSignature` and `ChatSignature` fill [PR_SIGNATURE_PROMPT.txt](../backend-go/pkg/agent/prompts/PR_SIGNATURE_PROMPT.txt), which `JoinPrompts` appends last, so the ids are in it exactly once and the model copies them rather than looking them up. The prompt also says the signature belongs on a pull request the agent opens and nowhere else, so it doesn't end up in an issue, a comment or a commit message. `TaskAgent` takes the task's id and the run's separately, since the run's id is also its sandbox's, and a chat's prompt names its chat.
 
+The id lines are optional: Settings → GitHub has `Task/Chat info in Pull Request`, which is on by default and saved as `github.signature_ids` (`UserConfigStore.SignatureIDs`). With it off, `TaskRunSignature` and `ChatSignature` fill `{signature}` with `Authored by: Capri` alone and `{rule}` with the part of the rule about where the signature belongs, so the prompt asks for link text and full ids nowhere and the agent can't invent one. The author line is never optional. The setting is read when an agent is built, so it applies to the runs and chats that start after it changes: the chat's agent is rebuilt because the setting is part of its checksum.
+
 Nothing enforces it: like the delivery rules, it's an instruction the model follows, so a pull request can come out without it. The ids are fixed when the agent is built, so a resumed run keeps the signature of the run it continues, and a retry is a new run with a signature of its own.
 
 ### system_data
