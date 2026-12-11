@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { parseDeepLink } from './deepLink'
 
 describe('parseDeepLink', () => {
-  it('opens the task or run a link names', () => {
+  it('opens the task, run or chat a link names', () => {
     expect(parseDeepLink('capri://task/task-1')).toEqual({ kind: 'task', id: 'task-1' })
     expect(parseDeepLink('capri://run/run-1')).toEqual({ kind: 'run', id: 'run-1' })
+    expect(parseDeepLink('capri://chat/chat-1')).toEqual({ kind: 'chat', id: 'chat-1' })
+  })
+
+  it('takes the plural names, as the pull request signature writes them', () => {
+    expect(parseDeepLink('capri://tasks/task-1')).toEqual({ kind: 'task', id: 'task-1' })
+    expect(parseDeepLink('capri://runs/run-1')).toEqual({ kind: 'run', id: 'run-1' })
+    expect(parseDeepLink('capri://chats/chat-1')).toEqual({ kind: 'chat', id: 'chat-1' })
   })
 
   it('keeps an id that has characters a URL escapes', () => {

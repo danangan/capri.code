@@ -10,7 +10,14 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { detailHref, runOnlyHref } from '@/hooks/useHashRoute'
-import { parseDeepLink } from '@/lib/deepLink'
+import { parseDeepLink, type DeepLink as Link } from '@/lib/deepLink'
+
+/** The page a `capri://` link opens, at the hash route of the thing it names. */
+function href(link: Link) {
+  if (link.kind === 'task') return detailHref('task', link.id)
+  if (link.kind === 'chat') return detailHref('chat', link.id)
+  return runOnlyHref(link.id)
+}
 
 /** Opens the page a `capri://` link points at, whether the link started the app or came
  * while it was open, and says so when a link points at nothing Capri has. A link to an id
@@ -26,8 +33,7 @@ export function DeepLink() {
           setUnknown(url)
           continue
         }
-        window.location.hash =
-          link.kind === 'task' ? detailHref('task', link.id) : runOnlyHref(link.id)
+        window.location.hash = href(link)
       }
     }
 
@@ -46,8 +52,8 @@ export function DeepLink() {
         <AlertDialogHeader>
           <AlertDialogTitle>Capri can&apos;t open that link</AlertDialogTitle>
           <AlertDialogDescription>
-            Capri opens <code>capri://task/&lt;id&gt;</code> and <code>capri://run/&lt;id&gt;</code>{' '}
-            links.
+            Capri opens <code>capri://task/&lt;id&gt;</code>, <code>capri://run/&lt;id&gt;</code>{' '}
+            and <code>capri://chat/&lt;id&gt;</code> links.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

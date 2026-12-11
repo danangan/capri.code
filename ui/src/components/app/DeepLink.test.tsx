@@ -49,6 +49,22 @@ describe('DeepLink', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/runs/run-1'))
   })
 
+  it('opens a chat from a link that names it', async () => {
+    render(<DeepLink />)
+    await waitFor(() => expect(onOpenUrl).toHaveBeenCalled())
+
+    openUrl('capri://chats/chat-1')
+    await waitFor(() => expect(window.location.hash).toBe('#/chats/chat-1'))
+  })
+
+  it('opens the page a link names, not a chat page', async () => {
+    render(<DeepLink />)
+    await waitFor(() => expect(onOpenUrl).toHaveBeenCalled())
+
+    openUrl('capri://task/task-1')
+    await waitFor(() => expect(window.location.hash).toBe('#/tasks/task-1'))
+  })
+
   it('says so when a link points at nothing in the app', async () => {
     render(<DeepLink />)
     await waitFor(() => expect(onOpenUrl).toHaveBeenCalled())
