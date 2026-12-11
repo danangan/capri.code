@@ -1,3 +1,4 @@
+import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { checkHealth } from '@/api'
 
@@ -39,7 +40,10 @@ export function BackendGate({ children }: { children: ReactNode }) {
 
   return (
     <div className="text-muted-foreground grid h-screen place-content-center justify-items-center gap-3 p-6 text-center text-sm">
-      <p role="status">Starting the backend…</p>
+      <p role="status" className="flex items-center gap-2">
+        <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+        Starting up...
+      </p>
       {slow && <p>This is taking longer than usual. Check migrate.log and api.log for errors (see the README).</p>}
     </div>
   )

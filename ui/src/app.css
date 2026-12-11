@@ -1,0 +1,8 @@
+/* The app fills the window and its panels do the scrolling. Without this, WKWebView
+   still lets a trackpad drag the whole page past the bottom of the window. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
