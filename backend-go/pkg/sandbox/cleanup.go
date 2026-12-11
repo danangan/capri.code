@@ -69,29 +69,7 @@ func (s *Sandbox) Delete() error {
 
 // FindSandboxes groups each VM with its workspace by the id prefix they share.
 func FindSandboxes(workspaceRoot string) (map[string]*Sandbox, error) {
-	sandboxes := map[string]*Sandbox{}
-	entries, err := os.ReadDir(workspaceRoot)
-	if err == nil {
-		for _, entry := range entries {
-			info, err := entry.Info()
-			if err != nil || !entry.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-				continue
-			}
-			if !workspacePattern.MatchString(entry.Name()) {
-				continue
-			}
-			key := entry.Name()
-			if len(key) > VMIDLength {
-				key = key[:VMIDLength]
-			}
-			sandbox := sandboxes[key]
-			if sandbox == nil {
-				sandbox = &Sandbox{}
-				sandboxes[key] = sandbox
-			}
-			sandbox.Workspaces = append(sandbox.Workspaces, filepath.Join(workspaceRoot, entry.Name()))
-		}
-	}
+	sandboxes := findWorkspaces(workspaceRoot)
 
 	command := exec.Command("limactl", "list", "--json")
 	output, err := command.Output()
@@ -125,6 +103,34 @@ func FindSandboxes(workspaceRoot string) (map[string]*Sandbox, error) {
 		sandbox.VMStatus = vm.Status
 	}
 	return sandboxes, nil
+}
+
+// findWorkspaces groups the workspace folders by the id prefix they share.
+func findWorkspaces(workspaceRoot string) map[string]*Sandbox {
+	sandboxes := map[string]*Sandbox{}
+	entries, err := os.ReadDir(workspaceRoot)
+	if err == nil {
+		for _, entry := range entries {
+			info, err := entry.Info()
+			if err != nil || !entry.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				continue
+			}
+			if !workspacePattern.MatchString(entry.Name()) {
+				continue
+			}
+			key := entry.Name()
+			if len(key) > VMIDLength {
+				key = key[:VMIDLength]
+			}
+			sandbox := sandboxes[key]
+			if sandbox == nil {
+				sandbox = &Sandbox{}
+				sandboxes[key] = sandbox
+			}
+			sandbox.Workspaces = append(sandbox.Workspaces, filepath.Join(workspaceRoot, entry.Name()))
+		}
+	}
+	return sandboxes
 }
 
 // FindKeysInUse returns chats' and unfinished runs' keys. Chats use their folder again,
@@ -185,6 +191,12 @@ func staleSandboxes(hours float64) (map[string]*Sandbox, []string, error) {
 		return nil, nil, fmt.Errorf("%s can't be read: %w", databasePath, err)
 	}
 	cutoff := time.Now().Add(-time.Duration(hours * float64(time.Hour)))
+	return sandboxes, staleKeys(sandboxes, inUse, cutoff), nil
+}
+
+// staleKeys is the sandboxes to delete: the ones nothing is using and that are stopped or
+// missing, and were last used before the cutoff. A running VM is never one.
+func staleKeys(sandboxes map[string]*Sandbox, inUse map[string]bool, cutoff time.Time) []string {
 	stale := []string{}
 	for key, sandbox := range sandboxes {
 		if !inUse[key] && sandbox.IsStale(cutoff) {
@@ -192,7 +204,7 @@ func staleSandboxes(hours float64) (map[string]*Sandbox, []string, error) {
 		}
 	}
 	sortStrings(stale)
-	return sandboxes, stale, nil
+	return stale
 }
 
 // DeleteStaleSandboxes deletes the sandboxes stopped and unused for the given hours, and

@@ -263,6 +263,7 @@ type recordingSandbox struct{ commands []string }
 func (*recordingSandbox) Instructions() string { return "" }
 func (*recordingSandbox) Create(string) error  { return nil }
 func (*recordingSandbox) Stop(string) error    { return nil }
+func (*recordingSandbox) Discard(string) error { return nil }
 func (s *recordingSandbox) RunCommand(_ context.Context, _ string, command string) agent.CommandResult {
 	s.commands = append(s.commands, command)
 	return agent.CommandResult{}

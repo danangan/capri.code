@@ -41,6 +41,8 @@ type Worker struct {
 	TaskService    *tasks.TaskService
 	Config         config.Config
 	DiscardSandbox func(string)
+	// Stops a run's VM while keeping it, for a run that will continue.
+	StopSandbox func(string)
 
 	stopping atomic.Bool
 	// A run in progress, and the cancel of its context
@@ -54,6 +56,7 @@ func NewWorker(taskService *tasks.TaskService, configuration config.Config) *Wor
 	return &Worker{
 		TaskService: taskService, Config: configuration,
 		DiscardSandbox: func(id string) { sandbox.DiscardSandbox(id) },
+		StopSandbox:    func(id string) { sandbox.StopSandbox(id) },
 		current:        map[string]context.CancelFunc{},
 		ended:          make(chan struct{}, 1),
 	}
@@ -346,17 +349,17 @@ func (w *Worker) recoverRuns() error {
 	if err != nil {
 		return err
 	}
-	// Their sandboxes are deleted before they continue or end. Otherwise, if this worker
-	// stops in between, the next one wouldn't know about them.
+	// Their sandboxes are stopped before they continue or end, keeping their files for
+	// the run to continue with. The cleanup worker deletes them if it doesn't.
 	for _, id := range ids {
 		slog.Info("Run was interrupted", "run", id)
 		func() {
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					slog.Error("Failed to delete the run's sandbox", "run", id, "panic", recovered)
+					slog.Error("Failed to stop the run's sandbox", "run", id, "panic", recovered)
 				}
 			}()
-			w.DiscardSandbox(id)
+			w.StopSandbox(id)
 		}()
 	}
 	return w.TaskService.RecoverRuns(maxInterruptions)

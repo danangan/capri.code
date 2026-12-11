@@ -68,6 +68,7 @@ type promptTestProvider struct{}
 func (promptTestProvider) Instructions() string { return "" }
 func (promptTestProvider) Create(string) error  { return nil }
 func (promptTestProvider) Stop(string) error    { return nil }
+func (promptTestProvider) Discard(string) error { return nil }
 func (promptTestProvider) RunCommand(context.Context, string, string) CommandResult {
 	return CommandResult{}
 }

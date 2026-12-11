@@ -49,7 +49,10 @@ func (w *CleanupWorker) Start() error {
 		return nil
 	}
 	defer unlock()
-	w.stopping.Store(false)
+	// Stop may have arrived while it waited for the lock
+	if w.stopping.Load() {
+		return nil
+	}
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
