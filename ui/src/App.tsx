@@ -14,6 +14,7 @@ import { TaskEdit } from '@/components/task/TaskEdit'
 import { TaskForm } from '@/components/task/TaskForm'
 import { TaskHistory } from '@/components/task/TaskHistory'
 import { RunLogsPage } from '@/components/task/RunLogsPage'
+import { RunPage } from '@/components/task/RunPage'
 import { detailHref, newHref, useHashRoute } from '@/hooks/useHashRoute'
 import { usePolling } from '@/hooks/usePolling'
 import { isEnabled } from '@/lib/features'
@@ -130,6 +131,8 @@ function App() {
             )}
           </LlmGate>
         )
+      case 'run':
+        return <RunPage key={route.runId} runId={route.runId} />
       case 'logs':
         return <RunLogsPage key={`${route.id}:${route.runId}`} taskId={route.id} runId={route.runId} />
       case 'detail':

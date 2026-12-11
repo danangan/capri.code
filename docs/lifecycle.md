@@ -103,6 +103,8 @@ stateDiagram-v2
 
 Each run gets a new sandbox, named after the run's id, which stops when the run ends.
 
+A run has a page of its own, at `#/tasks/{task}/runs/{run}`, so a link can point at one ([useHashRoute.ts](../ui/src/hooks/useHashRoute.ts)). It reads the run from `GET /runs/{id}`, which returns the task it belongs to, so the page works whether the task in its link is the right one or not. A run that's unfinished is polled until it ends, and one that has ended isn't, since its result and logs can't change.
+
 ### Changing a task's type
 
 Editing (`PATCH /tasks/{id}`, `TaskStore.UpdateTask`) replaces the schedule and recomputes `next_run_at`, but never changes `queued`. So a change of type keeps the current status, with these exceptions:

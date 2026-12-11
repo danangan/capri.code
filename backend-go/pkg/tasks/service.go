@@ -12,6 +12,11 @@ type TaskNotFoundError struct{}
 
 func (e *TaskNotFoundError) Error() string { return "task not found" }
 
+// RunNotFoundError means the run doesn't exist. The run's page notices it, and says so.
+type RunNotFoundError struct{}
+
+func (e *RunNotFoundError) Error() string { return "run not found" }
+
 // TaskConflictError means the task exists, but its state doesn't allow the change.
 type TaskConflictError struct{ Message string }
 
@@ -371,6 +376,35 @@ func (s *TaskService) GetRunLogs(
 		return RunLogsPage{}, err
 	}
 	return RunLogsPage{Run: *summary, Page: page}, nil
+}
+
+// GetRunDetail returns a run as its own page shows it, with the task it belongs to. The
+// page is reached by the run's id alone, so the task's id comes from the run.
+func (s *TaskService) GetRunDetail(runID string) (*RunDetail, error) {
+	run, err := s.RunStore.GetRun(runID)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
+		return nil, &RunNotFoundError{}
+	}
+	task, err := s.GetTask(run.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	detail := RunDetail{
+		RunSummary: withResultSummary(RunSummary{
+			ID: run.ID, Model: run.Model, Status: run.Status, Result: run.Result,
+			StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
+			InputTokens: run.InputTokens, OutputTokens: run.OutputTokens,
+			ContextTokens: run.ContextTokens,
+		}),
+		Task: TaskRef{ID: task.ID, Title: task.Title, Instruction: task.Instruction},
+	}
+	if s.ContextWindow != nil && detail.Model != nil {
+		detail.ContextWindow = s.ContextWindow(*detail.Model)
+	}
+	return &detail, nil
 }
 
 // GetLatestRunLog returns the run's newest log, or nil if it has none.

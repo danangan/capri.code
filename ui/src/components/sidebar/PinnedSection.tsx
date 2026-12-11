@@ -132,7 +132,10 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
               const key = keyOf(item)
               const selected =
                 route.section === item.section &&
-                (route.view === 'detail' || route.view === 'edit' || route.view === 'logs') &&
+                (route.view === 'detail' ||
+                  route.view === 'edit' ||
+                  route.view === 'run' ||
+                  route.view === 'logs') &&
                 route.id === item.id
               return (
                 <SidebarItem

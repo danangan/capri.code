@@ -1,23 +1,22 @@
 import { ChevronRight } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { Run } from '@/api'
-import { Linkify } from '@/components/common/Linkify'
-import { Markdown } from '@/components/common/Markdown'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { StatusBadge } from '@/components/task/StatusBadge'
 import { Button } from '@/components/ui/button'
-import { runLogsHref } from '@/hooks/useHashRoute'
+import { runHref, runLogsHref } from '@/hooks/useHashRoute'
 import { formatDuration } from '@/lib/duration'
-import { formatTokens } from '@/lib/tokens'
+import { runResultText } from '@/lib/runResults'
 import { cn } from '@/lib/utils'
 import { RunActivity } from './RunActivity'
-import { RunReceipt } from './RunReceipt'
+import { RunFacts } from './RunFacts'
+import { RunOutcome } from './RunOutcome'
 
 type Tab = 'activity' | 'result'
 
 interface Props {
-  /** The task the run belongs to, which the logs page returns to. */
+  /** The task the run belongs to, which the run's own page and its logs return to. */
   taskId: string
   run: Run
   active: boolean
@@ -25,44 +24,6 @@ interface Props {
 }
 
 const firstLine = (text: string) => text.trim().split('\n', 1)[0].replace(/[*_`#]/g, '')
-
-const RESULTS_BLOCK = /```results\s*\n[\s\S]*?```/
-
-/** What the LLM server reported, if anything. A run it didn't report usage for has none. */
-function tokenUsage(run: Run): string | null {
-  if (run.input_tokens === 0 && run.output_tokens === 0) return null
-  const percent = run.context_window > 0 ? Math.round((run.context_tokens / run.context_window) * 100) : null
-  const used = `${formatTokens(run.input_tokens)} in · ${formatTokens(run.output_tokens)} out tokens`
-  if (run.context_tokens === 0) return used
-  return `${used} · Context ${formatTokens(run.context_tokens)} of ${formatTokens(run.context_window)}${percent !== null ? ` (${percent}%)` : ''}`
-}
-
-/** The run's facts, one per line, so each can be read on its own. */
-function RunFacts({ run }: { run: Run }) {
-  const tokens = tokenUsage(run)
-  return (
-    <dl className="text-muted-foreground grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
-      <dt>Model</dt>
-      <dd className="font-mono break-all">{run.model ?? 'Not recorded'}</dd>
-      <dt>Started</dt>
-      <dd>{new Date(run.started_at).toLocaleString()}</dd>
-      {run.finished_at && (
-        <>
-          <dt>Elapsed time</dt>
-          <dd className="tabular-nums">{formatDuration(run.started_at, run.finished_at)}</dd>
-        </>
-      )}
-      <dt>Run ID</dt>
-      <dd className="font-mono break-all">{run.id}</dd>
-      {tokens && (
-        <>
-          <dt>Token usage</dt>
-          <dd className="tabular-nums">{tokens}</dd>
-        </>
-      )}
-    </dl>
-  )
-}
 
 export function RunItem({ taskId, run, active, defaultOpen }: Props) {
   // Follows defaultOpen, such as when a newer run starts, until the user toggles it
@@ -72,8 +33,7 @@ export function RunItem({ taskId, run, active, defaultOpen }: Props) {
   const [selected, setSelected] = useState<Tab | null>()
   const detailsId = useId()
   const failed = run.status === 'failed'
-  // The receipt shows the parsed outcomes, so the raw block isn't repeated
-  const text = run.result && run.results.length > 0 ? run.result.replace(RESULTS_BLOCK, '').trim() : run.result
+  const text = runResultText(run)
 
   const tabs: { value: Tab; label: string }[] = []
   if (active) tabs.push({ value: 'activity', label: 'Activity' })
@@ -122,23 +82,17 @@ export function RunItem({ taskId, run, active, defaultOpen }: Props) {
                 onChange={(clicked) => setSelected(clicked === tab ? null : clicked)}
               />
             )}
-            {/* On a page of their own, so a long run's logs aren't all rendered here */}
-            <Button asChild variant="outline" size="sm" className="ml-auto">
-              <a href={runLogsHref(taskId, run.id)}>See logs</a>
-            </Button>
+            <div className="ml-auto flex flex-wrap gap-2">
+              {/* On a page of their own, so a long run's logs aren't all rendered here */}
+              <Button asChild variant="outline" size="sm">
+                <a href={runHref(taskId, run.id)}>Open run</a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a href={runLogsHref(taskId, run.id)}>See logs</a>
+              </Button>
+            </div>
           </div>
-          {run.result && tab === 'result' && <RunReceipt run={run} />}
-          {run.result &&
-            tab === 'result' &&
-            (failed ? (
-              <pre className="bg-destructive/10 text-destructive rounded-xl p-4 text-sm break-words whitespace-pre-wrap">
-                <Linkify text={text ?? ''} />
-              </pre>
-            ) : (
-              <div className="bg-muted min-w-0 rounded-xl p-4">
-                <Markdown text={text ?? ''} />
-              </div>
-            ))}
+          {run.result && tab === 'result' && <RunOutcome run={run} />}
           {tab === 'activity' && <RunActivity run={run} />}
         </div>
       )}
