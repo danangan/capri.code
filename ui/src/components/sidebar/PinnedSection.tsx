@@ -141,7 +141,11 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
                   id={item.id}
                   label={item.label}
                   selected={selected}
-                  icon={item.status ? <StatusIcon status={item.status} /> : undefined}
+                  icon={
+                    item.status ? (
+                      <StatusIcon status={item.status} disabled={item.disabled} />
+                    ) : undefined
+                  }
                   actions={item.actions}
                   draggable
                   onDragStart={(e) => onDragStart(e, key)}

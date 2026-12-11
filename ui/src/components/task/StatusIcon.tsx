@@ -2,6 +2,7 @@ import {
   Ban,
   CircleCheck,
   CircleDashed,
+  CircleOff,
   CirclePause,
   CircleX,
   Clock,
@@ -26,10 +27,11 @@ const ICONS: Record<TaskStatus, [LucideIcon, string]> = {
   interrupted: [CirclePause, 'text-warning'],
 }
 
-export function StatusIcon({ status }: { status: TaskStatus }) {
-  const [Icon, style] = ICONS[status]
+export function StatusIcon({ status, disabled = false }: { status: TaskStatus; disabled?: boolean }) {
+  const [Icon, style] = disabled ? ([CircleOff, 'text-muted-foreground'] as const) : ICONS[status]
+  const label = disabled ? 'Disabled' : STATUS_LABELS[status]
   return (
-    <span role="img" aria-label={STATUS_LABELS[status]} title={STATUS_LABELS[status]}>
+    <span role="img" aria-label={label} title={label}>
       <Icon className={cn('size-4', style)} aria-hidden />
     </span>
   )

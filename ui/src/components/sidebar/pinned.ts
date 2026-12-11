@@ -7,6 +7,7 @@ export interface PinnedItem {
   id: string
   label: string
   status: Task['status'] | null
+  disabled: boolean
   pinnedAt: string
 }
 
@@ -17,6 +18,7 @@ export function pinnedItems(chats: ChatSummary[], tasks: Task[]): PinnedItem[] {
       id: chat.id,
       label: chat.title,
       status: null,
+      disabled: false,
       pinnedAt: chat.pinned_at ?? '',
     })),
     ...tasks.map((task) => ({
@@ -24,6 +26,7 @@ export function pinnedItems(chats: ChatSummary[], tasks: Task[]): PinnedItem[] {
       id: task.id,
       label: taskTitle(task),
       status: task.status,
+      disabled: task.disabled,
       pinnedAt: task.pinned_at ?? '',
     })),
   ].sort((left, right) => left.pinnedAt.localeCompare(right.pinnedAt))

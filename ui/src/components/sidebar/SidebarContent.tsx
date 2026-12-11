@@ -194,7 +194,7 @@ export function SidebarContent({
           items={tasks.data?.map((task) => ({
             id: task.id,
             label: taskTitle(task),
-            icon: <StatusIcon status={task.status} />,
+            icon: <StatusIcon status={task.status} disabled={task.disabled} />,
             actions: {
               pinned: task.pinned,
               onPin: async () => {
