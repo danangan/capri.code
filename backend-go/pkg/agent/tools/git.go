@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
@@ -12,45 +13,79 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/llm"
 )
 
-// AddCreds applies auth to each `git` invocation in a (possibly chained) command,
-// leaving shell operators and non-git commands intact.
+// AddCreds applies auth to each `git` invocation in a (possibly chained) command, leaving
+// the rest of the command as it was written, so redirections, globs, variables, `$(...)`
+// and non-git commands keep working. Each invocation keeps its own arguments exactly as
+// they were written: the words auth adds in front of the command replace the command's
+// name, and everything else is left alone.
 func AddCreds(command string, auth func([]string) ([]string, error)) (string, error) {
-	var out []string
-	var segment []string
-	flush := func() error {
-		if len(segment) == 0 {
-			return nil
+	words := git.Words(command)
+	if err := addCreds(words, auth); err != nil {
+		return "", err
+	}
+	return git.JoinWords(words), nil
+}
+
+// addCreds rewrites each git invocation's words in place. The commands inside a $(...) are
+// rewritten too, and their text spliced back into the word that holds them.
+func addCreds(words []git.Word, auth func([]string) ([]string, error)) error {
+	for _, indices := range git.CommandWords(words) {
+		command := make([]git.Word, 0, len(indices))
+		for _, index := range indices {
+			command = append(command, words[index])
 		}
-		args := segment
-		if start := git.CommandStart(segment); start < len(segment) && segment[start] == "git" {
-			withCreds, err := auth(segment[start:])
+		name := git.WordsCommandStart(command)
+		if name == len(command) || command[name].Value != "git" {
+			continue
+		}
+		args := git.Values(command[name:])
+		withCreds, err := auth(args)
+		if err != nil {
+			return err
+		}
+		before, kept := addedWords(withCreds, args)
+		if !kept {
+			return fmt.Errorf("auth rewrote the arguments of %q", args[0])
+		}
+		if len(before) == 0 {
+			// Nothing to add, such as when creds are already there
+			continue
+		}
+		// Only the command's name changes: the arguments stay as they were written
+		words[indices[name]].Text = strings.Join(quoteAll(before), " ")
+		words[indices[name]].Substs = nil
+	}
+	for i := range words {
+		for j := len(words[i].Substs) - 1; j >= 0; j-- {
+			span := words[i].Substs[j]
+			inner := words[i].Text[span.Start:span.End]
+			rewritten, err := AddCreds(inner, auth)
 			if err != nil {
 				return err
 			}
-			args = append(append([]string{}, segment[:start]...), withCreds...)
-		}
-		quoted := make([]string, 0, len(args))
-		for _, arg := range args {
-			quoted = append(quoted, shellQuote(arg))
-		}
-		out = append(out, strings.Join(quoted, " "))
-		segment = nil
-		return nil
-	}
-	for _, token := range git.Tokenize(command) {
-		if git.Operators[token] {
-			if err := flush(); err != nil {
-				return "", err
-			}
-			out = append(out, token)
-		} else {
-			segment = append(segment, token)
+			words[i].Text = words[i].Text[:span.Start] + rewritten + words[i].Text[span.End:]
 		}
 	}
-	if err := flush(); err != nil {
-		return "", err
+	return nil
+}
+
+// addedWords returns the words auth added in front of the command's own arguments, and
+// whether the arguments were kept as they were.
+func addedWords(withCreds, args []string) ([]string, bool) {
+	tail := args[1:]
+	if len(withCreds) < len(tail) || !slices.Equal(withCreds[len(withCreds)-len(tail):], tail) {
+		return nil, false
 	}
-	return strings.Join(out, " "), nil
+	return withCreds[:len(withCreds)-len(tail)], true
+}
+
+// quoteAll quotes each argv element for the shell.
+func quoteAll(args []string) []string {
+	quoted := make([]string, 0, len(args))
+	for _, arg := range args {
+		quoted = append(quoted, shellQuote(arg))
+	}
+	return quoted
 }
 
 // git as a word, but not .git, .github or my-git
@@ -62,38 +97,34 @@ func MentionsGit(command string) bool {
 }
 
 // identityRefusal refuses what could commit as someone other than Capri: --author, and
-// git run any way but directly, such as sudo git, /usr/bin/git or bash -c "git ...".
+// git run any way but directly, such as sudo git, /usr/bin/git or bash -c "git ...". A git
+// inside a $(...) runs as its own command, so it is checked, not refused.
 func identityRefusal(command string) string {
-	var segment []string
-	check := func() string {
-		defer func() { segment = nil }()
-		if len(segment) == 0 {
-			return ""
+	for _, words := range git.Commands(git.Words(command)) {
+		start := git.WordsCommandStart(words)
+		if start == len(words) {
+			continue
 		}
-		rest := segment[git.CommandStart(segment):]
-		if len(rest) > 0 && rest[0] == "git" {
-			for _, arg := range rest[1:] {
+		args := git.Values(words[start:])
+		if args[0] == "git" {
+			for _, arg := range args[1:] {
 				if arg == "--author" || strings.HasPrefix(arg, "--author=") {
 					return "Refused: commits are authored as Capri, so don't pass --author"
 				}
 			}
-			return ""
-		}
-		if MentionsGit(strings.Join(segment, " ")) {
-			return "Refused: start each git command with git, not through another command or path"
-		}
-		return ""
-	}
-	for _, token := range git.Tokenize(command) {
-		if git.Operators[token] {
-			if problem := check(); problem != "" {
-				return problem
-			}
 			continue
 		}
-		segment = append(segment, token)
+		// A git named anywhere else in a command runs through something other than the
+		// command's own name, so its identity can't be checked
+		plain := make([]string, 0, len(words))
+		for _, word := range words {
+			plain = append(plain, word.Plain())
+		}
+		if MentionsGit(strings.Join(plain, " ")) {
+			return "Refused: start each git command with git, not through another command or path"
+		}
 	}
-	return check()
+	return ""
 }
 
 func shellQuote(value string) string {

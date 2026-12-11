@@ -6,9 +6,13 @@ import (
 	"strings"
 )
 
-// Shell operators that separate commands. They must stay unquoted so chaining works.
+// Shell operators separate commands or redirect output, and the newline ends a command.
+// They must stay unquoted so chaining and redirections work.
 var Operators = map[string]bool{
-	"&&": true, "||": true, ";;": true, ";": true, "|": true, "&": true, "(": true, ")": true,
+	"&&": true, "||": true, ";;": true, "|&": true, ";": true, "|": true, "&": true,
+	"(": true, ")": true, "\n": true,
+	">": true, ">>": true, ">|": true, "&>": true, "&>>": true,
+	"<": true, "<<": true, "<<-": true, "<<<": true, ">&": true, "<&": true,
 }
 
 // Global git options that take a value as the next argument
@@ -29,75 +33,36 @@ var deleteOptions = map[string]bool{
 	"--delete": true, "--mirror": true, "--prune": true, "--all": true, "--branches": true,
 }
 
-// Tokenize splits a shell command into words and operators.
+// Tokenize splits a shell command into words and operators, after quote removal.
 func Tokenize(command string) []string {
-	var tokens []string
-	var current strings.Builder
-	flush := func() {
-		if current.Len() > 0 {
-			tokens = append(tokens, current.String())
-			current.Reset()
-		}
+	words := Words(command)
+	tokens := make([]string, 0, len(words))
+	for _, word := range words {
+		tokens = append(tokens, word.Value)
 	}
-	runes := []rune(command)
-	for i := 0; i < len(runes); i++ {
-		char := runes[i]
-		switch char {
-		case ' ', '\t', '\n', '\r':
-			flush()
-		case '\'':
-			i++
-			for i < len(runes) && runes[i] != '\'' {
-				current.WriteRune(runes[i])
-				i++
-			}
-		case '"':
-			i++
-			for i < len(runes) && runes[i] != '"' {
-				if runes[i] == '\\' && i+1 < len(runes) {
-					i++
-				}
-				current.WriteRune(runes[i])
-				i++
-			}
-		case '\\':
-			if i+1 < len(runes) {
-				i++
-				current.WriteRune(runes[i])
-			}
-		case '&', '|', ';', '(', ')':
-			flush()
-			pair := string(char)
-			if i+1 < len(runes) {
-				pair = string(char) + string(runes[i+1])
-			}
-			if pair == "&&" || pair == "||" || pair == ";;" {
-				tokens = append(tokens, pair)
-				i++
-			} else {
-				tokens = append(tokens, string(char))
-			}
-		default:
-			current.WriteRune(char)
-		}
-	}
-	flush()
 	return tokens
 }
 
-// Segments yields each command's words.
+// Segments yields each command's words, with a redirection's file name left out so it
+// isn't read as an argument.
 func Segments(tokens []string) [][]string {
 	var out [][]string
 	var segment []string
+	redirect := false
 	for _, token := range tokens {
 		if Operators[token] {
 			if len(segment) > 0 {
 				out = append(out, segment)
 			}
 			segment = nil
-		} else {
-			segment = append(segment, token)
+			redirect = redirects[token]
+			continue
 		}
+		if redirect {
+			redirect = false
+			continue
+		}
+		segment = append(segment, token)
 	}
 	if len(segment) > 0 {
 		out = append(out, segment)

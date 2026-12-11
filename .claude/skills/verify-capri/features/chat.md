@@ -7,6 +7,7 @@ A user can chat with the agent, see the tools it used and any failures, copy or 
 - `chat-create` starts a chat without a repository.
 - `chat-model` uses the model chosen under the new chat's message box, and shows it under the chat's message box, on the right, next to `Chat options`.
 - `chat-tool` shows a reply and its tool steps.
+- `chat-git-command` runs a git command through `run_github_command`: the tool adds credentials or the identity to the git invocations only, so redirects, globs, variables and `$(...)` in the rest of the command still work.
 - `chat-create-task` lets the agent create a task from the chat, with the same fields and checks as the task form, and refuses a field the form refuses.
 - `chat-read-tasks` lets the agent look up a task it set up: list the workspace's tasks, read one, list its runs, read a run and page its logs. All read-only, so a reply can't start, cancel, edit or delete a task.
 - `chat-confirm-task` asks for confirmation before the agent creates or edits a task, shows a summary of the action and fields, and only applies it when confirmed.
@@ -74,3 +75,4 @@ Steps:
 - `create_task` needs a model, and the stub sends `verify-model`, which the run's LLM server has. A model it doesn't have is accepted, since the form accepts one too, and the task fails when it runs; the step doesn't wait for the run.
 - A refused field comes back to the agent as an error rather than a `422`, so the chat shows the step's error, not a form message. The `create-task` step doesn't cover that path; `TestCreateTaskToolRefusesWhatTheAPIRefuses` in `backend-go/pkg/tasks/task_tools_test.go` does.
 - The confirmation prompt is only shown while the reply is running. After confirming or cancelling, the prompt disappears; the tool result is what shows whether it ran.
+- The stub never asks for a git command, so `chat-git-command` is only covered by `TestAddCredsLeavesTheRestOfTheCommandAsWritten` and `TestRunGithubCommandKeepsRedirectionsAndExpansionsWorking` in `backend-go/pkg/agent/tools/git_creds_test.go`, which run the real tool against `sh`. Report it as not verified live.
