@@ -6,15 +6,6 @@ import (
 	"strings"
 )
 
-// Shell operators separate commands or redirect output, and the newline ends a command.
-// They must stay unquoted so chaining and redirections work.
-var Operators = map[string]bool{
-	"&&": true, "||": true, ";;": true, "|&": true, ";": true, "|": true, "&": true,
-	"(": true, ")": true, "\n": true,
-	">": true, ">>": true, ">|": true, "&>": true, "&>>": true,
-	"<": true, "<<": true, "<<-": true, "<<<": true, ">&": true, "<&": true,
-}
-
 // Global git options that take a value as the next argument
 var gitValueOptions = map[string]bool{
 	"-c": true, "-C": true, "--git-dir": true, "--work-tree": true,
@@ -33,56 +24,8 @@ var deleteOptions = map[string]bool{
 	"--delete": true, "--mirror": true, "--prune": true, "--all": true, "--branches": true,
 }
 
-// Tokenize splits a shell command into words and operators, after quote removal.
-func Tokenize(command string) []string {
-	words := Words(command)
-	tokens := make([]string, 0, len(words))
-	for _, word := range words {
-		tokens = append(tokens, word.Value)
-	}
-	return tokens
-}
-
-// Segments yields each command's words, with a redirection's file name left out so it
-// isn't read as an argument.
-func Segments(tokens []string) [][]string {
-	var out [][]string
-	var segment []string
-	redirect := false
-	for _, token := range tokens {
-		if Operators[token] {
-			if len(segment) > 0 {
-				out = append(out, segment)
-			}
-			segment = nil
-			redirect = redirects[token]
-			continue
-		}
-		if redirect {
-			redirect = false
-			continue
-		}
-		segment = append(segment, token)
-	}
-	if len(segment) > 0 {
-		out = append(out, segment)
-	}
-	return out
-}
-
 // assignment matches the NAME=value words a shell reads before it runs the command.
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-
-// CommandStart returns the index of a segment's command name, stepping over the
-// NAME=value assignments a shell reads before it runs the command.
-func CommandStart(segment []string) int {
-	for i, token := range segment {
-		if !assignment.MatchString(token) {
-			return i
-		}
-	}
-	return len(segment)
-}
 
 // splitGit returns the config keys set with -c or --config-env, and the subcommand with
 // its arguments.
@@ -177,12 +120,23 @@ func pushProblem(args []string, protected func() []string) string {
 // RefusedPush returns why the command is refused, if any of its git commands
 // force-pushes, deletes remote refs, or pushes to a protected branch. protected is only
 // called for pushes, and may return an error.
+//
+// The command is read with the same scanner the shell is read with, so a git command is
+// found wherever the shell would run it: after an assignment or a keyword (`CI=1 ...`,
+// `if ...; then ...`, `! ...`), on a line after the first, or inside a `$(...)`. That is
+// also the scanner AddCreds reads, so the guard and the credentials cannot disagree
+// about which commands a string runs.
 func RefusedPush(command string, protected func() ([]string, error)) (string, error) {
-	for _, segment := range Segments(Tokenize(command)) {
-		// `CI=1 git push ...` runs git just as `git push ...` does, so a
-		// leading NAME=value is stepped over before the command's own name is read
-		args := segment[CommandStart(segment):]
-		if len(args) == 0 || args[0] != "git" {
+	for _, words := range Commands(Words(command)) {
+		// `CI=1 git push ...` and `if true; then git push ...; fi` run git just as
+		// `git push ...` does, so the assignments and keywords in front of a command's
+		// name are stepped over before it is read
+		start := WordsCommandStart(words)
+		if start == len(words) {
+			continue
+		}
+		args := Values(words[start:])
+		if args[0] != "git" {
 			continue
 		}
 		config, rest := splitGit(args)

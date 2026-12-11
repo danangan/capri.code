@@ -129,6 +129,34 @@ func TestRunGithubCommandRefusesPushesHiddenBehindAssignments(t *testing.T) {
 	}
 }
 
+// A keyword in front of a git command, or a command on a later line, runs the same push
+// as the bare one, so the guard refuses it and nothing runs.
+func TestRunGithubCommandRefusesPushesBehindKeywordsAndOnLaterLines(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	for _, command := range []string{
+		"if true; then git push --force origin main; fi",
+		"for i in 1; do git push origin main; done",
+		"while true; do git push --force origin main; break; done",
+		"{ git push --force origin main; }",
+		"! git push --force origin main",
+		"time git push --force origin main",
+		"cat <<EOF\nmessage\nEOF\ngit push origin main",
+		"if true; then git -c push.default=current push origin feature; fi",
+	} {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(out, "Refused:") {
+			t.Errorf("%q was not refused: %q", command, out)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Errorf("refused commands ran: %q", sandbox.commands)
+	}
+}
+
 func TestRunGithubCommandRunsGitBehindAssignmentsThatPushNowhere(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}

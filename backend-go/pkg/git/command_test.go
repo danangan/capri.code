@@ -29,6 +29,18 @@ func TestRefusedPush(t *testing.T) {
 		"CI=1 git -c push.default=current push origin feature",
 		"CI=1 FOO=bar git push --force origin main",
 		"CI=1 git push --force origin main && CI=1 git push origin main",
+		"if true; then git push --force origin main; fi",
+		"for i in 1; do git push origin main; done",
+		"while true; do git push --force origin main; break; done",
+		"{ git push --force origin main; }",
+		"! git push --force origin main",
+		"time git push --force origin main",
+		"if true; then git -c push.default=current push origin feature; fi",
+		"git status\ngit push --force origin main",
+		"git status\r\ngit push --force origin main",
+		"git status\n\ngit push origin main",
+		"cat <<EOF\nmessage\nEOF\ngit push --force origin main",
+		"echo $(git push --force origin main)",
 	}
 	for _, command := range refused {
 		if problem, err := RefusedPush(command, protected); err != nil || problem == "" {
@@ -45,6 +57,12 @@ func TestRefusedPush(t *testing.T) {
 		"FOO=1 git status",
 		"CI=1 git push origin feature",
 		"A=1 B=2 git push origin HEAD:capri/fix",
+		"if true; then git push origin HEAD:capri/fix; fi",
+		"{ git push origin feature; }",
+		"for f in *.go; do git add \"$f\"; done",
+		"time git status",
+		"git status\n git status",
+		"cat <<EOF\ngit push --force origin main\nEOF",
 	}
 	for _, command := range allowed {
 		if problem, err := RefusedPush(command, protected); err != nil || problem != "" {
@@ -165,7 +183,7 @@ func TestWordsDecodeANSIQuoting(t *testing.T) {
 		{`'\147it' log`, `\147it`},
 	}
 	for _, c := range quoted {
-		if got := Tokenize(c.command)[0]; got != c.want {
+		if got := Values(Words(c.command))[0]; got != c.want {
 			t.Errorf("%q read as %q, want %q", c.command, got, c.want)
 		}
 	}
