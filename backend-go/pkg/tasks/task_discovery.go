@@ -273,7 +273,7 @@ func (t *TaskDiscoveryTools) GetTaskRunLogs(runID string, limit, offset int, ord
 	if order != "asc" && order != "desc" {
 		return "", fmt.Errorf("order must be asc or desc")
 	}
-	page, err := t.TaskService.GetRunLogs(runID, limit, offset, order)
+	page, err := t.TaskService.GetRunLogs(runID, limit, offset, order, "")
 	if err != nil {
 		return "", err
 	}

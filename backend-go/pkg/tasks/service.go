@@ -441,7 +441,7 @@ func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextT
 func (s *TaskService) GetRunLogs(
 	runID string,
 	limit, offset int,
-	order string,
+	order, search string,
 ) (RunLogsPage, error) {
 	summary, err := s.RunStore.GetRunSummary(runID)
 	if err != nil {
@@ -450,7 +450,7 @@ func (s *TaskService) GetRunLogs(
 	if summary == nil {
 		return RunLogsPage{}, &TaskNotFoundError{}
 	}
-	page, err := s.RunStore.GetLogPage(runID, limit, offset, order)
+	page, err := s.RunStore.GetLogPage(runID, limit, offset, order, search)
 	if err != nil {
 		return RunLogsPage{}, err
 	}

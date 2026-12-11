@@ -71,7 +71,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		}
 	}
 
-	page, err := runStore.GetLogPage(runID, 2, 0, "asc")
+	page, err := runStore.GetLogPage(runID, 2, 0, "asc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		t.Fatalf("page = %+v, want the two oldest", page.Items)
 	}
 
-	last, err := runStore.GetLogPage(runID, 2, 2, "asc")
+	last, err := runStore.GetLogPage(runID, 2, 2, "asc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		t.Fatalf("last page = %+v, want only the newest", last.Items)
 	}
 
-	newest, err := runStore.GetLogPage(runID, 1, 0, "desc")
+	newest, err := runStore.GetLogPage(runID, 1, 0, "desc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,12 +107,28 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	empty, err := runStore.GetLogPage(otherRunID, 10, 0, "asc")
+	empty, err := runStore.GetLogPage(otherRunID, 10, 0, "asc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if empty.Total != 0 || len(empty.Items) != 0 {
 		t.Fatalf("another run's logs = %+v, want none", empty.Items)
+
+		matched, err := runStore.GetLogPage(runID, 10, 0, "asc", "SEC")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if matched.Total != 1 || len(matched.Items) != 1 || matched.Items[0]["content"] != "second" {
+			t.Fatalf("search = %+v (%d total), want only the matching log", matched.Items, matched.Total)
+		}
+
+		none, err := runStore.GetLogPage(runID, 10, 0, "asc", "missing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if none.Total != 0 || len(none.Items) != 0 {
+			t.Fatalf("missing search = %+v, want none", none.Items)
+		}
 	}
 }
 
