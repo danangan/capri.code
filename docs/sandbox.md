@@ -6,7 +6,7 @@ Here's the deal:
 
 - The VM only sees that session's folder under `~/.capri/sandbox` (`~/.capri-dev/sandbox` when running from source). Inside the VM it shows up at `/Users/capri/.capri/sandbox/<id>`, so your macOS username stays hidden. Your home folder stays out of reach.
 - Inside the VM the agent is root, so it can install whatever it needs.
-- When the run ends, the VM is stopped and thrown away. Chats keep their folder between replies, but get a new VM each time, so anything installed outside the folder disappears. Delete a chat and its folder goes with it.
+- When a task run ends, its VM is stopped and kept, so retrying the task starts where it left off instead of installing everything again. Unused VMs are tidied up after a day. A chat is different: it keeps its folder between replies but gets a new VM each time, so anything installed outside the folder disappears. Delete a chat and its folder goes with it.
 - The base image gets built the first time you need it, and again only when its template changes. The first run takes a while; later ones are quick.
 - Your GitHub token is passed to each git command, never saved to disk. Force-pushes and pushes to the default branch get refused.
 - The secrets you save under **Settings → Secrets** are in the environment of each command, without their values going to the model or into the command line. Turn the sandbox off and they're no longer set.
@@ -16,6 +16,8 @@ Here's the deal:
 You can switch the sandbox off in Settings. Just know that commands then run right on your Mac, as you, with access to everything you have. Only do this with repos and models you trust.
 
 ## Cleaning up
+
+The cleanup worker looks after this for you: it runs with the app and every hour deletes the VMs and folders nothing has touched for 24 hours, skipping chats and runs you still have.
 
 If something crashes, a VM or folder might get left behind. Run `go run ./cmd/capri cleanup-sandboxes` in `backend-go/` to see what's lying around, and add `--delete` to sweep it up. Details in [backend-go/README.md](../backend-go/README.md#sandbox-cleanup).
 

@@ -153,10 +153,15 @@ stateDiagram-v2
   creating --> ready: clone and start succeed
   creating --> failed: clone or start fails
   ready --> ready: run_command
-  ready --> deleted: work ends (Stop)
-  failed --> deleted: work ends (Stop)
+  ready --> stopped: a task run ends (Stop)
+  failed --> stopped: a task run ends (Stop)
+  ready --> deleted: a chat agent is retired (Discard)
+  failed --> deleted: a chat agent is retired (Discard)
   ready --> left: process killed
-  left --> deleted: next worker start (runs), chat delete, or cleanup-sandboxes
+  left --> stopped: next worker start (runs)
+  stopped --> ready: the run continues (Create starts it again)
+  stopped --> deleted: unused for 24 hours (cleanup worker), chat delete, or cleanup-sandboxes
+  left --> deleted: chat delete, or cleanup-sandboxes
   none --> [*]: work ends without a command
   deleted --> [*]
 ```
@@ -167,12 +172,13 @@ stateDiagram-v2
 | First command | Creates the workspace folder, gets the base VM (building it first if needed), clones it and starts the clone. One creation per context, even with parallel tool calls. `SandboxCreated` is set before creating, so a failed start is still cleaned up. | `EnsureSandbox` in [tools/sandbox.go](../backend-go/pkg/agent/tools/sandbox.go), `LimaSandboxProvider.Create` in [lima.go](../backend-go/pkg/sandbox/lima.go) |
 | Clone or start fails | The tool call returns the error. The VM is deleted when the work ends, like a ready one. | same |
 | Command | `limactl shell` in the running VM | `LimaSandboxProvider.RunCommand` |
-| Work ends | `limactl stop`, then always `limactl delete --force`. The workspace folder stays. No new VM can start for the context after. | `AgentContext.Close`, `LimaSandboxProvider.Stop` |
-| Task run ends (any status) | Its VM is deleted. A continued run gets a new VM with the same name. | `TaskAgent` closes its context; `TaskService.RecoverRuns` |
+| Work ends | `limactl stop`. The VM and the workspace folder stay. No new VM can start for the context after. | `AgentContext.Close`, `LimaSandboxProvider.Stop` |
+| Task run ends (any status) | Its VM is stopped and kept, so the run's data is still there for a retry or a run that continues. `Create` starts that VM again rather than cloning a new one. | `TaskAgent` closes its context with `RetainSandbox` |
 | Chat agent retired | Its VM is deleted: after a failed reply, an hour unused, a model or repo change, or the API stopping. The next reply starts a new one, and the workspace folder carries over. | `retire` in [chats/service.go](../backend-go/pkg/chats/service.go) |
 | Chat deleted | VM deleted in any state, then the workspace folder | `DeleteSandbox` in [provider.go](../backend-go/pkg/sandbox/provider.go) |
-| Worker or API killed before `Stop` finishes | The VM is left behind, possibly running. The next worker deletes interrupted and crashed runs' VMs before continuing them. A chat's is deleted with the chat. | `Worker.recoverRuns`, `DiscardSandbox` |
-| Left behind otherwise | `cleanup-sandboxes --delete` deletes VMs that are missing or stopped and unused for 24 hours, with their folders, skipping saved chats and unfinished runs. Nothing runs it automatically. | [cleanup.go](../backend-go/pkg/sandbox/cleanup.go) |
+| Worker or API killed before `Stop` finishes | The VM is left behind, possibly running. The next worker stops interrupted and crashed runs' VMs before continuing them, keeping them. A chat's is deleted with the chat. | `Worker.recoverRuns`, `StopSandbox` |
+| A task's VM stopped for 24 hours | The cleanup worker deletes it and its folder. It scans when it starts and then every hour, and skips saved chats and unfinished runs. | [cleanup.go](../backend-go/pkg/sandbox/cleanup.go), [worker/cleanup.go](../backend-go/pkg/worker/cleanup.go) |
+| Left behind otherwise | `cleanup-sandboxes --delete` deletes VMs that are missing or stopped and unused for 24 hours, with their folders, skipping saved chats and unfinished runs. | [cleanup.go](../backend-go/pkg/sandbox/cleanup.go) |
 
 ### Base VM
 

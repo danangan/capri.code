@@ -37,7 +37,7 @@ Paste a GitHub [personal access token](https://docs.github.com/en/authentication
 
 ### Sandbox
 
-It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. More in [sandbox.md](sandbox.md).
+It's on by default, and it should stay on. Each chat and task gets its own VM, so nothing the agent runs touches your files. The very first one builds the base image, so give it a few minutes. A finished task's VM sticks around for a day, so a retry doesn't start from scratch. More in [sandbox.md](sandbox.md).
 
 ### Secrets (optional)
 
