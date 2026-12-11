@@ -129,20 +129,47 @@ func TestRunGithubCommandRefusesPushesHiddenBehindAssignments(t *testing.T) {
 	}
 }
 
-// A keyword in front of a git command, or a command on a later line, runs the same push
-// as the bare one, so the guard refuses it and nothing runs.
-func TestRunGithubCommandRefusesPushesBehindKeywordsAndOnLaterLines(t *testing.T) {
+// A command on the next line runs as its own command, so a push there is refused like a
+// bare one. A heredoc leaves the same shape by accident: its body is data, and the
+// command written after it still runs.
+func TestRunGithubCommandRefusesPushesOnALaterLine(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	for command, want := range map[string]string{
+		"git status\ngit push --force origin main":                      "force-pushing",
+		"git status\r\ngit push --force origin main":                    "force-pushing",
+		"git status\ngit push origin main":                              "a push to main, the base or default branch",
+		"git status\ngit push origin :feature":                          "deleting remote branches or tags",
+		"git status\ngit -c push.default=current push origin f":         "setting push.default",
+		"git commit -F - <<EOF\nmsg\nEOF\ngit push --force origin main": "force-pushing",
+		"cat > msg.txt <<EOF\ngit is a word\nEOF\ngit push origin main": "a push to main, the base or default branch",
+	} {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(out, "Refused:") || !strings.Contains(out, want) {
+			t.Errorf("%q wasn't refused for %q: %q", command, want, out)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Errorf("refused commands ran: %q", sandbox.commands)
+	}
+}
+
+// A keyword in front of a git command does not change which command runs, so a push
+// written that way is refused like a bare one and nothing runs.
+func TestRunGithubCommandRefusesPushesBehindKeywords(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
 	for _, command := range []string{
-		"if true; then git push --force origin main; fi",
-		"for i in 1; do git push origin main; done",
-		"while true; do git push --force origin main; break; done",
-		"{ git push --force origin main; }",
-		"! git push --force origin main",
-		"time git push --force origin main",
-		"cat <<EOF\nmessage\nEOF\ngit push origin main",
-		"if true; then git -c push.default=current push origin feature; fi",
+		"if true; then git push --force origin f; fi",
+		"for i in 1; do git push --force origin f; done",
+		"while true; do git push --force origin f; break; done",
+		"{ git push --force origin f; }",
+		"! git push --force origin f",
+		"time git push --force origin f",
+		"if true; then git -c push.default=current push origin f; fi",
 	} {
 		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
 		if err != nil {

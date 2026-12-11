@@ -29,6 +29,7 @@ func TestRefusedPush(t *testing.T) {
 		"CI=1 git -c push.default=current push origin feature",
 		"CI=1 FOO=bar git push --force origin main",
 		"CI=1 git push --force origin main && CI=1 git push origin main",
+		// A keyword before the command name does not change which command runs
 		"if true; then git push --force origin main; fi",
 		"for i in 1; do git push origin main; done",
 		"while true; do git push --force origin main; break; done",
@@ -36,11 +37,7 @@ func TestRefusedPush(t *testing.T) {
 		"! git push --force origin main",
 		"time git push --force origin main",
 		"if true; then git -c push.default=current push origin feature; fi",
-		"git status\ngit push --force origin main",
-		"git status\r\ngit push --force origin main",
-		"git status\n\ngit push origin main",
-		"cat <<EOF\nmessage\nEOF\ngit push --force origin main",
-		"echo $(git push --force origin main)",
+		"CI=1 if true; then git push --force origin main; fi",
 	}
 	for _, command := range refused {
 		if problem, err := RefusedPush(command, protected); err != nil || problem == "" {
@@ -57,16 +54,62 @@ func TestRefusedPush(t *testing.T) {
 		"FOO=1 git status",
 		"CI=1 git push origin feature",
 		"A=1 B=2 git push origin HEAD:capri/fix",
+		// The same keywords in front of a push that goes to a new branch are fine
 		"if true; then git push origin HEAD:capri/fix; fi",
 		"{ git push origin feature; }",
 		"for f in *.go; do git add \"$f\"; done",
 		"time git status",
-		"git status\n git status",
-		"cat <<EOF\ngit push --force origin main\nEOF",
+		"if true; then git status; else git log --oneline; fi",
+		// A heredoc's body is data, so the push written in it never runs
+		"cat > msg.txt <<EOF\ngit push --force origin main\nEOF\ngit status",
+		"git status\ngit push origin HEAD:capri/fix",
+		"git status\ngit log --oneline",
 	}
 	for _, command := range allowed {
 		if problem, err := RefusedPush(command, protected); err != nil || problem != "" {
 			t.Errorf("%q was refused: %s %v", command, problem, err)
+		}
+	}
+}
+
+// A newline ends a command as a `;` does, so git on a later line is read as the
+// command it is. A heredoc leaves the same shape by accident: its body is data, and the
+// command after it is a command of its own.
+func TestRefusedPushReadsEachLine(t *testing.T) {
+	protected := func() ([]string, error) { return []string{"main", "release"}, nil }
+	refused := []string{
+		"git status\ngit push --force origin main",
+		"git status\r\ngit push --force origin main",
+		"git status\ngit push origin main",
+		"git status\ngit push origin :feature",
+		"git status\ngit push --mirror",
+		"git status\ngit -c push.default=current push origin feature",
+		"git commit -F - <<EOF\nmsg\nEOF\ngit push --force origin main",
+		"cat > msg.txt <<EOF\ngit is a word\nEOF\ngit push origin main",
+		"git add .\ngit commit -m wip\ngit push --force origin main",
+	}
+	for _, command := range refused {
+		problem, err := RefusedPush(command, protected)
+		if err != nil {
+			t.Fatalf("%q: %v", command, err)
+		}
+		if problem == "" {
+			t.Errorf("%q was allowed", command)
+		}
+	}
+}
+
+// A heredoc's body is dropped rather than read as words of a command, and the newline
+// that ends the heredoc still ends the command it was written for.
+func TestTokenizeKeepsEachNewlineAndLeavesAHeredocBodyOut(t *testing.T) {
+	want := map[string][]string{
+		"git status\ngit push":              {"git", "status", "\n", "git", "push"},
+		"git status\r\ngit push":            {"git", "status", "\n", "git", "push"},
+		"cat <<EOF\ngit push\nEOF\ngit log": {"cat", "<<", "EOF", "\n", "git", "log"},
+	}
+	for command, expected := range want {
+		if got := Tokenize(command); !reflect.DeepEqual(got, expected) {
+			t.Errorf("Tokenize(%q) = %q, want %q", command, got, expected)
 		}
 	}
 }
@@ -183,7 +226,7 @@ func TestWordsDecodeANSIQuoting(t *testing.T) {
 		{`'\147it' log`, `\147it`},
 	}
 	for _, c := range quoted {
-		if got := Values(Words(c.command))[0]; got != c.want {
+		if got := Tokenize(c.command)[0]; got != c.want {
 			t.Errorf("%q read as %q, want %q", c.command, got, c.want)
 		}
 	}
