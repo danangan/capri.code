@@ -23,7 +23,7 @@ Signing, notarization and GitHub releases live in [build/README.md](../build/REA
 
 ## Good to know
 
-- The worker runs as a launchd agent while the app is open. Quitting the app stops it, and a run in progress picks up where it left off next time you open capri. It naps when your Mac sleeps.
+- The worker runs as a launchd agent while the app is open. Quitting the app stops it, and a run in progress picks up where it left off next time you open Capri. It naps when your Mac sleeps.
 - The cleanup worker is its own launchd agent, started and stopped with the worker's. Every hour it deletes the VMs and folders of task runs and chats unused for 24 hours.
 - Schedules run at most once a minute. If your Mac was asleep when a run was due, it runs once when it wakes up, with no pile of catch-up runs.
 - Runs at once, if you want them: `Settings → General`'s **Tasks at once** sets how many, up to 10.
