@@ -18,6 +18,7 @@ import { DisableTaskButton } from './DisableTaskButton'
 import { RetryTaskButton } from './RetryTaskButton'
 import { RunList } from './RunList'
 import { StatusBadge } from './StatusBadge'
+import { TaskInstruction } from './TaskInstruction'
 import { TaskOptions } from './TaskOptions'
 
 const POLL_MS = 3000
@@ -175,12 +176,7 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
         </div>
       </header>
 
-      <div className="grid gap-1.5">
-        <h2 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Instruction</h2>
-        <p className="border-border border-l-2 pl-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {task.instruction}
-        </p>
-      </div>
+      <TaskInstruction key={task.id} instruction={task.instruction} />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Fact icon={<FolderGit2 />} label={task.repos.length > 1 ? 'Repositories' : 'Repository'}>
