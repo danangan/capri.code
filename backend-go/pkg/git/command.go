@@ -2,6 +2,7 @@ package git
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -104,6 +105,20 @@ func Segments(tokens []string) [][]string {
 	return out
 }
 
+// assignment matches the NAME=value words a shell reads before it runs the command.
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// CommandStart returns the index of a segment's command name, stepping over the
+// NAME=value assignments a shell reads before it runs the command.
+func CommandStart(segment []string) int {
+	for i, token := range segment {
+		if !assignment.MatchString(token) {
+			return i
+		}
+	}
+	return len(segment)
+}
+
 // splitGit returns the config keys set with -c or --config-env, and the subcommand with
 // its arguments.
 func splitGit(args []string) ([]string, []string) {
@@ -198,7 +213,10 @@ func pushProblem(args []string, protected func() []string) string {
 // force-pushes, deletes remote refs, or pushes to a protected branch. protected is only
 // called for pushes, and may return an error.
 func RefusedPush(command string, protected func() ([]string, error)) (string, error) {
-	for _, args := range Segments(Tokenize(command)) {
+	for _, segment := range Segments(Tokenize(command)) {
+		// `CI=1 git push ...` runs git just as `git push ...` does, so a
+		// leading NAME=value is stepped over before the command's own name is read
+		args := segment[CommandStart(segment):]
 		if len(args) == 0 || args[0] != "git" {
 			continue
 		}
