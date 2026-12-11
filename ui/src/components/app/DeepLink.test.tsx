@@ -77,6 +77,25 @@ describe('DeepLink', () => {
     expect(window.location.hash).toBe('')
   })
 
+  it('says so when a link has a malformed percent-escape, instead of throwing', async () => {
+    render(<DeepLink />)
+    await waitFor(() => expect(onOpenUrl).toHaveBeenCalled())
+
+    // A stray `%` makes `decodeURIComponent` throw, which used to blank the whole window
+    openUrl('capri://task/%E0%A4%A')
+    expect(await screen.findByText("Capri can't open that link")).toBeVisible()
+    expect(window.location.hash).toBe('')
+  })
+
+  it('opens a link whose escape is valid, as it always has', async () => {
+    render(<DeepLink />)
+    await waitFor(() => expect(onOpenUrl).toHaveBeenCalled())
+
+    openUrl('capri://task/task%2F1')
+    await waitFor(() => expect(window.location.hash).toBe('#/tasks/task%2F1'))
+    expect(screen.queryByText("Capri can't open that link")).toBeNull()
+  })
+
   it('opens without the shell, as in a browser, and stays quiet', async () => {
     getCurrent.mockRejectedValueOnce(new Error('no shell'))
     onOpenUrl.mockRejectedValueOnce(new Error('no shell'))

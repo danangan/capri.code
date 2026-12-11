@@ -153,8 +153,9 @@ export function Steps() {
             A <code className="font-mono text-xs">capri://task/&lt;id&gt;</code>,{' '}
             <code className="font-mono text-xs">capri://run/&lt;id&gt;</code> or{' '}
             <code className="font-mono text-xs">capri://chat/&lt;id&gt;</code> link opens its page
-            from anywhere, such as a note to yourself or a comment on an issue. From the task page
-            you can:
+            from anywhere, such as a note to yourself or a comment on an issue. A link that got cut
+            off on the way gets a note saying Capri can&apos;t open it, not a blank window. From the
+            task page you can:
           </p>
           <ul className="text-muted-foreground mt-3 grid gap-2 text-sm leading-6">
             <li>
