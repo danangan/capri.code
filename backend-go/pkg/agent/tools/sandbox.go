@@ -48,7 +48,7 @@ func RunCommand() agent.ToolBinding {
 			Type: "function",
 			Function: llm.ToolFunction{
 				Name:        "run_command",
-				Description: "Run a shell command in the sandbox and return its exit code and output. The first command starts the sandbox, which can take a while, so only use it to edit files, run code or tests, or search many files.",
+				Description: "Run a shell command in the sandbox and return its exit code and output. Commands that mention git are refused: use run_github_command for git. The first command starts the sandbox, which can take a while, so only use it to edit files, run code or tests, or search many files.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -59,10 +59,15 @@ func RunCommand() agent.ToolBinding {
 			},
 		},
 		Run: func(ctx context.Context, toolContext *agent.AgentContext, args map[string]any) (string, error) {
+			command := stringArg(args, "command")
+			// So every commit goes through run_github_command, which authors it as Capri
+			if MentionsGit(command) {
+				return "Refused: run git commands with run_github_command, not run_command", nil
+			}
 			if err := EnsureSandbox(toolContext); err != nil {
 				return "", err
 			}
-			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, stringArg(args, "command"))
+			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command)
 			return FormatResult(result), nil
 		},
 	}

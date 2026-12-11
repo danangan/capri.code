@@ -244,3 +244,15 @@ func RefusedPush(command string, protected func() ([]string, error)) (string, er
 	}
 	return "", nil
 }
+
+// WithIdentity runs a `git ...` argv under env with the author and committer set.
+// Git's GIT_AUTHOR_* and GIT_COMMITTER_* variables beat user.name and user.email from
+// any config or -c option, so the command can't commit as anyone else.
+func WithIdentity(name, email string, args []string) []string {
+	out := []string{
+		"env",
+		"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email,
+		"GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email,
+	}
+	return append(out, args...)
+}

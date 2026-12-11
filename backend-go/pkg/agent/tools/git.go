@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
@@ -21,12 +22,12 @@ func AddCreds(command string, auth func([]string) ([]string, error)) (string, er
 			return nil
 		}
 		args := segment
-		if segment[0] == "git" {
-			withCreds, err := auth(segment)
+		if start := commandStart(segment); start < len(segment) && segment[start] == "git" {
+			withCreds, err := auth(segment[start:])
 			if err != nil {
 				return err
 			}
-			args = withCreds
+			args = append(append([]string{}, segment[:start]...), withCreds...)
 		}
 		quoted := make([]string, 0, len(args))
 		for _, arg := range args {
@@ -50,6 +51,62 @@ func AddCreds(command string, auth func([]string) ([]string, error)) (string, er
 		return "", err
 	}
 	return strings.Join(out, " "), nil
+}
+
+// commandStart skips the NAME=value assignments before a command's name.
+func commandStart(segment []string) int {
+	for i, token := range segment {
+		if !assignment.MatchString(token) {
+			return i
+		}
+	}
+	return len(segment)
+}
+
+var (
+	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	// git as a word, but not .git, .github or my-git
+	gitWord = regexp.MustCompile(`(^|[^\w.-])git(\W|$)`)
+)
+
+// MentionsGit reports whether a shell command may run git.
+func MentionsGit(command string) bool {
+	return gitWord.MatchString(command)
+}
+
+// identityRefusal refuses what could commit as someone other than Capri: --author, and
+// git run any way but directly, such as sudo git, /usr/bin/git or bash -c "git ...".
+func identityRefusal(command string) string {
+	var segment []string
+	check := func() string {
+		defer func() { segment = nil }()
+		if len(segment) == 0 {
+			return ""
+		}
+		rest := segment[commandStart(segment):]
+		if len(rest) > 0 && rest[0] == "git" {
+			for _, arg := range rest[1:] {
+				if arg == "--author" || strings.HasPrefix(arg, "--author=") {
+					return "Refused: commits are authored as Capri, so don't pass --author"
+				}
+			}
+			return ""
+		}
+		if MentionsGit(strings.Join(segment, " ")) {
+			return "Refused: start each git command with git, not through another command or path"
+		}
+		return ""
+	}
+	for _, token := range git.Tokenize(command) {
+		if git.Operators[token] {
+			if problem := check(); problem != "" {
+				return problem
+			}
+			continue
+		}
+		segment = append(segment, token)
+	}
+	return check()
 }
 
 func shellQuote(value string) string {
@@ -122,13 +179,17 @@ func RunGithubCommand() agent.ToolBinding {
 			if repo == "" || repo == "null" {
 				repo = toolContext.Repo
 			}
+			if problem := identityRefusal(command); problem != "" {
+				return problem, nil
+			}
 			if problem := refusal(toolContext, command, repo); problem != "" {
 				return problem, nil
 			}
 			if err := EnsureSandbox(toolContext); err != nil {
 				return "", err
 			}
-			// Every commit is authored as Capri, so the agent never sets an identity of its own
+			// Every commit is authored as Capri: the identity is set in the environment, which
+			// beats any user.name or user.email the agent sets
 			rewrite := func(args []string) ([]string, error) {
 				return toolContext.GitHelper.IdentityCommand(args), nil
 			}

@@ -41,15 +41,13 @@ func CheckAPIURL(rawURL string) error {
 
 // GitHubHelper implements the git helper protocol with a personal access token.
 type GitHubHelper struct {
-	GetConfig  func() (settings.GitHubConfig, error)
-	AuthorArgs []string
+	GetConfig   func() (settings.GitHubConfig, error)
+	AuthorName  string
+	AuthorEmail string
 }
 
 func NewGitHubHelper(getConfig func() (settings.GitHubConfig, error), authorName, authorEmail string) *GitHubHelper {
-	return &GitHubHelper{
-		GetConfig:  getConfig,
-		AuthorArgs: []string{"-c", "user.name=" + authorName, "-c", "user.email=" + authorEmail},
-	}
+	return &GitHubHelper{GetConfig: getConfig, AuthorName: authorName, AuthorEmail: authorEmail}
 }
 
 func (h *GitHubHelper) Token() (string, error) {
@@ -144,8 +142,7 @@ func (h *GitHubHelper) ListRepositories() ([]Repository, error) {
 
 // IdentityCommand adds the author identity to a `git ...` argv.
 func (h *GitHubHelper) IdentityCommand(args []string) []string {
-	out := append([]string{args[0]}, h.AuthorArgs...)
-	return append(out, args[1:]...)
+	return WithIdentity(h.AuthorName, h.AuthorEmail, args)
 }
 
 // AuthCommand adds credentials and author identity to a `git ...` argv.
@@ -155,9 +152,8 @@ func (h *GitHubHelper) AuthCommand(args []string) ([]string, error) {
 		return nil, err
 	}
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-	withIdentity := h.IdentityCommand(args)
-	out := []string{withIdentity[0], "-c", "http.https://github.com/.extraheader=AUTHORIZATION: basic " + basic}
-	return append(out, withIdentity[1:]...), nil
+	withAuth := append([]string{args[0], "-c", "http.https://github.com/.extraheader=AUTHORIZATION: basic " + basic}, args[1:]...)
+	return h.IdentityCommand(withAuth), nil
 }
 
 func (h *GitHubHelper) Request(method, rawURL string, payload any) (any, error) {

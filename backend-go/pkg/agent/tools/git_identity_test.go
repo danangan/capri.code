@@ -1,0 +1,129 @@
+package tools
+
+import (
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/git"
+	"github.com/danangan/capri/backend-go/pkg/settings"
+)
+
+const (
+	capriName  = "Capri"
+	capriEmail = "367173893+capri-codefactory@users.noreply.github.com"
+)
+
+func capriHelper() *git.GitHubHelper {
+	return git.NewGitHubHelper(func() (settings.GitHubConfig, error) {
+		return settings.GitHubConfig{APIToken: "token"}, nil
+	}, capriName, capriEmail)
+}
+
+// shellSandbox runs commands with sh in a folder, like the sandbox does.
+type shellSandbox struct{ dir string }
+
+func (*shellSandbox) Instructions() string { return "" }
+func (*shellSandbox) Create(string) error  { return nil }
+func (*shellSandbox) Stop(string) error    { return nil }
+func (s *shellSandbox) RunCommand(_ context.Context, _ string, command string) agent.CommandResult {
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Dir = s.dir
+	output, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		code = 1
+	}
+	return agent.CommandResult{ReturnCode: code, Stdout: string(output)}
+}
+
+func TestCommitsAreAuthoredAsCapriWhateverIdentityTheCommandSets(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git isn't installed")
+	}
+	sandbox := &shellSandbox{dir: t.TempDir()}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: capriHelper(), SandboxProvider: sandbox}
+	run := func(command string) string {
+		t.Helper()
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("git init -q")
+	commits := []string{
+		"git commit -q --allow-empty -m plain",
+		"git -c user.name=agent -c user.email=agent@example.com commit -q --allow-empty -m with-c",
+		"git config user.name agent && git config user.email agent@example.com && git commit -q --allow-empty -m with-config",
+		"GIT_AUTHOR_NAME=agent GIT_AUTHOR_EMAIL=agent@example.com GIT_COMMITTER_EMAIL=agent@example.com git commit -q --allow-empty -m with-env",
+	}
+	for _, command := range commits {
+		run(command)
+	}
+	log := run("git log --format=%an/%ae/%cn/%ce")
+	want := strings.Join([]string{capriName, capriEmail, capriName, capriEmail}, "/")
+	if count := strings.Count(log, want); count != len(commits) {
+		t.Fatalf("want %d commits by %s, got:\n%s", len(commits), want, log)
+	}
+}
+
+func TestRunGithubCommandRefusesOtherIdentities(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: capriHelper(), SandboxProvider: sandbox}
+	for _, command := range []string{
+		"git commit --author='Agent <agent@example.com>' -m fix",
+		"git commit --author 'Agent <agent@example.com>' -m fix",
+		"sudo git commit -m fix",
+		"/usr/bin/git commit -m fix",
+		`git add . && bash -c "git commit -m fix"`,
+	} {
+		out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(out, "Refused:") {
+			t.Errorf("%q wasn't refused: %q", command, out)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Errorf("refused commands ran: %q", sandbox.commands)
+	}
+}
+
+func TestRunCommandRefusesGit(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", SandboxProvider: sandbox}
+	refused := []string{
+		"git commit -m fix",
+		"cd repo && git status",
+		"GIT_AUTHOR_NAME=x git commit -m fix",
+		`bash -c "git push"`,
+		"/usr/bin/git log",
+		"(git log)",
+	}
+	allowed := []string{
+		"ls .git",
+		"cat .gitignore",
+		"ls .github/workflows",
+		"go test ./...",
+		"grep -r digit .",
+	}
+	for _, command := range refused {
+		out, _ := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if !strings.Contains(out, "run_github_command") {
+			t.Errorf("%q wasn't refused: %q", command, out)
+		}
+	}
+	if len(sandbox.commands) != 0 {
+		t.Fatalf("refused commands ran: %q", sandbox.commands)
+	}
+	for _, command := range allowed {
+		out, _ := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if strings.HasPrefix(out, "Refused:") {
+			t.Errorf("%q was refused", command)
+		}
+	}
+}

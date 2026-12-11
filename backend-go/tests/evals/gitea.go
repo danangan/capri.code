@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	gitcmd "github.com/danangan/capri/backend-go/pkg/git"
 )
 
 const (
@@ -235,8 +237,7 @@ type GiteaHelper struct {
 }
 
 func (h GiteaHelper) IdentityCommand(args []string) []string {
-	out := []string{args[0], "-c", "user.name=capri", "-c", "user.email=capri@localhost"}
-	return append(out, args[1:]...)
+	return gitcmd.WithIdentity("capri", "capri@localhost", args)
 }
 
 func (h GiteaHelper) AuthCommand(args []string) ([]string, error) {
@@ -249,7 +250,7 @@ func (h GiteaHelper) AuthCommand(args []string) ([]string, error) {
 		args[0],
 		"-c", fmt.Sprintf("http.%s/.extraheader=AUTHORIZATION: basic %s", h.Gitea.LimaURL(), basic),
 	}
-	return append(auth, h.IdentityCommand(args)[1:]...), nil
+	return h.IdentityCommand(append(auth, args[1:]...)), nil
 }
 
 func (h GiteaHelper) Request(method, url string, payload any) (any, error) {

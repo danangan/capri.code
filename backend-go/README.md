@@ -33,6 +33,8 @@ Prompts are under [pkg/agent/prompts](pkg/agent/prompts), embedded at build time
 
 Settings takes a personal access token: a classic token with the `repo` scope, or a fine-grained token with Contents, Pull requests and Issues write access to the repositories it should use. It's used for both the REST API and `git` over HTTPS, and is stored encrypted like the other secrets.
 
+Agent commits are authored as `GH_AUTHOR_NAME` <`GH_AUTHOR_EMAIL`> (`Capri`, the `capri-codefactory` account, by default). The identity is set in the environment of each git command, so a repository's `user.name` or `user.email` can't override it.
+
 ## Tests
 
 ```sh
