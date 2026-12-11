@@ -1,6 +1,9 @@
 package git
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Word is one word or operator of a shell command, with the text it was written as.
 type Word struct {
@@ -240,6 +243,13 @@ func scanWord(command string, start int) (Word, int) {
 			value.WriteString("`" + inner + "`")
 			substs = append(substs, Span{Start: at + 1, End: at + 1 + len(inner)})
 			i = next + 1
+		case char == '$' && strings.HasPrefix(command[i:], "$'"):
+			// ANSI-C quoting decodes its escapes before the shell runs the word, so
+			// $'\147it' is the name it spells
+			quoted, next := ansiC(command, i+2)
+			text.WriteString(command[i:next])
+			value.WriteString(quoted)
+			i = next
 		case char == '$' && strings.HasPrefix(command[i:], "${"):
 			next := brace(command, i+1)
 			text.WriteString(command[i:next])
@@ -252,6 +262,83 @@ func scanWord(command string, start int) (Word, int) {
 		}
 	}
 	return Word{Text: text.String(), Value: value.String(), Substs: substs}, i
+}
+
+// ansiC decodes the escapes of the $'...' quoting whose first quote is at start, and
+// returns what the shell reads and the index after the closing quote.
+func ansiC(command string, start int) (string, int) {
+	var out strings.Builder
+	for i := start; i < len(command); i++ {
+		switch command[i] {
+		case '\'':
+			return out.String(), i + 1
+		case '\\':
+			if i+1 >= len(command) {
+				return out.String(), i + 1
+			}
+			decoded, width := ansiCEscape(command[i+1:])
+			out.WriteString(decoded)
+			i += width
+		default:
+			out.WriteByte(command[i])
+		}
+	}
+	return out.String(), len(command)
+}
+
+// ansiCEscape decodes the escape that follows a backslash inside $'...'.
+func ansiCEscape(rest string) (string, int) {
+	if rest[0] >= '0' && rest[0] <= '7' {
+		value, width := 0, 0
+		for width < 3 && width < len(rest) && rest[width] >= '0' && rest[width] <= '7' {
+			value = value*8 + int(rest[width]-'0')
+			width++
+		}
+		return string(rune(value)), width
+	}
+	width := 0
+	switch rest[0] {
+	case 'x':
+		width = 2
+	case 'u':
+		width = 4
+	case 'U':
+		width = 8
+	}
+	if width > 0 {
+		value, read := 0, 1
+		for read <= width && read < len(rest) {
+			digit := strings.IndexRune("0123456789abcdef", unicode.ToLower(rune(rest[read])))
+			if digit < 0 {
+				break
+			}
+			value = value*16 + digit
+			read++
+		}
+		if read == 1 {
+			return rest[:1], 1
+		}
+		return string(rune(value)), read
+	}
+	switch rest[0] {
+	case 'a':
+		return "\a", 1
+	case 'b':
+		return "\b", 1
+	case 'e', 'E':
+		return "\x1b", 1
+	case 'f':
+		return "\f", 1
+	case 'n':
+		return "\n", 1
+	case 'r':
+		return "\r", 1
+	case 't':
+		return "\t", 1
+	case 'v':
+		return "\v", 1
+	}
+	return rest[:1], 1
 }
 
 // substitution returns the command inside the $( whose ( is at open, and the index of its

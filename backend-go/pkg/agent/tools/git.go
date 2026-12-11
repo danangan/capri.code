@@ -91,9 +91,52 @@ func quoteAll(args []string) []string {
 // git as a word, but not .git, .github or my-git
 var gitWord = regexp.MustCompile(`(^|[^\w.-])git(\W|$)`)
 
-// MentionsGit reports whether a shell command may run git.
+// MentionsGit reports whether a shell command may run git, however its name is
+// spelled. A quote or a backslash between two letters is something the shell takes out
+// before it runs the word, so it reads the words the shell will and not the raw text:
+// `g"i"t` and `'g'it` are `git`, which the raw text doesn't show.
 func MentionsGit(command string) bool {
-	return gitWord.MatchString(command)
+	return mentionsGit(shellWords(command))
+}
+
+// shellWords returns a command's words as the shell reads them, which is what a
+// command actually runs: quotes and escapes are taken out, and each `$(...)` stays
+// in its word.
+func shellWords(command string) []string {
+	var words []string
+	for _, word := range git.Words(command) {
+		if word.Operator || word.Raw {
+			words = append(words, word.Text)
+			continue
+		}
+		words = append(words, word.Value)
+	}
+	return words
+}
+
+// nestedReadings is how many times a command's words are read again. Each reading takes
+// out one layer of quoting, so a name nested deeper than this is refused rather than
+// let through.
+const nestedReadings = 5
+
+// mentionsGit is MentionsGit for words already read off a command.
+//
+// A word can hold a command of its own, which the shell runs with another layer of
+// quoting taken out, as in `bash -c "g'i't push"`. The words are therefore read again
+// as a command, until reading them changes nothing.
+func mentionsGit(words []string) bool {
+	joined := strings.Join(words, " ")
+	for round := 0; round < nestedReadings; round++ {
+		if gitWord.MatchString(joined) {
+			return true
+		}
+		again := strings.Join(shellWords(joined), " ")
+		if again == joined {
+			return false
+		}
+		joined = again
+	}
+	return true
 }
 
 // identityRefusal refuses what could commit as someone other than Capri: --author, and
@@ -120,7 +163,7 @@ func identityRefusal(command string) string {
 		for _, word := range words {
 			plain = append(plain, word.Plain())
 		}
-		if MentionsGit(strings.Join(plain, " ")) {
+		if mentionsGit(plain) {
 			return "Refused: start each git command with git, not through another command or path"
 		}
 	}
