@@ -333,7 +333,7 @@ func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 		return nil, err
 	}
 	if task == nil {
-		return nil, &TaskNotFoundError{}
+		return nil, &RunNotFoundError{}
 	}
 	return task, nil
 }
@@ -448,7 +448,7 @@ func (s *TaskService) GetRunLogs(
 		return RunLogsPage{}, err
 	}
 	if summary == nil {
-		return RunLogsPage{}, &TaskNotFoundError{}
+		return RunLogsPage{}, &RunNotFoundError{}
 	}
 	page, err := s.RunStore.GetLogPage(runID, limit, offset, order, search)
 	if err != nil {
@@ -464,7 +464,7 @@ func (s *TaskService) SearchRunLogs(runID string, text string, limit, offset int
 		return RunLogsPage{}, err
 	}
 	if summary == nil {
-		return RunLogsPage{}, &TaskNotFoundError{}
+		return RunLogsPage{}, &RunNotFoundError{}
 	}
 	page, err := s.RunStore.SearchLogs(runID, text, limit, offset)
 	if err != nil {
@@ -509,7 +509,7 @@ func (s *TaskService) GetLatestRunLog(runID string) (map[string]any, error) {
 		return nil, err
 	}
 	if run == nil {
-		return nil, &TaskNotFoundError{}
+		return nil, &RunNotFoundError{}
 	}
 	return s.RunStore.GetLatestLog(runID)
 }
