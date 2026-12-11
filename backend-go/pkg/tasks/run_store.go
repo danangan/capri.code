@@ -210,8 +210,9 @@ func (s *RunStore) GetLogPage(
 		direction = "DESC"
 	}
 	query := s.DB.Model(&Log{}).Where("run_id = ?", runID)
-	if search != "" {
-		query = query.Where("instr(lower(log), lower(?)) > 0", search)
+	trimmed := strings.TrimSpace(search)
+	if trimmed != "" {
+		query = query.Where("instr(lower(log), lower(?)) > 0", trimmed)
 	}
 	rows, err := db.GetPage[Log](query, "id "+direction, limit, offset)
 	page := db.Page[map[string]any]{Items: []map[string]any{}, Total: rows.Total}

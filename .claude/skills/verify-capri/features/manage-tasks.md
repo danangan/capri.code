@@ -11,7 +11,7 @@ A user can follow a task's progress, read its result and logs, see its details a
 - `task-status` shows each status with its own icon in the sidebar, which changes as soon as the task's page does.
 - `task-logs` shows what the agent did, and can expand or collapse all of it.
 - `task-run-page` shows a run on its own page, at `#/tasks/{task}/runs/{run}`: its status, model, start time, elapsed time, run ID and token usage, then its result or error, or its activity while it's still going, and the task it belongs to. Its link opens that run after a reload, rather than the task page or the list.
-- `task-logs-page` shows a run's logs on their own page, at `#/tasks/{task}/runs/{run}/logs`, 10 at a time, oldest first unless `Newest first` is chosen, with `Back` to the task. A search box filters the logs by text across the whole run (case-insensitively), shows how many match, and clearing it shows the full list again.
+- `task-logs-page` shows a run's logs on their own page, at `#/tasks/{task}/runs/{run}/logs`, 10 at a time, oldest first unless `Newest first` is chosen, with `Back` to the task. A search box filters the logs by text across the whole run (case-insensitively), shows how many match, and clearing it or entering only whitespace shows the full list again.
 - `task-results` shows the result or error of each run on the page, without choosing it.
 - `task-runs` filters runs by status, sorts them by date, and pages them 10 at a time.
 - `task-fail` shows why a run failed.

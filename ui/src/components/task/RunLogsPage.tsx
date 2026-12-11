@@ -37,6 +37,7 @@ interface Props {
 export function RunLogsPage({ taskId, runId }: Props) {
   const [order, setOrder] = useState<'asc' | 'desc'>('asc')
   const [search, setSearch] = useState('')
+  const activeSearch = search.trim()
 
   return (
     <PageLayout
@@ -71,8 +72,8 @@ export function RunLogsPage({ taskId, runId }: Props) {
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      {/* Keyed by the order and search, so changing them starts again from the first page */}
-      <RunLogPages key={order + '\0' + search} runId={runId} order={order} search={search} />
+      {/* Keyed by the order and active search, so changing them starts again from the first page */}
+      <RunLogPages key={order + '\0' + activeSearch} runId={runId} order={order} search={activeSearch} />
     </PageLayout>
   )
 }
