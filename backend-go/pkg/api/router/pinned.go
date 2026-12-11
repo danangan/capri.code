@@ -36,12 +36,12 @@ func CreatePinnedRouter(chatStore *chats.ChatStore, taskStore *tasks.TaskStore) 
 			switch item.Kind {
 			case "chat":
 				if err := chatStore.SetPinnedAt(item.ID, when); err != nil {
-					WriteError(w, http.StatusInternalServerError, err.Error())
+					WriteInternalError(w, request, err)
 					return
 				}
 			case "task":
 				if err := taskStore.SetPinnedAt(item.ID, when); err != nil {
-					WriteError(w, http.StatusInternalServerError, err.Error())
+					WriteInternalError(w, request, err)
 					return
 				}
 			default:

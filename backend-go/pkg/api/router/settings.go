@@ -114,7 +114,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 				WriteError(w, http.StatusUnprocessableEntity, settingsError.Message)
 				return
 			}
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -139,7 +139,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 				WriteError(w, http.StatusUnprocessableEntity, settingsError.Message)
 				return
 			}
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -151,7 +151,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			return
 		}
 		if err := service.UpdateSandbox(settings.SandboxConfig{Enabled: body.Enabled}); err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -167,7 +167,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 				WriteValidation(w, settingsError.Message)
 				return
 			}
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -179,7 +179,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			return
 		}
 		if err := service.UpdateUpdater(settings.UpdaterConfig{Enabled: body.Enabled}); err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -191,7 +191,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			return
 		}
 		if err := service.UpdateQuitWarning(settings.QuitWarningConfig{Disabled: body.Disabled}); err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -200,7 +200,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 	r.Handle(http.MethodPost, "/config/updater/check", func(w http.ResponseWriter, request *http.Request, params Params) {
 		check, err := service.CheckUpdater()
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, map[string]bool{"check": check})
@@ -229,7 +229,7 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 			windows[model] = window
 		}
 		if err := service.UpdateAgent(settings.AgentConfig{DefaultModel: body.DefaultModel, ContextWindows: windows}); err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

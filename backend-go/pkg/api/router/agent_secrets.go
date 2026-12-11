@@ -31,7 +31,7 @@ func CreateAgentSecretRouter(service *agent_secret.AgentSecretService) *Router {
 	r.Handle(http.MethodGet, "/secrets", func(w http.ResponseWriter, request *http.Request, params Params) {
 		secrets, err := service.ListSecrets()
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, secrets)
@@ -55,7 +55,7 @@ func CreateAgentSecretRouter(service *agent_secret.AgentSecretService) *Router {
 			Name: secret.Name, Description: secret.Description, Value: value,
 		})
 		if err != nil {
-			writeAgentSecretError(w, err)
+			writeAgentSecretError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusCreated, created)
@@ -81,7 +81,7 @@ func CreateAgentSecretRouter(service *agent_secret.AgentSecretService) *Router {
 		}
 		updated, err := service.Update(params["secret_id"], update)
 		if err != nil {
-			writeAgentSecretError(w, err)
+			writeAgentSecretError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, updated)
@@ -89,7 +89,7 @@ func CreateAgentSecretRouter(service *agent_secret.AgentSecretService) *Router {
 
 	r.Handle(http.MethodDelete, "/secrets/{secret_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		if err := service.Delete(params["secret_id"]); err != nil {
-			writeAgentSecretError(w, err)
+			writeAgentSecretError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -116,14 +116,14 @@ func parseAgentSecret(w http.ResponseWriter, rawName, rawDescription string) (ch
 	return checkedSecret{Name: name, Description: description}, true
 }
 
-func writeAgentSecretError(w http.ResponseWriter, err error) {
+func writeAgentSecretError(w http.ResponseWriter, request *http.Request, err error) {
 	switch err.(type) {
 	case *agent_secret.AgentSecretNotFoundError:
 		WriteError(w, http.StatusNotFound, "Secret not found")
 	case *agent_secret.DuplicateNameError:
 		WriteError(w, http.StatusConflict, "Another secret has this name")
 	default:
-		WriteError(w, http.StatusInternalServerError, err.Error())
+		WriteInternalError(w, request, err)
 	}
 }
 
