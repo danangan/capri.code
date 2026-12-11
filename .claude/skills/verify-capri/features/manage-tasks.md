@@ -15,7 +15,7 @@ A user can follow a task's progress, read its result and logs, see its details a
 - `task-fail` shows why a run failed.
 - `task-cancel` stops a run after confirmation.
 - `task-cancel-pending` takes a task out of the queue. It goes back to its latest run's status, or is cancelled if it never ran.
-- `task-retry` puts a failed or cancelled task back in the queue. For a successful one, the button is `Run again`.
+- `task-retry` puts a failed or cancelled task back in the queue. For a successful one, the button is `Run again`. A retried task starts with the folders its earlier runs left, which are kept for a day rather than deleted.
 - `edit-task` changes a task's title, instruction, model, repositories, timeout, system prompt and schedule in the create form. The next run uses them. `Save changes` is disabled until something changes, and `Cancel` keeps the task as it was.
 - `task-schedule` shows a task's schedule and next run. The summary line also shows the next run for a scheduled task.
 - `task-disable` stops a scheduled task from running. It shows `Disabled` and `Enable`, and hides `Next run` and `Retry` or `Run again`. `Enable` schedules the next run from now.
@@ -78,4 +78,5 @@ Steps:
 - In development, React requests the repositories twice when the form opens, so `v respond` is used twice.
 - A run's logs page shows `Previous` and `Next` only with more than 10 logs, and the stub's longest run has 7, so its paging is checked with the API instead. The `[calc]` run's 5 logs fit on one page.
 - `v db` uses the current table names. After a data model change, run `v db "SELECT sql FROM sqlite_master"`.
-- This doesn't cover a scheduled run starting by itself, editing a task while it runs, cancelling a scheduled task's run (its schedule continues; `Disable` stops it), a disabled task being skipped when it's due, more than 10 runs, Git, pull requests or VMs. Cancelling doesn't prove that a VM is deleted.
+- This doesn't cover a scheduled run starting by itself, editing a task while it runs, cancelling a scheduled task's run (its schedule continues; `Disable` stops it), a disabled task being skipped when it's due, more than 10 runs, Git or pull requests. Cancelling doesn't prove that a VM is stopped.
+- The stub never makes a sandbox, so this doesn't check that a finished run keeps its VM, or that the cleanup worker deletes it after 24 hours unused. `TestATasksSandboxIsStoppedAndKept` in `backend-go/pkg/agent/context_test.go`, `TestRecoveryStopsTheSandboxInsteadOfDeletingIt` in `backend-go/pkg/worker/recover_test.go`, `TestCleanupWorker*` in `backend-go/pkg/worker/cleanup_test.go` and `TestOnlyUnusedStoppedSandboxesAreStale` in `backend-go/pkg/sandbox/cleanup_test.go` cover it. Report it as not verified live.

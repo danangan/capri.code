@@ -17,6 +17,7 @@ CAPRI_API_TOKEN=$(openssl rand -hex 16) ./capri-go api start
 | --- | --- |
 | `api start` | The HTTP API on `HOST`:`PORT`, which requires `Authorization: Bearer $CAPRI_API_TOKEN` |
 | `worker start` | Runs due tasks, as many at once as `Settings → General`'s **Tasks at once** (1 to 10) |
+| `cleanup-worker start` | Deletes the VMs and folders of finished chats and task runs once they've gone unused for 24 hours |
 | `db migrate` | Creates or upgrades the database |
 | `cleanup-sandboxes [--hours N] [--delete]` | Deletes stale VMs and workspaces; see [Sandbox cleanup](#sandbox-cleanup) |
 
@@ -66,7 +67,9 @@ Their VMs are named after the data folder, `~/.capri` by default. To keep them a
 
 ## Sandbox cleanup
 
-Runs leave their folders behind, and sometimes a stopped Lima VM. Deleting a chat cleans up its sandbox right away. This command removes the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
+A finished task run keeps its VM, stopped, so the run can be retried with its files still there. `cleanup-worker start` deletes the VMs and folders of task runs and chats once they've gone unused for 24 hours. The app runs it as its own launchd agent, started and stopped with the worker's. It scans when it starts and then every hour, and keeps saved chats, unfinished runs, and VMs that aren't stopped.
+
+A crash can also leave a folder or VM behind. `cleanup-sandboxes` does the same sweep by hand, removing the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
 
 It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. It cleans up the installed app's `~/.capri`. For the dev app's, set `CAPRI_DATA_DIR=~/.capri-dev` first.
 
