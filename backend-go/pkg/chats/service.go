@@ -52,6 +52,11 @@ type replyState struct {
 // ChatService runs chats. A reply runs in the request, with the
 // chat's agent. Agents are kept for agentTTL after their last reply, then retired,
 // which stops their sandbox.
+type confirmationState struct {
+	chatID string
+	answer chan bool
+}
+
 type ChatService struct {
 	ChatStore             *ChatStore
 	UserConfigStore       *settings.UserConfigStore
@@ -69,10 +74,11 @@ type ChatService struct {
 	busy    map[string]bool
 	replies map[string]*replyState
 	// stops has a channel per reply in progress, closed when its chat is deleted
-	stops  map[string]chan struct{}
-	agents map[string]*CachedAgent
-	closed chan struct{}
-	once   sync.Once
+	stops         map[string]chan struct{}
+	agents        map[string]*CachedAgent
+	confirmations map[string]*confirmationState
+	closed        chan struct{}
+	once          sync.Once
 }
 
 func NewChatService(
@@ -92,7 +98,7 @@ func NewChatService(
 		SkillStore: skillStore, TaskService: taskService,
 		GetContextWindow: getContextWindow, Debug: debug,
 		busy: map[string]bool{}, replies: map[string]*replyState{}, stops: map[string]chan struct{}{},
-		agents: map[string]*CachedAgent{}, closed: make(chan struct{}),
+		agents: map[string]*CachedAgent{}, confirmations: map[string]*confirmationState{}, closed: make(chan struct{}),
 	}
 	go service.sweep()
 	return service
@@ -251,6 +257,10 @@ func (s *ChatService) stream(
 		s.failAndReport(chatContext, reply, err.Error(), events)
 		return
 	}
+	// The confirm callback is per reply: it sends the prompt to this stream and waits.
+	agentInstance.SetConfirm(s.makeConfirm(chatContext.ChatID, events, stop, replyContext))
+	defer agentInstance.SetConfirm(nil)
+	defer s.cancelConfirmationsForChat(chatContext.ChatID)
 
 	onToken := func(text string) {
 		if s.isSaved(reply) {
@@ -354,6 +364,98 @@ func (s *ChatService) failAndReport(chatContext *ChatContext, reply *replyState,
 		events <- map[string]any{"chat_id": chatContext.ChatID, "error": map[string]any{"message": message}}
 	} else {
 		events <- map[string]any{"chat_id": chatContext.ChatID, "error": map[string]any{"message": interruptedMessage}}
+	}
+}
+
+// Confirm resolves a pending tool confirmation. It returns false if there is none.
+func (s *ChatService) Confirm(chatID, confirmationID string, confirmed bool) bool {
+	s.lock.Lock()
+	pending := s.confirmations[confirmationID]
+	if pending == nil || pending.chatID != chatID {
+		s.lock.Unlock()
+		return false
+	}
+	delete(s.confirmations, confirmationID)
+	s.lock.Unlock()
+	select {
+	case pending.answer <- confirmed:
+	default:
+	}
+	return true
+}
+
+// cancelConfirmationsForChat cancels pending confirmations for a chat.
+func (s *ChatService) cancelConfirmationsForChat(chatID string) {
+	s.lock.Lock()
+	var answers []chan bool
+	for id, pending := range s.confirmations {
+		if pending.chatID == chatID {
+			answers = append(answers, pending.answer)
+			delete(s.confirmations, id)
+		}
+	}
+	s.lock.Unlock()
+	for _, answer := range answers {
+		select {
+		case answer <- false:
+		default:
+		}
+	}
+}
+
+func (s *ChatService) makeConfirm(chatID string, events chan<- map[string]any, stop <-chan struct{}, ctx context.Context) func(context.Context, llm.ToolCall, map[string]any) (bool, error) {
+	return func(callCtx context.Context, call llm.ToolCall, args map[string]any) (bool, error) {
+		id := db.UUID()
+		answer := make(chan bool, 1)
+		s.lock.Lock()
+		s.confirmations[id] = &confirmationState{chatID: chatID, answer: answer}
+		s.lock.Unlock()
+		// emit
+		event := map[string]any{
+			"chat_id": chatID,
+			"choices": []map[string]any{{"index": 0, "delta": map[string]any{
+				"confirmation": map[string]any{
+					"id":   id,
+					"tool": call.Name,
+					"args": args,
+				},
+			}, "finish_reason": nil}},
+		}
+		select {
+		case events <- event:
+		case <-ctx.Done():
+			s.cancelConfirmation(id)
+			return false, ctx.Err()
+		case <-stop:
+			s.cancelConfirmation(id)
+			return false, fmt.Errorf("The reply was stopped")
+		}
+		select {
+		case confirmed := <-answer:
+			return confirmed, nil
+		case <-ctx.Done():
+			s.cancelConfirmation(id)
+			return false, ctx.Err()
+		case <-stop:
+			s.cancelConfirmation(id)
+			return false, fmt.Errorf("The reply was stopped")
+		case <-callCtx.Done():
+			s.cancelConfirmation(id)
+			return false, callCtx.Err()
+		}
+	}
+}
+
+func (s *ChatService) cancelConfirmation(id string) {
+	s.lock.Lock()
+	pending := s.confirmations[id]
+	delete(s.confirmations, id)
+	s.lock.Unlock()
+	if pending != nil {
+		select {
+		case pending.answer <- false:
+		default:
+		}
 	}
 }
 
@@ -493,6 +595,7 @@ func (s *ChatService) DeleteChat(chatID string) (bool, error) {
 	}
 	agents := s.popAgentLocked(chatID)
 	s.lock.Unlock()
+	s.cancelConfirmationsForChat(chatID)
 	retire(agents)
 	deleted, err := s.ChatStore.DeleteChat(chatID)
 	if err != nil {

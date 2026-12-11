@@ -40,6 +40,12 @@ func TestChatToolsCreateAndEditTasks(t *testing.T) {
 	if !ok {
 		t.Fatal("the chat has no edit_task tool")
 	}
+	if !create.NeedsConfirmation {
+		t.Fatal("create_task should need confirmation")
+	}
+	if !edit.NeedsConfirmation {
+		t.Fatal("edit_task should need confirmation")
+	}
 	created, err := create.Run(context.Background(), nil, map[string]any{
 		"instruction": "Bump the patch versions", "model": "gpt-5",
 		"repos": []any{"owner/repo"}, "title": "Patch", "timeout_minutes": float64(20),

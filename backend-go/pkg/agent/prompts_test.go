@@ -93,6 +93,16 @@ func TestRunContextPromptOnlyWithTheTools(t *testing.T) {
 
 // A chat whose agent can change tasks reads what the tools do, and one without them
 // doesn't, so it never promises a task it can't make.
+func TestTaskToolsPromptMentionsConfirmation(t *testing.T) {
+	lower := strings.ToLower(TaskToolsPrompt)
+	if !strings.Contains(lower, "confirm") {
+		t.Fatalf("the task tools prompt should mention confirmation:\n%s", TaskToolsPrompt)
+	}
+	if !strings.Contains(lower, "cancel") {
+		t.Fatalf("the task tools prompt should say what happens on cancel:\n%s", TaskToolsPrompt)
+	}
+}
+
 func TestTaskToolsPromptOnlyWithTheTools(t *testing.T) {
 	withTools := []ToolBinding{{
 		Definition: llm.Tool{Function: llm.ToolFunction{Name: "create_task"}},
