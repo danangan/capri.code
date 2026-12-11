@@ -43,7 +43,7 @@ func newTestApp(t *testing.T) (*client, config.Config) {
 		AllowedHosts:      []string{"127.0.0.1", "localhost"},
 		CORSOriginRegex:   `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`,
 		GitHubAuthorName:  "Capri",
-		GitHubAuthorEmail: "367173893+capri-codefactory@users.noreply.github.com",
+		GitHubAuthorEmail: "367173893+capri-bot@users.noreply.github.com",
 	}
 	app, err := CreateApp(configuration, testToken)
 	if err != nil {

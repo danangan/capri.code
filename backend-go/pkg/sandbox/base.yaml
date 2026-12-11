@@ -101,6 +101,6 @@ provision:
     # So a commit made outside run_github_command, such as by a tool that runs git
     # itself, is authored as Capri too
     git config --global user.name Capri
-    git config --global user.email 367173893+capri-codefactory@users.noreply.github.com
+    git config --global user.email 367173893+capri-bot@users.noreply.github.com
 
     touch "$DONE"

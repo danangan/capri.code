@@ -83,7 +83,7 @@ func Load() Config {
 
 	return Config{
 		GitHubAuthorName:  firstNonEmpty(get("GH_AUTHOR_NAME"), "Capri"),
-		GitHubAuthorEmail: firstNonEmpty(get("GH_AUTHOR_EMAIL"), "367173893+capri-codefactory@users.noreply.github.com"),
+		GitHubAuthorEmail: firstNonEmpty(get("GH_AUTHOR_EMAIL"), "367173893+capri-bot@users.noreply.github.com"),
 		Debug:             truthy(get("DEBUG")),
 		DataDir:           dataDir,
 		Host:              firstNonEmpty(get("HOST"), "127.0.0.1"),

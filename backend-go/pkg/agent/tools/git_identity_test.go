@@ -13,7 +13,7 @@ import (
 
 const (
 	capriName  = "Capri"
-	capriEmail = "367173893+capri-codefactory@users.noreply.github.com"
+	capriEmail = "367173893+capri-bot@users.noreply.github.com"
 )
 
 func capriHelper() *git.GitHubHelper {
