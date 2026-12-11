@@ -219,6 +219,7 @@ func TestGhRefusal(t *testing.T) {
 		{"issue", "list", "-R", "o/r", "--json", "number,title"},
 		{"api", "repos/o/r/issues", "--jq", ".[].title"},
 		{"pr", "view", "1", "-R", "o/r"},
+		{"pr", "merge", "1", "-R", "o/r", "--squash", "--delete-branch"},
 	}
 	for _, args := range allowed {
 		if problem := GhRefusal(args); problem != "" {
@@ -232,7 +233,6 @@ func TestGhRefusal(t *testing.T) {
 		{"extension", "install", "x/y"},
 		{"my-alias"},
 		{"repo", "clone", "o/r"},
-		{"pr", "merge", "1"},
 		{"api", "--hostname", "evil.example", "user"},
 		{"api", "--hostname=evil.example", "user"},
 	}
