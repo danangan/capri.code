@@ -32,6 +32,7 @@ const shutdownTimeoutSeconds = 5
 type App struct {
 	Handler     http.Handler
 	ChatService *chats.ChatService
+	TaskService *tasks.TaskService
 }
 
 // CreateApp is the API's handler, with every router.
@@ -123,6 +124,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	protected.Add(router.CreateModelRouter(llmClient, contextWindows))
 	protected.Add(router.CreateRepositoryRouter(github))
 	protected.Add(router.CreatePinnedRouter(chatStore, taskStore))
+	protected.Add(router.CreateStatusRouter(chatService, taskService))
 
 	health := router.CreateHealthRouter()
 	withToken := BearerTokenCheck(apiToken, protected)
@@ -134,7 +136,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		}
 		withToken.ServeHTTP(w, request)
 	})
-	return &App{Handler: WithMiddleware(configuration, handler), ChatService: chatService}, nil
+	return &App{Handler: WithMiddleware(configuration, handler), ChatService: chatService, TaskService: taskService}, nil
 }
 
 // WithMiddleware adds the CORS and allowed-host checks.

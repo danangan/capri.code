@@ -1,11 +1,19 @@
 // Prevents a console window from opening in Windows release builds
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::thread;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
+};
 
-use tauri::{Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
-use sidecar::{api::Api, worker::Worker, Sidecar};
+use sidecar::{
+    api::{Api, ApiToken, ApiUrl},
+    worker::Worker,
+    Sidecar,
+};
 
 mod legacy;
 mod logs;
@@ -15,6 +23,13 @@ mod sidecar;
 struct AppState {
     sidecars: Vec<Box<dyn Sidecar>>,
 }
+
+/// Set once the user has confirmed quitting, so the exit that follows isn't asked about.
+static QUITTING: AtomicBool = AtomicBool::new(false);
+/// Set while the quit warning is on screen, so another quit request doesn't ask again.
+static WARNING_SHOWN: AtomicBool = AtomicBool::new(false);
+/// Set by the UI once it shows the warning.
+static WARNING_ACKED: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     let app = tauri::Builder::default()
@@ -75,14 +90,36 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             sidecar::api::api_token,
             sidecar::api::api_url,
+            quit_app,
+            cancel_quit,
+            ack_quit_warning,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app");
 
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        // The close button and Cmd+W
+        RunEvent::WindowEvent {
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } => {
+            if QUITTING.load(Ordering::SeqCst) {
+                return;
+            }
+            api.prevent_close();
+            warn_or_quit(app);
+        }
+        // Cmd+Q and the app menu's Quit. A restart after an update goes through here too.
+        RunEvent::ExitRequested { code, api, .. } => {
+            if QUITTING.load(Ordering::SeqCst) || code == Some(tauri::RESTART_EXIT_CODE) {
+                return;
+            }
+            api.prevent_exit();
+            warn_or_quit(app);
+        }
+        // The app exits when this returns, so it waits for the sidecars
+        RunEvent::Exit => {
             if let Some(state) = app.try_state::<AppState>() {
-                // The app exits when this returns, so it waits for them
                 thread::scope(|scope| {
                     for sidecar in &state.sidecars {
                         scope.spawn(|| sidecar.stop(app));
@@ -90,5 +127,103 @@ fn main() {
                 });
             }
         }
+        _ => {}
     });
+}
+
+/// Warns before quitting if a task or a chat reply is running, and quits right away otherwise.
+fn warn_or_quit(app: &AppHandle) {
+    if QUITTING.load(Ordering::SeqCst) || WARNING_SHOWN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    // Asking the API takes a round trip, which mustn't happen in the event loop's callback
+    thread::spawn(move || {
+        if should_warn(&app) && show_warning(&app) {
+            return;
+        }
+        WARNING_SHOWN.store(false, Ordering::SeqCst);
+        quit(&app);
+    });
+}
+
+/// Asks the UI to show the warning and reports whether it did. Quitting is better than
+/// getting stuck if the UI can't show it.
+fn show_warning(app: &AppHandle) -> bool {
+    WARNING_ACKED.store(false, Ordering::SeqCst);
+    if app.emit("quit-warning", ()).is_err() {
+        return false;
+    }
+    for _ in 0..50 {
+        if WARNING_ACKED.load(Ordering::SeqCst) {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+/// Whether something is running and the user hasn't turned the warning off.
+fn should_warn(app: &AppHandle) -> bool {
+    let (Some(token), Some(url)) = (app.try_state::<ApiToken>(), app.try_state::<ApiUrl>()) else {
+        return false;
+    };
+    let Ok(client) = tauri_plugin_http::reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+    else {
+        return false;
+    };
+    let running = get_json(&client, &format!("{}/status", url.value()), token.value())
+        .and_then(|json| json.get("running").and_then(|running| running.as_bool()))
+        .unwrap_or(false);
+    if !running {
+        return false;
+    }
+    let disabled = get_json(&client, &format!("{}/config", url.value()), token.value())
+        .and_then(|json| {
+            json.get("quit_warning")
+                .and_then(|warning| warning.get("disabled"))
+                .and_then(|disabled| disabled.as_bool())
+        })
+        .unwrap_or(false);
+    !disabled
+}
+
+fn get_json(
+    client: &tauri_plugin_http::reqwest::blocking::Client,
+    url: &str,
+    token: &str,
+) -> Option<serde_json::Value> {
+    let body = client
+        .get(url)
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .ok()?
+        .text()
+        .ok()?;
+    serde_json::from_str(&body).ok()
+}
+
+/// Quits without asking again, so the sidecars are stopped and the app exits.
+fn quit(app: &AppHandle) {
+    QUITTING.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    quit(&app);
+}
+
+/// The warning was dismissed, so a later quit asks again.
+#[tauri::command]
+fn cancel_quit() {
+    WARNING_SHOWN.store(false, Ordering::SeqCst);
+}
+
+/// The warning is on screen, so the app waits for the user's answer.
+#[tauri::command]
+fn ack_quit_warning() {
+    WARNING_ACKED.store(true, Ordering::SeqCst);
 }

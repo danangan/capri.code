@@ -84,3 +84,15 @@ func TestPutConfigAgentRejectsEmptyDefaultModel(t *testing.T) {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestPutConfigQuitWarning(t *testing.T) {
+	r, store := settingsRouter(t)
+
+	rec := putJSON(t, r, "/config/quit-warning", `{"disabled":true}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !store.Get().QuitWarning.Disabled {
+		t.Fatal("quit warning was not saved")
+	}
+}

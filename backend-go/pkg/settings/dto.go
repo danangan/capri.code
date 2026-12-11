@@ -37,6 +37,10 @@ type UpdaterConfig struct {
 	LastCheckedAt *time.Time `json:"last_checked_at"`
 }
 
+type QuitWarningConfig struct {
+	Disabled bool `json:"disabled"`
+}
+
 type AgentConfig struct {
 	DefaultModel   *string        `json:"default_model"`
 	ContextWindows map[string]int `json:"context_windows"`
@@ -48,12 +52,13 @@ type WorkerConfig struct {
 }
 
 type UserConfig struct {
-	LLM     *LLMConfig    `json:"llm"`
-	GitHub  *GitHubConfig `json:"github"`
-	Sandbox SandboxConfig `json:"sandbox"`
-	Agent   AgentConfig   `json:"agent"`
-	Worker  WorkerConfig  `json:"worker"`
-	Updater UpdaterConfig `json:"updater"`
+	LLM         *LLMConfig        `json:"llm"`
+	GitHub      *GitHubConfig     `json:"github"`
+	Sandbox     SandboxConfig     `json:"sandbox"`
+	Agent       AgentConfig       `json:"agent"`
+	Worker      WorkerConfig      `json:"worker"`
+	Updater     UpdaterConfig     `json:"updater"`
+	QuitWarning QuitWarningConfig `json:"quit_warning"`
 }
 
 func DefaultUserConfig() UserConfig {

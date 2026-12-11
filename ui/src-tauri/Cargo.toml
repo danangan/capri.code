@@ -15,7 +15,7 @@ libc = "0.2"
 plist = "1"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.13", features = [] }
-tauri-plugin-http = "2.10"
+tauri-plugin-http = { version = "2.10", features = ["blocking"] }
 tauri-plugin-opener = "2.7"
 tauri-plugin-dialog = "2.9"
 service-manager = "0.11"

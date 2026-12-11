@@ -32,6 +32,18 @@ pub struct ApiToken(String);
 
 pub struct ApiUrl(String);
 
+impl ApiToken {
+    pub fn value(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ApiUrl {
+    pub fn value(&self) -> &str {
+        &self.0
+    }
+}
+
 impl Api {
     pub fn new() -> Result<Self, Box<dyn Error>> {
         let mut bytes = [0u8; 32];
