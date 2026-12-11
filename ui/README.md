@@ -76,7 +76,9 @@ A task's runs count on the day each run started, not on the day the task was cre
 
 ## Settings
 
-Set up the LLM server, GitHub token, updates and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+Set up the LLM server, GitHub token, updates, the quit warning and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+
+**Quitting** is on by default: closing the window or choosing **Quit** while a task or a chat reply is running asks first, since quitting interrupts it. **Quit** goes ahead, **Cancel** keeps the app open with the work still running, and **Don't show me again** turns the warning off for later quits. Turn **Warn me before quitting** back on to get it again. The app asks the API's `GET /status`, which is `running` while a task run is `running` or `cancelling`, or a chat reply is in flight, and the answer is saved as `quit_warning` in the user config. The dialog is in the UI ([QuitWarning.tsx](src/components/app/QuitWarning.tsx)) because a native one has no checkbox; the shell asks for it, waits for the page to show it, and quits when the page says so ([main.rs](src-tauri/src/main.rs)).
 
 **Updates** is on by default. A built app checks GitHub's latest stable release once every 24 hours after launch and shows a dialog when it finds a newer version. **Update now** downloads the signed archive, replaces the app and relaunches; **Not now** and **Remind me next time** leave it unchanged. The latter waits for the next scheduled check. Turn off **Check for updates automatically** to stop the checks. Source builds skip them. Release signing is described in [build/README.md](../build/README.md#updater-signing).
 
@@ -136,7 +138,7 @@ done
 
 ## Stopping and logs
 
-Quitting the app stops the API and the worker, and waits for them to exit. A reply or run in progress is saved as interrupted; the worker continues the run when the app opens again.
+Quitting the app stops the API and the worker, and waits for them to exit. If it asks first because something is running, the sidecars keep running until you choose **Quit**. A reply or run in progress is saved as interrupted; the worker continues the run when the app opens again.
 
 When the worker starts again, it deletes the VMs of unfinished runs. An interrupted run continues from its last saved step, a cancelling one is marked cancelled, and one interrupted more than 3 times fails. See [lifecycle.md](../docs/lifecycle.md).
 
