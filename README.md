@@ -15,7 +15,7 @@ Describe what you want in chat and the agent sets the task up for you. Then tune
 
 Run a task once, or put it on a cron schedule and forget about it. Capri never touches your default branch: changes land on a `capri/<short-name>` branch with a pull request waiting for you.
 
-A task or a run has a link of its own, `capri://task/<id>` or `capri://run/<id>`, which opens it in Capri from a note, a terminal or a comment.
+A task, a run or a chat has a link of its own, `capri://task/<id>`, `capri://run/<id>` or `capri://chat/<id>`, which opens it in Capri from a note, a terminal or a comment.
 
 Feeling ambitious? Let it run the whole factory: Capri reads your backlog, picks a task, works on it, and ships it.
 

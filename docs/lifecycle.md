@@ -105,7 +105,7 @@ Each run gets a new sandbox, named after the run's id, which stops when the run 
 
 A run has a page of its own, at `#/tasks/{task}/runs/{run}`, so a link can point at one ([useHashRoute.ts](../ui/src/hooks/useHashRoute.ts)). It reads the run from `GET /runs/{id}`, which returns the task it belongs to, so the page works whether the task in its link is the right one or not. A run that's unfinished is polled until it ends, and one that has ended isn't, since its result and logs can't change. `#/runs/{run}` is the same page with no task in the link, which is what a `capri://run/{id}` link opens.
 
-A `capri://task/{id}` or `capri://run/{id}` link opens that page, or asks the open app to ([DeepLink.tsx](../ui/src/components/app/DeepLink.tsx)). It's the page that reads the id, so a link to a task or run that no longer exists, such as a deleted one, shows `Task not found` or `Run not found` rather than doing nothing. The pages don't need the task or run to exist to open.
+A `capri://task/{id}`, `capri://run/{id}` or `capri://chat/{id}` link opens that page, or asks the open app to ([DeepLink.tsx](../ui/src/components/app/DeepLink.tsx)). It's the page that reads the id, so a link to a task, run or chat that no longer exists, such as a deleted one, shows `Task not found`, `Run not found` or `Chat not found` rather than doing nothing. The pages don't need the task, run or chat to exist to open.
 
 ### Changing a task's type
 

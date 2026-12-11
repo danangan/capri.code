@@ -2,6 +2,7 @@
 export type DeepLink =
   | { kind: 'task'; id: string }
   | { kind: 'run'; id: string }
+  | { kind: 'chat'; id: string }
 
 const segments = (pathname: string) =>
   pathname
@@ -10,9 +11,10 @@ const segments = (pathname: string) =>
     .map(decodeURIComponent)
 
 /**
- * The task or run a `capri://` link points at, at `capri://task/{id}` or
- * `capri://run/{id}`, or null for a link the app has no page for. The kind is the host of
- * the link, or the first part of its path when it has none (`capri:///task/{id}`).
+ * The task, run or chat a `capri://` link points at, at `capri://task/{id}`,
+ * `capri://run/{id}` or `capri://chat/{id}`, or null for a link the app has no page for. The
+ * kind is the host of the link, or the first part of its path when it has none
+ * (`capri:///task/{id}`). The plural forms (`capri://chats/{id}`) are accepted too.
  */
 export function parseDeepLink(url: string): DeepLink | null {
   let parsed: URL
@@ -29,5 +31,6 @@ export function parseDeepLink(url: string): DeepLink | null {
   const [kind, id] = parts
   if (kind === 'task' || kind === 'tasks') return { kind: 'task', id }
   if (kind === 'run' || kind === 'runs') return { kind: 'run', id }
+  if (kind === 'chat' || kind === 'chats') return { kind: 'chat', id }
   return null
 }
