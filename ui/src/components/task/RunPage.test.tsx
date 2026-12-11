@@ -39,7 +39,7 @@ describe('RunPage', () => {
     vi.clearAllMocks()
   })
 
-  it('shows the run on its own, with the task it belongs to and its logs', async () => {
+  it('shows the run on its own, with the task it belongs to and a link to its logs', async () => {
     getRun.mockResolvedValue(run)
     render(<RunPage runId="run-1" />)
 
@@ -53,7 +53,7 @@ describe('RunPage', () => {
     // Its error, without opening the task page first
     expect(screen.getByText('The agent gave up')).toBeInTheDocument()
 
-    // The task it belongs to, and its logs, are one link away
+    // The task it belongs to, and its logs page, are one link away
     expect(screen.getByRole('link', { name: 'Sum job' })).toHaveAttribute('href', '#/tasks/task-1')
     expect(screen.getByRole('link', { name: 'Back to task' })).toHaveAttribute('href', '#/tasks/task-1')
     expect(screen.getByRole('link', { name: 'See logs' })).toHaveAttribute(
@@ -61,7 +61,8 @@ describe('RunPage', () => {
       '#/tasks/task-1/runs/run-1/logs',
     )
     expect(getRun).toHaveBeenCalledWith('run-1')
-    expect(getRunLogs).toHaveBeenCalledWith('run-1', 5, 0, 'asc')
+    // The run page no longer renders a logs preview; logs live on their own page.
+    expect(getRunLogs).not.toHaveBeenCalled()
   })
 
   it('says so when the run does not exist', async () => {

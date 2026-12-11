@@ -10,7 +10,6 @@ import { usePolling } from '@/hooks/usePolling'
 import { taskTitle } from '@/lib/utils'
 import { RunActivity } from './RunActivity'
 import { RunFacts } from './RunFacts'
-import { RunLogPreview } from './RunLogPreview'
 import { RunOutcome } from './RunOutcome'
 import { StatusBadge } from './StatusBadge'
 
@@ -61,7 +60,6 @@ function Details({ run }: { run: RunDetail }) {
         </div>
       )}
       {!run.result && !active && <p className="text-muted-foreground text-sm">This run reported no result</p>}
-      <RunLogPreview taskId={run.task.id} runId={run.id} polling={active} />
     </section>
   )
 }
