@@ -23,6 +23,8 @@ interface Props {
   onChange: (repos: Repository[]) => void
   /** Hides the label and sizes the trigger to its content, e.g. for a toolbar. */
   compact?: boolean
+  /** Disables the control while a change is being saved. */
+  disabled?: boolean
 }
 
 // The API's message when GitHub isn't set up, which Retry can't fix
@@ -34,7 +36,7 @@ const matches = (value: string, search: string) =>
 /** Multi-select: picking a repository toggles it and keeps the list open. Selected
  * repositories are listed first, in the order from when the list opened, so rows don't
  * move while the user is picking. */
-export function RepoMultiSelect({ label = 'Repositories', value, onChange, compact = false }: Props) {
+export function RepoMultiSelect({ label = 'Repositories', value, onChange, compact = false, disabled = false }: Props) {
   const { data: repos, error, refresh } = usePolling(listRepos, null)
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState<Set<string>>(new Set())
@@ -85,7 +87,8 @@ export function RepoMultiSelect({ label = 'Repositories', value, onChange, compa
             size={compact ? 'sm' : 'default'}
             role="combobox"
             aria-expanded={open}
-            disabled={empty}
+            disabled={empty || disabled}
+            aria-busy={disabled || undefined}
             title={value.length > 1 ? value.map((r) => r.full_name).join('\n') : undefined}
             className={cn(
               'min-w-0 justify-between font-normal',

@@ -22,14 +22,81 @@ const (
 	browserUserAgent      = "Mozilla/5.0 (compatible; capri)"
 )
 
+var specialUseIPv4 = []net.IPNet{
+	{IP: net.IPv4(0, 0, 0, 0), Mask: net.CIDRMask(8, 32)},          // 0.0.0.0/8 "this network" (RFC 791/6890)
+	{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)},      // 100.64.0.0/10 shared address space/CGNAT (RFC 6598)
+	{IP: net.IPv4(192, 0, 0, 0), Mask: net.CIDRMask(24, 32)},       // 192.0.0.0/24 IETF protocol assignments (RFC 6890)
+	{IP: net.IPv4(192, 0, 2, 0), Mask: net.CIDRMask(24, 32)},       // 192.0.2.0/24 TEST-NET-1 (RFC 5737)
+	{IP: net.IPv4(192, 88, 99, 0), Mask: net.CIDRMask(24, 32)},     // 192.88.99.0/24 6to4 relay anycast (RFC 7526)
+	{IP: net.IPv4(198, 18, 0, 0), Mask: net.CIDRMask(15, 32)},      // 198.18.0.0/15 benchmarking (RFC 2544)
+	{IP: net.IPv4(198, 51, 100, 0), Mask: net.CIDRMask(24, 32)},    // 198.51.100.0/24 TEST-NET-2 (RFC 5737)
+	{IP: net.IPv4(203, 0, 113, 0), Mask: net.CIDRMask(24, 32)},     // 203.0.113.0/24 TEST-NET-3 (RFC 5737)
+	{IP: net.IPv4(240, 0, 0, 0), Mask: net.CIDRMask(4, 32)},        // 240.0.0.0/4 reserved (RFC 1112/6890)
+	{IP: net.IPv4(255, 255, 255, 255), Mask: net.CIDRMask(32, 32)}, // limited broadcast
+}
+
+func mustCIDR(cidr string) net.IPNet {
+	_, n, err := net.ParseCIDR(cidr)
+	if err != nil {
+		panic(err)
+	}
+	return *n
+}
+
+var specialUseIPv6 = []net.IPNet{
+	mustCIDR("64:ff9b::/96"),   // NAT64 well-known prefix (RFC 6052)
+	mustCIDR("64:ff9b:1::/48"), // NAT64 local-use (RFC 8215)
+	mustCIDR("100::/64"),       // discard-only (RFC 6666)
+	mustCIDR("2001::/32"),      // TEREDO (RFC 4380), includes PCP/turn anycasts in 2001:1::/128
+	mustCIDR("2001:2::/48"),    // benchmarking (RFC 5180)
+	mustCIDR("2001:3::/32"),    // AMT (RFC 7450)
+	mustCIDR("2001:10::/28"),   // ORCHID (deprecated, RFC 4843)
+	mustCIDR("2001:20::/28"),   // ORCHIDv2 (RFC 7343)
+	mustCIDR("2001:db8::/32"),  // documentation (RFC 3849)
+	mustCIDR("2002::/16"),      // 6to4 (RFC 7526)
+	mustCIDR("5f00::/16"),      // Segment Routing SRv6 SIDs (RFC 9602) - non-public routing
+	mustCIDR("fc00::/7"),       // unique local (RFC 4193) (also caught by IsPrivate, defense in depth)
+	mustCIDR("fe80::/10"),      // link-local (also caught, defense in depth)
+	mustCIDR("fec0::/10"),      // site-local (deprecated, RFC 3879)
+}
+
+// isSpecialUse reports whether ip is in a non-public/special-use range that
+// should never be fetched by web_browser from a user's machine.
+func isSpecialUse(ip net.IP) bool {
+	if v4 := ip.To4(); v4 != nil {
+		for _, n := range specialUseIPv4 {
+			if n.Contains(v4) {
+				return true
+			}
+		}
+		return false
+	}
+	ip16 := ip.To16()
+	if ip16 == nil {
+		return true
+	}
+	for _, n := range specialUseIPv6 {
+		if n.Contains(ip16) {
+			return true
+		}
+	}
+	return false
+}
+
 // AddressAllowed keeps pages fetched on the user's computer away from local and
-// private addresses, such as this app's API or the home network.
+// private addresses, such as this app's API or the home network. It is
+// deny-by-default for special-use/non-public ranges, including ranges that Go
+// classifies as global unicast (e.g. CGNAT/Tailscale, benchmarking, reserved).
 func AddressAllowed(ip net.IP) bool {
 	if v4 := ip.To4(); v4 != nil {
 		ip = v4
 	}
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() &&
-		!ip.IsLinkLocalUnicast() && !ip.IsUnspecified()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
+		ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
+		ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() {
+		return false
+	}
+	return !isSpecialUse(ip)
 }
 
 // lookupIPs resolves hostnames. It's a variable so tests can control DNS

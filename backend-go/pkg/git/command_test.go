@@ -29,6 +29,15 @@ func TestRefusedPush(t *testing.T) {
 		"CI=1 git -c push.default=current push origin feature",
 		"CI=1 FOO=bar git push --force origin main",
 		"CI=1 git push --force origin main && CI=1 git push origin main",
+		// A dynamically constructed destination/refspec can't be proven safe
+		"git push origin HEAD:$(echo main)",
+		"git push origin $(echo main)",
+		"git push origin ${BRANCH:-main}",
+		"git push origin HEAD:`echo main`",
+		"CI=1 git push origin HEAD:$(echo main)",
+		"if true; then git push origin $(echo main); fi",
+		"git push origin $BRANCH",
+		"git push origin HEAD:$BRANCH",
 		// Dynamic subcommand construction (issue #219): refuse fail-closed
 		"git $(echo push) --force origin main",
 		"git $(echo push) origin main",

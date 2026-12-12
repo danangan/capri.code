@@ -227,8 +227,15 @@ interface Props {
 
 export function TaskDetail({ id, onChanged, onDeleted }: Props) {
   const fetcher = useCallback(() => getTask(id), [id])
-  const { data, error, refresh } = usePolling(fetcher, POLL_MS)
+  // A task that is no longer active doesn't change, so it isn't polled. User actions
+  // (retry/cancel/disable/edit/pin) refresh explicitly via handleChanged.
+  const [polling, setPolling] = useState(true)
+  const { data, error, refresh } = usePolling(fetcher, polling ? POLL_MS : null)
   const task = data?.id === id ? data : null
+
+  useEffect(() => {
+    if (data?.id === id) setPolling(isUnfinished(data.status))
+  }, [data, id])
 
   // Otherwise, the sidebar shows the old one until its next refresh
   const status = task?.status
