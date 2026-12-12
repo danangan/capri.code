@@ -76,4 +76,28 @@ describe('RunLogsPage', () => {
     expect(screen.queryByRole('button', { name: 'Resume log updates' })).not.toBeInTheDocument()
     expect(screen.queryByText('Updating live')).not.toBeInTheDocument()
   })
+
+  it('shows pause/resume and expand/collapse controls in one row for an unfinished run with logs', async () => {
+    getRunLogs.mockResolvedValue({ items: logs, total: 1, run: runningRun })
+    render(<RunLogsPage taskId="task-1" runId="run-1" />)
+    await flush()
+
+    const pause = screen.getByRole('button', { name: 'Pause log updates' })
+    const expand = screen.getByRole('button', { name: 'Expand all' })
+    const collapse = screen.getByRole('button', { name: 'Collapse all' })
+
+    // All log-view controls share a single row container.
+    expect(pause.parentElement).toBe(expand.parentElement)
+    expect(expand.parentElement).toBe(collapse.parentElement)
+  })
+
+  it('shows expand/collapse controls for a finished run with logs', async () => {
+    getRunLogs.mockResolvedValue({ items: logs, total: 1, run: finishedRun })
+    render(<RunLogsPage taskId="task-1" runId="run-1" />)
+    await flush()
+
+    expect(screen.getByRole('button', { name: 'Expand all' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pause log updates' })).not.toBeInTheDocument()
+  })
 })
