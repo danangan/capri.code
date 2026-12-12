@@ -32,33 +32,97 @@ func AddressAllowed(ip net.IP) bool {
 		!ip.IsLinkLocalUnicast() && !ip.IsUnspecified()
 }
 
-func checkURL(rawURL string) error {
-	parts, err := url.Parse(rawURL)
-	if err != nil || (parts.Scheme != "http" && parts.Scheme != "https") || parts.Hostname() == "" {
-		return &PageError{Message: "only full http:// or https:// URLs can be opened"}
-	}
-	addresses, err := net.LookupIP(parts.Hostname())
+// lookupIPs resolves hostnames. It's a variable so tests can control DNS
+// results without real network lookups.
+var lookupIPs = net.LookupIP
+
+func lookupAllowed(hostname string) ([]net.IP, error) {
+	addresses, err := lookupIPs(hostname)
 	if err != nil || len(addresses) == 0 {
-		return &PageError{Message: "couldn't find " + parts.Hostname()}
+		return nil, &PageError{Message: "couldn't find " + hostname}
 	}
 	for _, address := range addresses {
 		if !AddressAllowed(address) {
-			return &PageError{Message: parts.Hostname() + " is a local or private address"}
+			return nil, &PageError{Message: hostname + " is a local or private address"}
 		}
 	}
-	return nil
+	return addresses, nil
 }
 
-func fetchPage(rawURL string) (contentType, finalURL string, body []byte, err error) {
-	client := &http.Client{
-		Timeout: browserTimeoutSeconds * time.Second,
+func parsedURL(rawURL string) (*url.URL, error) {
+	parts, err := url.Parse(rawURL)
+	if err != nil || (parts.Scheme != "http" && parts.Scheme != "https") || parts.Hostname() == "" {
+		return nil, &PageError{Message: "only full http:// or https:// URLs can be opened"}
+	}
+	return parts, nil
+}
+
+func portFor(parts *url.URL) string {
+	if port := parts.Port(); port != "" {
+		return port
+	}
+	if parts.Scheme == "https" {
+		return "443"
+	}
+	return "80"
+}
+
+// clientFor builds an HTTP client that connects only to the already-validated
+// addresses for hostname. Validation and connect must use the same resolved
+// addresses, otherwise a DNS rebinding between check and fetch could reach a
+// local/private service. The dialer also re-checks AddressAllowed as defense in
+// depth.
+func clientFor(hostname string, addresses []net.IP, port string) *http.Client {
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, _, err := net.SplitHostPort(addr)
+			if err != nil {
+				host = addr
+			}
+			if !strings.EqualFold(host, hostname) {
+				return nil, &PageError{Message: hostname + " is a local or private address"}
+			}
+			var dialer net.Dialer
+			var lastErr error
+			for _, address := range addresses {
+				// Re-check at dial time as defense in depth.
+				if !AddressAllowed(address) {
+					return nil, &PageError{Message: hostname + " is a local or private address"}
+				}
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(address.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			if lastErr != nil {
+				return nil, &PageError{Message: "couldn't load the page: " + lastErr.Error()}
+			}
+			return nil, &PageError{Message: "couldn't load the page: " + hostname + " has no allowed address"}
+		},
+	}
+	return &http.Client{
+		Timeout:   browserTimeoutSeconds * time.Second,
+		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
+}
+
+// browserClient is a seam for tests to observe or replace client construction.
+var browserClient = clientFor
+
+func fetchPage(rawURL string) (contentType, finalURL string, body []byte, err error) {
 	current := rawURL
 	for redirect := 0; redirect <= maxRedirects; redirect++ {
-		if err := checkURL(current); err != nil {
+		parts, err := parsedURL(current)
+		if err != nil {
+			return "", "", nil, err
+		}
+		hostname := parts.Hostname()
+		addresses, err := lookupAllowed(hostname)
+		if err != nil {
 			return "", "", nil, err
 		}
 		request, err := http.NewRequest(http.MethodGet, current, nil)
@@ -66,8 +130,11 @@ func fetchPage(rawURL string) (contentType, finalURL string, body []byte, err er
 			return "", "", nil, &PageError{Message: err.Error()}
 		}
 		request.Header.Set("User-Agent", browserUserAgent)
-		response, err := client.Do(request)
+		response, err := browserClient(hostname, addresses, portFor(parts)).Do(request)
 		if err != nil {
+			if _, ok := err.(*PageError); ok {
+				return "", "", nil, err
+			}
 			return "", "", nil, &PageError{Message: "couldn't load the page: " + err.Error()}
 		}
 		if response.StatusCode >= 300 && response.StatusCode < 400 && response.Header.Get("Location") != "" {
