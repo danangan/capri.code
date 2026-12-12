@@ -16,7 +16,7 @@ func TaskToolBindings(class *tasks.TaskTools) []agent.ToolBinding {
 			Definition:        class.CreateDefinition(),
 			NeedsConfirmation: true,
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
-				return class.Create(tasks.TaskFields{
+				return class.Create(ctx, tasks.TaskFields{
 					Instruction:    stringArg(args, "instruction"),
 					Title:          optionalString(args, "title"),
 					Repos:          stringList(args, "repos"),
@@ -36,7 +36,7 @@ func TaskToolBindings(class *tasks.TaskTools) []agent.ToolBinding {
 				if taskID == "" {
 					return "", fmt.Errorf("give the task_id, from list_tasks")
 				}
-				return class.Edit(taskID, tasks.TaskChange{
+				return class.Edit(ctx, taskID, tasks.TaskChange{
 					Title:          optionalString(args, "title"),
 					Instruction:    optionalString(args, "instruction"),
 					Repos:          optionalStringList(args, "repos"),

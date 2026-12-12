@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func ptr(s string) *string { return &s }
 
 func TestTaskDiscoveryListsTasks(t *testing.T) {
 	_, d, taskA, taskB := newDiscoveryFixture(t)
-	got, err := d.ListTasks("", "", nil, 0, 0)
+	got, err := d.ListTasks(context.Background(), "", "", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestTaskDiscoveryListsTasks(t *testing.T) {
 
 func TestTaskDiscoveryGetTaskAndRunsAndLogs(t *testing.T) {
 	service, d, taskA, _ := newDiscoveryFixture(t)
-	got, err := d.GetTask(taskA)
+	got, err := d.GetTask(context.Background(), taskA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestTaskDiscoveryGetTaskAndRunsAndLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runs, err := d.ListTaskRuns(taskA, 0, 0, "", "")
+	runs, err := d.ListTaskRuns(context.Background(), taskA, 0, 0, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestTaskDiscoveryGetTaskAndRunsAndLogs(t *testing.T) {
 		t.Fatalf("runs = %s", runs)
 	}
 
-	run, err := d.GetTaskRun(runID)
+	run, err := d.GetTaskRun(context.Background(), runID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +84,7 @@ func TestTaskDiscoveryGetTaskAndRunsAndLogs(t *testing.T) {
 		t.Fatalf("run detail = %s", run)
 	}
 
-	logs, err := d.GetTaskRunLogs(runID, 0, 0, "asc")
+	logs, err := d.GetTaskRunLogs(context.Background(), runID, 0, 0, "asc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,11 +95,20 @@ func TestTaskDiscoveryGetTaskAndRunsAndLogs(t *testing.T) {
 
 func TestTaskDiscoveryMissingRunErrors(t *testing.T) {
 	_, d, _, _ := newDiscoveryFixture(t)
-	if _, err := d.GetTaskRun("nope"); err == nil {
+	if _, err := d.GetTaskRun(context.Background(), "nope"); err == nil {
 		t.Fatal("expected error")
 	}
-	if _, err := d.GetTaskRunLogs("nope", 0, 0, "asc"); err == nil {
+	if _, err := d.GetTaskRunLogs(context.Background(), "nope", 0, 0, "asc"); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestTaskDiscoveryRespectsCanceledContext(t *testing.T) {
+	_, d, taskA, _ := newDiscoveryFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := d.GetTask(ctx, taskA); err == nil {
+		t.Fatal("expected canceled context error")
 	}
 }
 
@@ -113,7 +123,7 @@ func TestTaskDiscoverySearchRunLogs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := d.SearchTaskRunLogs(runID, "error", 10, 0)
+	got, err := d.SearchTaskRunLogs(context.Background(), runID, "error", 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +140,7 @@ func TestTaskDiscoverySearchRunLogs(t *testing.T) {
 		t.Fatalf("search missing query: %s", got)
 	}
 
-	none, err := d.SearchTaskRunLogs(runID, "missing", 10, 0)
+	none, err := d.SearchTaskRunLogs(context.Background(), runID, "missing", 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,10 +148,10 @@ func TestTaskDiscoverySearchRunLogs(t *testing.T) {
 		t.Fatalf("missing search = %s", none)
 	}
 
-	if _, err := d.SearchTaskRunLogs(runID, "", 10, 0); err == nil {
+	if _, err := d.SearchTaskRunLogs(context.Background(), runID, "", 10, 0); err == nil {
 		t.Fatal("expected error for empty text")
 	}
-	if _, err := d.SearchTaskRunLogs("nope", "x", 10, 0); err == nil {
+	if _, err := d.SearchTaskRunLogs(context.Background(), "nope", "x", 10, 0); err == nil {
 		t.Fatal("expected error for missing run")
 	}
 }
