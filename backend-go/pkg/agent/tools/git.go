@@ -152,6 +152,12 @@ func identityRefusal(command string) string {
 			}
 			continue
 		}
+		// A command whose name is built while it runs can be git, so its identity can't
+		// be checked: `$(echo g)$(echo it)`, `g$(echo it)` and `${GIT:-git}` all run
+		// git, and none of them reads as git in the command's words (#189)
+		if builtAtRunTime(words[start].Plain()) {
+			return "Refused: the command's name is built while it runs, so it can't be checked. Write git directly"
+		}
 		// A git named anywhere else in a command runs through something other than the
 		// command's own name, so its identity can't be checked
 		plain := make([]string, 0, len(words))
@@ -163,6 +169,13 @@ func identityRefusal(command string) string {
 		}
 	}
 	return ""
+}
+
+// builtAtRunTime reports whether a command's name is written so that the shell builds it
+// while it runs, as with a command substitution or a parameter expansion. Such a name is
+// not the name the shell finally runs, so nothing about the command can be read from it.
+func builtAtRunTime(name string) bool {
+	return strings.ContainsAny(name, "$`")
 }
 
 func shellQuote(value string) string {
