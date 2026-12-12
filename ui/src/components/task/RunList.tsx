@@ -4,6 +4,7 @@ import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePages } from '@/hooks/usePages'
 import { Pagination } from '@/components/common/Pagination'
+import { SortControl, type SortDirection } from '@/components/common/SortControl'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
 import { RunItem } from './RunItem'
@@ -28,7 +29,7 @@ interface Props {
 /** Filter by status, sort by start date, paginate by 10. */
 export function RunList({ taskId, polling }: Props) {
   const [status, setStatus] = useState('')
-  const [order, setOrder] = useState<'asc' | 'desc'>('desc')
+  const [order, setOrder] = useState<SortDirection>('desc')
 
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
@@ -46,21 +47,7 @@ export function RunList({ taskId, polling }: Props) {
           <option key={value} value={value}>{label}</option>
         ))}
       </NativeSelect>
-      <Label htmlFor="run-sort-field" className="text-muted-foreground text-xs">
-        Sort by
-      </Label>
-      <NativeSelect id="run-sort-field" className="h-8 text-sm" defaultValue="date">
-        <option value="date">Date</option>
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Sort direction"
-        className="h-8 text-sm"
-        value={order}
-        onChange={(e) => setOrder(e.target.value === 'asc' ? 'asc' : 'desc')}
-      >
-        <option value="asc">Asc</option>
-        <option value="desc">Desc</option>
-      </NativeSelect>
+      <SortControl direction={order} onDirectionChange={setOrder} />
     </div>
   )
 
@@ -87,7 +74,7 @@ function RunPages({
   taskId: string
   polling: boolean
   status: string
-  order: 'asc' | 'desc'
+  order: SortDirection
   filters: ReactNode
 }) {
   const fetchPage = useCallback(

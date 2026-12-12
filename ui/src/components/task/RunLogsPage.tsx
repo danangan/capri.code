@@ -3,11 +3,10 @@ import { useState } from 'react'
 import { isUnfinished, type Run } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Pagination } from '@/components/common/Pagination'
+import { SortControl, type SortDirection } from '@/components/common/SortControl'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { detailHref } from '@/hooks/useHashRoute'
 import { useRunLogPages } from '@/hooks/useRunLogPages'
@@ -37,7 +36,7 @@ interface Props {
 /** A run's logs on a page of their own, 10 at a time, so a long run isn't rendered at
  * once. The oldest log is first by default. */
 export function RunLogsPage({ taskId, runId }: Props) {
-  const [order, setOrder] = useState<'asc' | 'desc'>('asc')
+  const [order, setOrder] = useState<SortDirection>('asc')
   const [search, setSearch] = useState('')
   const activeSearch = search.trim()
   const [paused, setPaused] = useState(false)
@@ -52,21 +51,7 @@ export function RunLogsPage({ taskId, runId }: Props) {
               <ArrowLeft /> Back
             </a>
           </Button>
-          <Label htmlFor="log-sort-field" className="text-muted-foreground text-xs">
-            Sort by
-          </Label>
-          <NativeSelect id="log-sort-field" className="h-8 text-sm" defaultValue="date">
-            <option value="date">Date</option>
-          </NativeSelect>
-          <NativeSelect
-            aria-label="Sort direction"
-            className="h-8 text-sm"
-            value={order}
-            onChange={(e) => setOrder(e.target.value === 'desc' ? 'desc' : 'asc')}
-          >
-            <option value="asc">Asc</option>
-            <option value="desc">Desc</option>
-          </NativeSelect>
+          <SortControl direction={order} onDirectionChange={setOrder} />
         </>
       }
     >
@@ -94,7 +79,7 @@ function RunLogPages({
   onPausedChange,
 }: {
   runId: string
-  order: 'asc' | 'desc'
+  order: SortDirection
   search: string
   paused: boolean
   onPausedChange: (paused: boolean) => void
