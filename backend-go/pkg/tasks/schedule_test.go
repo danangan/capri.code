@@ -91,3 +91,29 @@ func TestNextRunBiweekly(t *testing.T) {
 		t.Fatalf("second = %s, want %s", second, want)
 	}
 }
+
+// Legacy schedules saved before CheckCron rejected DOM/DOW-restricted expressions
+// should follow standard cron OR semantics when both are restricted.
+func TestNextRun_DOMDOWEitherMatchesWhenBothRestricted(t *testing.T) {
+	// 09:00 on day-of-month 15 OR on Monday.
+	after := time.Date(2026, 6, 8, 8, 0, 0, 0, time.UTC) // Monday 2026-06-08, before 09:00 UTC
+	next, err := NextRun("0 9 15 * 1", "UTC", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 6, 8, 9, 0, 0, 0, time.UTC) // same Monday 09:00 UTC
+	if !next.Equal(want) {
+		t.Fatalf("next=%v want=%v", next, want)
+	}
+
+	// DOM match should also be accepted when DOW does not match.
+	after = time.Date(2026, 6, 14, 8, 0, 0, 0, time.UTC) // Sunday 2026-06-14
+	next, err = NextRun("0 9 15 * 1", "UTC", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = time.Date(2026, 6, 15, 9, 0, 0, 0, time.UTC) // Monday the 15th matches DOM (and DOW)
+	if !next.Equal(want) {
+		t.Fatalf("next=%v want=%v", next, want)
+	}
+}

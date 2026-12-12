@@ -169,17 +169,24 @@ func parseCron(fields []string) (*cronSchedule, error) {
 }
 
 func (s *cronSchedule) matches(day time.Time) bool {
-	if !s.months[int(day.Month())] || !s.days[day.Day()] {
+	if !s.months[int(day.Month())] {
 		return false
 	}
 	weekday := int(day.Weekday())
+	domMatch := s.days[day.Day()]
+	dowMatch := s.weekdays[weekday]
+
 	// Standard cron: when both day-of-month and day-of-week are restricted, either
 	// matching is enough.
+	var dayMatch bool
 	if !s.allDays && !s.allWeekdays {
-		if !s.days[day.Day()] && !s.weekdays[weekday] {
-			return false
-		}
-	} else if !s.weekdays[weekday] {
+		dayMatch = domMatch || dowMatch
+	} else if !s.allDays {
+		dayMatch = domMatch
+	} else {
+		dayMatch = dowMatch
+	}
+	if !dayMatch {
 		return false
 	}
 	return s.weekdayStep <= 1 || s.weekdayInStep(day)
