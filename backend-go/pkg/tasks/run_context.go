@@ -87,8 +87,8 @@ func (t *RunContextTools) DetailDefinition() llm.Tool {
 }
 
 // Current describes this run.
-func (t *RunContextTools) Current() (string, error) {
-	run, err := t.TaskService.GetRunRow(context.Background(), t.RunID)
+func (t *RunContextTools) Current(ctx context.Context) (string, error) {
+	run, err := t.TaskService.GetRunRow(ctx, t.RunID)
 	if err != nil {
 		return "", err
 	}
@@ -107,8 +107,8 @@ func (t *RunContextTools) Current() (string, error) {
 }
 
 // Previous lists this task's earlier runs, newest first, without this one.
-func (t *RunContextTools) Previous(limit int, status string) (string, error) {
-	run, err := t.TaskService.GetRunRow(context.Background(), t.RunID)
+func (t *RunContextTools) Previous(ctx context.Context, limit int, status string) (string, error) {
+	run, err := t.TaskService.GetRunRow(ctx, t.RunID)
 	if err != nil {
 		return "", err
 	}
@@ -124,7 +124,7 @@ func (t *RunContextTools) Previous(limit int, status string) (string, error) {
 		}
 		filter = &value
 	}
-	runs, err := t.TaskService.ListEarlierRuns(context.Background(), run.TaskID, run.ID, limit, filter)
+	runs, err := t.TaskService.ListEarlierRuns(ctx, run.TaskID, run.ID, limit, filter)
 	if err != nil {
 		return "", err
 	}
@@ -143,15 +143,15 @@ func (t *RunContextTools) Previous(limit int, status string) (string, error) {
 }
 
 // Detail describes one of this task's runs, and refuses another task's.
-func (t *RunContextTools) Detail(runID string) (string, error) {
-	current, err := t.TaskService.GetRunRow(context.Background(), t.RunID)
+func (t *RunContextTools) Detail(ctx context.Context, runID string) (string, error) {
+	current, err := t.TaskService.GetRunRow(ctx, t.RunID)
 	if err != nil {
 		return "", err
 	}
 	if current == nil {
 		return "", fmt.Errorf("this run isn't in the database")
 	}
-	run, err := t.TaskService.GetRunRow(context.Background(), runID)
+	run, err := t.TaskService.GetRunRow(ctx, runID)
 	if err != nil {
 		return "", err
 	}

@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ func startRun(t *testing.T, service *TaskService, taskID string) *RunContextTool
 func TestCurrentRunNamesTheRunAndItsTask(t *testing.T) {
 	service, taskID := newRunContextTask(t)
 	runTools := startRun(t, service, taskID)
-	got, err := runTools.Current()
+	got, err := runTools.Current(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestRunDetailRefusesAnotherTasksRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	runTools := startRun(t, service, taskID)
-	got, err := runTools.Detail(otherRunID)
+	got, err := runTools.Detail(context.Background(), otherRunID)
 	if err == nil {
 		t.Fatalf("read another task's run: %q", got)
 	}
@@ -99,7 +100,7 @@ func TestPreviousRunsAreNewestFirstAndLeaveOutTheCurrentOne(t *testing.T) {
 	}
 	runTools := startRun(t, service, taskID)
 
-	got, err := runTools.Previous(0, "")
+	got, err := runTools.Previous(context.Background(), 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestPreviousRunsFiltersAndLimits(t *testing.T) {
 	}
 	runTools := startRun(t, service, taskID)
 
-	got, err := runTools.Previous(0, string(RunFailed))
+	got, err := runTools.Previous(context.Background(), 0, string(RunFailed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func TestPreviousRunsFiltersAndLimits(t *testing.T) {
 		t.Fatalf("status filter = %q", got)
 	}
 
-	limited, err := runTools.Previous(1, "")
+	limited, err := runTools.Previous(context.Background(), 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,7 @@ func TestPreviousRunsFiltersAndLimits(t *testing.T) {
 		t.Fatalf("limit = %q", limited)
 	}
 
-	if _, err := runTools.Previous(0, "nonsense"); err == nil {
+	if _, err := runTools.Previous(context.Background(), 0, "nonsense"); err == nil {
 		t.Fatal("an unknown status was accepted")
 	}
 }
@@ -166,7 +167,7 @@ func TestPreviousRunsFiltersAndLimits(t *testing.T) {
 func TestPreviousRunsSaysWhenThereAreNone(t *testing.T) {
 	service, taskID := newRunContextTask(t)
 	runTools := startRun(t, service, taskID)
-	got, err := runTools.Previous(0, "")
+	got, err := runTools.Previous(context.Background(), 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +192,7 @@ func TestRunDetailReturnsTheResultAndUsage(t *testing.T) {
 	}
 	runTools := startRun(t, service, taskID)
 
-	got, err := runTools.Detail(earlier)
+	got, err := runTools.Detail(context.Background(), earlier)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,8 +214,18 @@ func TestRunDetailReturnsTheResultAndUsage(t *testing.T) {
 func TestRunDetailSaysWhenTheRunDoesNotExist(t *testing.T) {
 	service, taskID := newRunContextTask(t)
 	runTools := startRun(t, service, taskID)
-	if _, err := runTools.Detail("no-such-run"); err == nil {
+	if _, err := runTools.Detail(context.Background(), "no-such-run"); err == nil {
 		t.Fatal("a missing run was read")
+	}
+}
+
+func TestRunContextRespectsCanceledContext(t *testing.T) {
+	service, taskID := newRunContextTask(t)
+	runTools := startRun(t, service, taskID)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := runTools.Current(ctx); err == nil {
+		t.Fatal("expected canceled context error")
 	}
 }
 
@@ -231,7 +242,7 @@ func TestPreviousRunsListsAtMostFifty(t *testing.T) {
 		}
 	}
 	runTools := startRun(t, service, taskID)
-	got, err := runTools.Previous(500, "")
+	got, err := runTools.Previous(context.Background(), 500, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +251,7 @@ func TestPreviousRunsListsAtMostFifty(t *testing.T) {
 		t.Fatalf("listed %d runs, want %d", lines, MaxRunContextRuns)
 	}
 	// Without a limit, the default, not all of them
-	byDefault, err := runTools.Previous(0, "")
+	byDefault, err := runTools.Previous(context.Background(), 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}

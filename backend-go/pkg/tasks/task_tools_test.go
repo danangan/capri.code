@@ -31,7 +31,7 @@ func TestCreateTaskToolSavesAValidatedTask(t *testing.T) {
 	class, service := newTaskToolsFixture(t)
 	fields := createFields()
 	fields.Title = ptr("Dependencies")
-	created, err := class.Create(fields)
+	created, err := class.Create(context.Background(), fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestCreateTaskToolRefusesWhatTheAPIRefuses(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			fields := createFields()
 			testCase.change(&fields)
-			_, err := class.Create(fields)
+			_, err := class.Create(context.Background(), fields)
 			if err == nil || !strings.Contains(err.Error(), testCase.message) {
 				t.Fatalf("err = %v, want %q", err, testCase.message)
 			}
@@ -99,7 +99,7 @@ func TestCreateTaskToolMakesAScheduledTask(t *testing.T) {
 	fields := createFields()
 	fields.Schedule = ptr("0 9 * * 1")
 	fields.Timezone = ptr("Europe/Berlin")
-	created, err := class.Create(fields)
+	created, err := class.Create(context.Background(), fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestEditTaskToolChangesOnlyTheFieldsItSets(t *testing.T) {
 	fields.Title = ptr("Before")
 	fields.SystemPrompt = ptr("Be terse")
 	fields.TimeoutMinutes = intPtr(30)
-	created, err := class.Create(fields)
+	created, err := class.Create(context.Background(), fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestEditTaskToolChangesOnlyTheFieldsItSets(t *testing.T) {
 	}
 
 	instruction := "Bump the major dependencies"
-	updated, err := class.Edit(made.ID, TaskChange{Instruction: &instruction})
+	updated, err := class.Edit(context.Background(), made.ID, TaskChange{Instruction: &instruction})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestEditTaskToolChangesOnlyTheFieldsItSets(t *testing.T) {
 
 func TestEditTaskToolRefusesAnInvalidFieldAndKeepsTheTask(t *testing.T) {
 	class, service := newTaskToolsFixture(t)
-	created, err := class.Create(createFields())
+	created, err := class.Create(context.Background(), createFields())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestEditTaskToolRefusesAnInvalidFieldAndKeepsTheTask(t *testing.T) {
 	empty := ""
 	invalidCron := "sometimes"
 	for _, change := range []TaskChange{{Model: &empty}, {Schedule: &invalidCron}} {
-		if _, err := class.Edit(made.ID, change); err == nil {
+		if _, err := class.Edit(context.Background(), made.ID, change); err == nil {
 			t.Fatal("an invalid edit was accepted")
 		}
 	}
@@ -196,7 +196,7 @@ func TestEditTaskToolRefusesAnInvalidFieldAndKeepsTheTask(t *testing.T) {
 func TestEditTaskToolRefusesAnUnknownTask(t *testing.T) {
 	class, _ := newTaskToolsFixture(t)
 	instruction := "anything"
-	_, err := class.Edit("not-a-task", TaskChange{Instruction: &instruction})
+	_, err := class.Edit(context.Background(), "not-a-task", TaskChange{Instruction: &instruction})
 	var notFound *TaskNotFoundError
 	if err == nil || !asError(err, &notFound) {
 		t.Fatalf("err = %v, want task not found", err)
@@ -207,7 +207,7 @@ func TestEditTaskToolTurnsAScheduleOff(t *testing.T) {
 	class, service := newTaskToolsFixture(t)
 	fields := createFields()
 	fields.Schedule = ptr("0 9 * * 1")
-	created, err := class.Create(fields)
+	created, err := class.Create(context.Background(), fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestEditTaskToolTurnsAScheduleOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	off := ""
-	if _, err := class.Edit(made.ID, TaskChange{Schedule: &off}); err != nil {
+	if _, err := class.Edit(context.Background(), made.ID, TaskChange{Schedule: &off}); err != nil {
 		t.Fatal(err)
 	}
 	task, err := service.GetTask(context.Background(), made.ID)
@@ -230,7 +230,7 @@ func TestEditTaskToolTurnsAScheduleOff(t *testing.T) {
 
 func TestTaskToolsCanChangeNeitherTheStatusNorThePin(t *testing.T) {
 	class, service := newTaskToolsFixture(t)
-	created, err := class.Create(createFields())
+	created, err := class.Create(context.Background(), createFields())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestTaskToolsCanChangeNeitherTheStatusNorThePin(t *testing.T) {
 		t.Fatal(err)
 	}
 	instruction := "Something else"
-	if _, err := class.Edit(made.ID, TaskChange{Instruction: &instruction}); err != nil {
+	if _, err := class.Edit(context.Background(), made.ID, TaskChange{Instruction: &instruction}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := service.GetTask(context.Background(), made.ID)

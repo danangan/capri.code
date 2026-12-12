@@ -73,7 +73,7 @@ func (t *TaskTools) EditDefinition() llm.Tool {
 
 // Create validates the fields like POST /tasks, saves the task and returns its ID and
 // title as JSON.
-func (t *TaskTools) Create(fields TaskFields) (string, error) {
+func (t *TaskTools) Create(ctx context.Context, fields TaskFields) (string, error) {
 	dto, err := ValidateTask(fields, nil)
 	if err != nil {
 		return "", err
@@ -82,7 +82,7 @@ func (t *TaskTools) Create(fields TaskFields) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	task, err := t.TaskService.GetTask(context.Background(), taskID)
+	task, err := t.TaskService.GetTask(ctx, taskID)
 	if err != nil {
 		return "", err
 	}
@@ -91,8 +91,8 @@ func (t *TaskTools) Create(fields TaskFields) (string, error) {
 
 // Edit applies a change to a task the way PATCH /tasks/{task_id} does, validates the
 // result and returns the updated task as JSON. A task that isn't there is an error.
-func (t *TaskTools) Edit(taskID string, change TaskChange) (string, error) {
-	existing, err := t.TaskService.GetTask(context.Background(), taskID)
+func (t *TaskTools) Edit(ctx context.Context, taskID string, change TaskChange) (string, error) {
+	existing, err := t.TaskService.GetTask(ctx, taskID)
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +100,7 @@ func (t *TaskTools) Edit(taskID string, change TaskChange) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	task, err := t.TaskService.UpdateTask(taskID, dto)
+	task, err := t.TaskService.UpdateTask(ctx, taskID, dto)
 	if err != nil {
 		return "", err
 	}

@@ -121,7 +121,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		if !ok {
 			return
 		}
-		task, err := service.UpdateTask(params["task_id"], dto)
+		task, err := service.UpdateTask(request.Context(), params["task_id"], dto)
 		if err != nil {
 			writeTaskError(w, request, err)
 			return

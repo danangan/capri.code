@@ -16,7 +16,7 @@ func RunContextToolBindings(runTools *tasks.RunContextTools) []agent.ToolBinding
 		{
 			Definition: runTools.CurrentDefinition(),
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
-				return runTools.Current()
+				return runTools.Current(ctx)
 			},
 		},
 		{
@@ -33,7 +33,7 @@ func RunContextToolBindings(runTools *tasks.RunContextTools) []agent.ToolBinding
 						limit = parsed
 					}
 				}
-				return runTools.Previous(limit, stringArg(args, "status"))
+				return runTools.Previous(ctx, limit, stringArg(args, "status"))
 			},
 		},
 		{
@@ -43,7 +43,7 @@ func RunContextToolBindings(runTools *tasks.RunContextTools) []agent.ToolBinding
 				if id == "" {
 					return "", fmt.Errorf("give the run's id, from get_previous_runs")
 				}
-				return runTools.Detail(id)
+				return runTools.Detail(ctx, id)
 			},
 		},
 	}
