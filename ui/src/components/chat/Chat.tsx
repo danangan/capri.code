@@ -48,7 +48,7 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
   const { data: chat, error, refresh } = usePolling(fetcher, null)
   const live = useLiveReply(id)
   const modelsFetcher = useCallback(() => listModels(), [])
-  const { data: models, error: modelsError, refresh: refreshModels } = usePolling(modelsFetcher, POLL_MS)
+  const { data: models, error: modelsError, refresh: refreshModels } = usePolling(modelsFetcher, null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const onSentRef = useRef(onSent)
   onSentRef.current = onSent
