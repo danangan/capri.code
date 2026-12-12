@@ -86,10 +86,9 @@ func TestFetchPagePinsValidatedAddresses(t *testing.T) {
 					return nil, fmt.Errorf("dialed unexpected host %q", host)
 				}
 				// The important assertion: the dial target is the validated
-				// public IP (pinned), not a re-resolved name.
-				if got := host + ":" + port; got != "public.example:"+serverPort {
-					// port is passed separately; check the IP+port we would dial.
-				}
+				// public IP (pinned), not a re-resolved name. The hostname is
+				// checked above; we then connect to the local test server.
+				_ = port
 				var dialer net.Dialer
 				return dialer.DialContext(ctx, network, net.JoinHostPort("127.0.0.1", serverPort))
 			},
