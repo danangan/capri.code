@@ -379,7 +379,7 @@ func (s *TaskService) GetTaskTokens(ctx context.Context, taskID string) (TokenTo
 
 // UpdateTask replaces every field, except Disabled when it's nil. It's allowed while
 // running, since a run copies the task when it starts.
-func (s *TaskService) UpdateTask(taskID string, fields TaskDTO) (*TaskWithStatus, error) {
+func (s *TaskService) UpdateTask(ctx context.Context, taskID string, fields TaskDTO) (*TaskWithStatus, error) {
 	changed, err := s.TaskStore.UpdateTask(taskID, fields)
 	if err != nil {
 		return nil, err
@@ -387,7 +387,7 @@ func (s *TaskService) UpdateTask(taskID string, fields TaskDTO) (*TaskWithStatus
 	if !changed {
 		return nil, &TaskNotFoundError{}
 	}
-	return s.GetTask(context.Background(), taskID)
+	return s.GetTask(ctx, taskID)
 }
 
 func (s *TaskService) SetPinned(taskID string, pinned bool) (*TaskWithStatus, error) {

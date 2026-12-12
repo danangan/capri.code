@@ -16,7 +16,7 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 		{
 			Definition: discovery.ListTasksDefinition(),
 			Run: func(ctx context.Context, agentContext *agent.AgentContext, args map[string]any) (string, error) {
-				return discovery.ListTasks(stringArg(args, "search"), stringArg(args, "status"), boolPtrArg(args, "scheduled"), intArg(args, "limit"), intArg(args, "offset"))
+				return discovery.ListTasks(ctx, stringArg(args, "search"), stringArg(args, "status"), boolPtrArg(args, "scheduled"), intArg(args, "limit"), intArg(args, "offset"))
 			},
 		},
 		{
@@ -26,7 +26,7 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 				if taskID == "" {
 					return "", fmt.Errorf("give the task_id, from list_tasks")
 				}
-				return discovery.GetTask(taskID)
+				return discovery.GetTask(ctx, taskID)
 			},
 		},
 		{
@@ -36,7 +36,7 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 				if taskID == "" {
 					return "", fmt.Errorf("give the task_id, from list_tasks")
 				}
-				return discovery.ListTaskRuns(taskID, intArg(args, "limit"), intArg(args, "offset"), stringArg(args, "status"), stringArg(args, "order"))
+				return discovery.ListTaskRuns(ctx, taskID, intArg(args, "limit"), intArg(args, "offset"), stringArg(args, "status"), stringArg(args, "order"))
 			},
 		},
 		{
@@ -46,7 +46,7 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 				if runID == "" {
 					return "", fmt.Errorf("give the run_id, from list_task_runs")
 				}
-				return discovery.GetTaskRun(runID)
+				return discovery.GetTaskRun(ctx, runID)
 			},
 		},
 		{
@@ -60,7 +60,7 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 				if text == "" {
 					return "", fmt.Errorf("give the text to search for")
 				}
-				return discovery.SearchTaskRunLogs(runID, text, intArg(args, "limit"), intArg(args, "offset"))
+				return discovery.SearchTaskRunLogs(ctx, runID, text, intArg(args, "limit"), intArg(args, "offset"))
 			},
 		},
 		{
@@ -70,7 +70,7 @@ func TaskDiscoveryToolBindings(discovery *tasks.TaskDiscoveryTools) []agent.Tool
 				if runID == "" {
 					return "", fmt.Errorf("give the run_id, from list_task_runs")
 				}
-				return discovery.GetTaskRunLogs(runID, intArg(args, "limit"), intArg(args, "offset"), stringArg(args, "order"))
+				return discovery.GetTaskRunLogs(ctx, runID, intArg(args, "limit"), intArg(args, "offset"), stringArg(args, "order"))
 			},
 		},
 	}
