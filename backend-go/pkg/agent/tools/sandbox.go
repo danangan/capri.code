@@ -63,7 +63,7 @@ func RunCommand() agent.ToolBinding {
 			if err := EnsureSandbox(toolContext); err != nil {
 				return "", err
 			}
-			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command)
+			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command, nil)
 			return FormatResult(result), nil
 		},
 	}
