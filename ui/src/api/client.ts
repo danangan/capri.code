@@ -1,19 +1,31 @@
 import { invoke } from '@tauri-apps/api/core'
 import { fetch } from '@tauri-apps/plugin-http'
 
-// The app chooses them each time it starts
+// The app chooses them each time it starts. Cache successful lookups, but drop
+// a rejected promise so a transient invoke failure can be retried.
 let apiUrl: Promise<string> | null = null
 let token: Promise<string> | null = null
 
-const getApiUrl = () => (apiUrl ??= invoke<string>('api_url'))
+const getApiUrl = () =>
+  (apiUrl ??= invoke<string>('api_url').catch((err) => {
+    apiUrl = null
+    throw err
+  }))
+
+const getToken = () =>
+  (token ??= invoke<string>('api_token').catch((err) => {
+    token = null
+    throw err
+  }))
 
 async function send(path: string, init?: RequestInit): Promise<Response> {
-  token ??= invoke<string>('api_token')
-  const res = await fetch(`${await getApiUrl()}${path}`, {
+  const url = await getApiUrl()
+  const authToken = await getToken()
+  const res = await fetch(`${url}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${await token}`,
+      Authorization: `Bearer ${authToken}`,
       ...init?.headers,
     },
   })
