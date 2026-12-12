@@ -12,9 +12,11 @@ interface Props {
   error: string | null
   onRetry: () => void
   compact?: boolean
+  /** Disables the control while a change is being saved. */
+  disabled?: boolean
 }
 
-export function ModelSelect({ models, value, onChange, error, onRetry, compact }: Props) {
+export function ModelSelect({ models, value, onChange, error, onRetry, compact, disabled = false }: Props) {
   const problem = modelProblem(models)
   if (problem) {
     return (
@@ -56,6 +58,7 @@ export function ModelSelect({ models, value, onChange, error, onRetry, compact }
       error={error}
       onRetry={onRetry}
       compact={compact}
+      disabled={disabled}
     />
   )
 }

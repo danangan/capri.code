@@ -18,6 +18,7 @@ import { clearConfirmation, clearReply, startReply, stopReply, useLiveReply, typ
 import { modelProblem } from '@/lib/models'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAction } from '@/hooks/useAction'
 import { usePolling } from '@/hooks/usePolling'
 import { ChatMessage } from './ChatMessage'
 import { ChatOptions } from './ChatOptions'
@@ -50,6 +51,8 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
   const modelsFetcher = useCallback(() => listModels(), [])
   const { data: models, error: modelsError, refresh: refreshModels } = usePolling(modelsFetcher, null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const { pending: savingRepos, error: reposError, run: runRepoSave } = useAction()
+  const { pending: savingModel, error: modelSaveError, run: runModelSave } = useAction()
 
   useEffect(() => {
     const refresh = () => { void refreshModels() }
@@ -127,45 +130,61 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
             onStop={() => stopReply(id)}
             replyState={stopping ? 'stopping' : replying ? 'active' : 'idle'}
           />
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <RepoMultiSelect
-              compact
-              label="Repositories"
-              value={chat.repos.map((full_name) => ({ full_name, default_branch: chat.base_branch ?? 'main' }))}
-              onChange={async (repos) => {
-                await updateChatRepos(
-                  id,
-                  repos.map((r) => r.full_name),
-                  repos[0]?.default_branch,
-                )
-                await refresh()
-              }}
-            />
-            <div className="ml-auto flex items-center gap-1">
-              <ContextMeter
-                contextTokens={chat.context_tokens}
-                contextWindow={chat.context_window}
-                inputTokens={chat.input_tokens}
-                outputTokens={chat.output_tokens}
-                scope="this chat"
-              />
-              <ModelSelect
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="grid gap-1">
+              <RepoMultiSelect
                 compact
-                models={models ?? null}
-                value={chat.model}
-                onChange={async (model) => {
-                  await updateChatModel(id, model)
-                  await refresh()
+                label="Repositories"
+                disabled={savingRepos}
+                value={chat.repos.map((full_name) => ({ full_name, default_branch: chat.base_branch ?? 'main' }))}
+                onChange={(repos) => {
+                  void runRepoSave(async () => {
+                    await updateChatRepos(
+                      id,
+                      repos.map((r) => r.full_name),
+                      repos[0]?.default_branch,
+                    )
+                    await refresh()
+                  })
                 }}
-                error={modelsError}
-                onRetry={refreshModels}
               />
-              <ChatOptions
-                chat={chat}
-                onRenamed={refresh}
-                onPinned={async () => { await refresh(); onPinned() }}
-                onDeleted={onDeleted}
-              />
+              {reposError && <ErrorAlert className="max-w-72">Could not save repositories: {reposError}</ErrorAlert>}
+            </div>
+            <div className="ml-auto flex items-start gap-1">
+              <div className="pt-1.5">
+                <ContextMeter
+                  contextTokens={chat.context_tokens}
+                  contextWindow={chat.context_window}
+                  inputTokens={chat.input_tokens}
+                  outputTokens={chat.output_tokens}
+                  scope="this chat"
+                />
+              </div>
+              <div className="grid gap-1">
+                <ModelSelect
+                  compact
+                  models={models ?? null}
+                  value={chat.model}
+                  disabled={savingModel}
+                  onChange={(model) => {
+                    void runModelSave(async () => {
+                      await updateChatModel(id, model)
+                      await refresh()
+                    })
+                  }}
+                  error={modelsError}
+                  onRetry={refreshModels}
+                />
+                {modelSaveError && <ErrorAlert className="max-w-72">Could not save model: {modelSaveError}</ErrorAlert>}
+              </div>
+              <div className="pt-0.5">
+                <ChatOptions
+                  chat={chat}
+                  onRenamed={refresh}
+                  onPinned={async () => { await refresh(); onPinned() }}
+                  onDeleted={onDeleted}
+                />
+              </div>
             </div>
           </div>
         </div>
