@@ -1,85 +1,136 @@
 package llm
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
-	"syscall"
+	"sync"
 	"time"
+
+	"github.com/tmc/langchaingo/llms"
+	langchainopenai "github.com/tmc/langchaingo/llms/openai"
 )
 
+const defaultTimeout = 600 * time.Second
+
 // OpenAIChat is the OpenAI-compatible chat model the agents, titles and skill
-// extraction use.
+// extraction use. It runs on langchaingo's OpenAI client.
 type OpenAIChat struct {
 	BaseURL string
 	APIKey  string
 	Model   string
 	Timeout time.Duration
 	Headers map[string]string
+
+	once  sync.Once
+	model *langchainopenai.LLM
+	err   error
+	host  string
 }
 
 func NewOpenAIChat(baseURL, apiKey, model string) *OpenAIChat {
-	return &OpenAIChat{BaseURL: strings.TrimRight(baseURL, "/"), APIKey: apiKey, Model: model, Timeout: 600 * time.Second}
+	return &OpenAIChat{
+		BaseURL: strings.TrimRight(baseURL, "/"), APIKey: apiKey, Model: model,
+		Timeout: defaultTimeout,
+	}
 }
 
-// A connection the OS kept can fail the next request, such as after the computer
-// sleeps, or a multiplexed one can be reset for every request on it. Sending a request
-// again is safe, since nothing was answered.
-const transientRetries = 3
-
-var transientRetryDelay = 500 * time.Millisecond
-
-// isTransient is whether a failed request is worth sending again.
-func isTransient(err error) bool {
-	switch {
-	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return false
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return true
-	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNABORTED),
-		errors.Is(err, syscall.EPIPE), errors.Is(err, net.ErrClosed):
-		return true
-	}
-	message := strings.ToLower(err.Error())
-	for _, text := range []string{
-		"connection reset by peer",
-		"broken pipe",
-		"server closed idle connection",
-		"use of closed network connection",
-		"stream error",
-		"goaway",
-	} {
-		if strings.Contains(message, text) {
-			return true
+func (c *OpenAIChat) langchain() (*langchainopenai.LLM, error) {
+	c.once.Do(func() {
+		if parsed, err := url.Parse(c.BaseURL); err == nil {
+			c.host = parsed.Host
 		}
-	}
-	return false
+		token := c.APIKey
+		if token == "" {
+			// Local servers often take any key, but langchaingo requires one
+			token = "none"
+		}
+		timeout := c.Timeout
+		if timeout == 0 {
+			timeout = defaultTimeout
+		}
+		client := &httpClient{
+			chat:    c,
+			timeout: timeout,
+			base:    http.DefaultTransport,
+		}
+		model, err := langchainopenai.New(
+			langchainopenai.WithBaseURL(c.BaseURL),
+			langchainopenai.WithToken(token),
+			langchainopenai.WithModel(c.Model),
+			langchainopenai.WithHTTPClient(client),
+		)
+		c.model, c.err = model, err
+	})
+	return c.model, c.err
 }
 
-// transientError explains the failure that retries couldn't fix.
-func transientError(err error) error {
-	if !isTransient(err) {
-		return err
+// GenerateContent is the call into langchaingo's model. Its errors are given the server
+// and model, as the settings and runs show them.
+func (c *OpenAIChat) GenerateContent(ctx context.Context, messages []llms.MessageContent, options ...llms.CallOption) (*llms.ContentResponse, error) {
+	model, err := c.langchain()
+	if err != nil {
+		return nil, err
 	}
-	return fmt.Errorf("the connection to the LLM server failed: %w", err)
+	response, err := model.GenerateContent(ctx, messages, options...)
+	return response, c.wrapError(err)
 }
 
-// wait sleeps for delay, or returns the context's error if it ends first.
-func wait(ctx context.Context, delay time.Duration) error {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
+// Complete sends a non-streaming request, for titles and skill extraction.
+func (c *OpenAIChat) Complete(ctx context.Context, messages []ChatMessage, tools []Tool, forceTool string) (ChatMessage, Usage, error) {
+	options := []llms.CallOption{llms.WithTools(langchainTools(tools))}
+	if forceTool != "" {
+		options = append(options, llms.WithToolChoice(map[string]any{
+			"type": "function", "function": map[string]any{"name": forceTool},
+		}))
+	}
+	response, err := c.GenerateContent(ctx, messageContents(messages), options...)
+	if err != nil {
+		return ChatMessage{}, Usage{}, err
+	}
+	return choiceMessage(response)
+}
+
+// Stream sends a streaming request, calls onToken as the text arrives, and returns the
+// assembled message. toolCalls are assembled from their deltas. It sends the request
+// again if the connection died before it streamed text to someone who sees it. A task
+// passes no onToken, so a cut stream there is safe to send again.
+func (c *OpenAIChat) Stream(
+	ctx context.Context,
+	messages []ChatMessage,
+	tools []Tool,
+	onToken func(string),
+) (ChatMessage, Usage, error) {
+	for attempt := 0; ; attempt++ {
+		var streamed strings.Builder
+		stream := func(_ context.Context, chunk []byte) error {
+			if !isTextChunk(chunk) {
+				return nil
+			}
+			streamed.Write(chunk)
+			if onToken != nil {
+				onToken(string(chunk))
+			}
+			return nil
+		}
+		response, err := c.GenerateContent(ctx, messageContents(messages),
+			llms.WithTools(langchainTools(tools)), llms.WithStreamingFunc(stream))
+		if err == nil {
+			return choiceMessage(response)
+		}
+		// Streaming the text again would show it twice
+		shown := onToken != nil && streamed.Len() > 0
+		if shown || attempt >= transientRetries || !isTransient(err) {
+			return ChatMessage{Role: "assistant", Content: streamed.String()}, Usage{}, transientError(err)
+		}
+		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
+			return ChatMessage{Role: "assistant", Content: streamed.String()}, Usage{}, err
+		}
 	}
 }
 
@@ -118,311 +169,166 @@ type Tool struct {
 	Function ToolFunction `json:"function"`
 }
 
-// requestMessage converts the agent's messages to the API's format.
-func (c *OpenAIChat) requestMessage(message ChatMessage) map[string]any {
-	out := map[string]any{"role": message.Role}
-	if message.Role == "assistant" {
-		if message.Content != "" {
-			out["content"] = message.Content
-		} else {
-			out["content"] = nil
-		}
-		if len(message.ToolCalls) > 0 {
-			calls := make([]map[string]any, 0, len(message.ToolCalls))
-			for _, call := range message.ToolCalls {
-				calls = append(calls, map[string]any{
-					"id":   call.ID,
-					"type": "function",
-					"function": map[string]any{
-						"name": call.Name, "arguments": call.Args,
-					},
-				})
-			}
-			out["tool_calls"] = calls
-		}
-		return out
-	}
-	out["content"] = message.Content
-	if message.Role == "tool" {
-		// Gateways that translate to the Responses API send an empty result as a null
-		// output, which it rejects
-		if message.Content == "" {
-			out["content"] = "(no output)"
-		}
-		// No name: it isn't part of a tool message, and some gateways reject it
-		out["tool_call_id"] = message.ToolCallID
+func messageContents(messages []ChatMessage) []llms.MessageContent {
+	out := make([]llms.MessageContent, 0, len(messages))
+	for _, message := range messages {
+		out = append(out, messageContent(message))
 	}
 	return out
 }
 
-type completionRequest struct {
-	Model      string           `json:"model"`
-	Messages   []map[string]any `json:"messages"`
-	Tools      []Tool           `json:"tools,omitempty"`
-	Stream     bool             `json:"stream"`
-	ToolChoice any              `json:"tool_choice,omitempty"`
-	// Streamed responses only report usage when asked to
-	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+func messageContent(message ChatMessage) llms.MessageContent {
+	switch message.Role {
+	case "assistant":
+		parts := make([]llms.ContentPart, 0, len(message.ToolCalls)+1)
+		if message.Content != "" {
+			parts = append(parts, llms.TextContent{Text: message.Content})
+		}
+		for _, call := range message.ToolCalls {
+			parts = append(parts, llms.ToolCall{
+				ID: call.ID, Type: "function",
+				FunctionCall: &llms.FunctionCall{Name: call.Name, Arguments: call.Args},
+			})
+		}
+		if len(parts) == 0 {
+			parts = append(parts, llms.TextContent{Text: ""})
+		}
+		return llms.MessageContent{Role: llms.ChatMessageTypeAI, Parts: parts}
+	case "tool":
+		content := message.Content
+		if content == "" {
+			// Gateways that translate to the Responses API send an empty result as a null
+			// output, which it rejects
+			content = "(no output)"
+		}
+		return llms.MessageContent{
+			Role: llms.ChatMessageTypeTool,
+			Parts: []llms.ContentPart{llms.ToolCallResponse{
+				ToolCallID: message.ToolCallID, Name: message.Name, Content: content,
+			}},
+		}
+	case "system":
+		return llms.TextParts(llms.ChatMessageTypeSystem, message.Content)
+	default:
+		return llms.TextParts(llms.ChatMessageTypeHuman, message.Content)
+	}
 }
 
-type streamOptions struct {
-	IncludeUsage bool `json:"include_usage"`
+func langchainTools(tools []Tool) []llms.Tool {
+	out := make([]llms.Tool, 0, len(tools))
+	for _, tool := range tools {
+		out = append(out, llms.Tool{
+			Type: "function",
+			Function: &llms.FunctionDefinition{
+				Name:        tool.Function.Name,
+				Description: tool.Function.Description,
+				Parameters:  tool.Function.Parameters,
+			},
+		})
+	}
+	return out
 }
 
-type completionResponse struct {
-	Choices []struct {
-		Message struct {
-			Content          string `json:"content"`
-			ReasoningContent string `json:"reasoning_content"`
-			ToolCalls        []struct {
-				ID       string `json:"id"`
-				Function struct {
-					Name      string `json:"name"`
-					Arguments string `json:"arguments"`
-				} `json:"function"`
-			} `json:"tool_calls"`
-		} `json:"message"`
-		FinishReason string `json:"finish_reason"`
-	} `json:"choices"`
-	Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-	} `json:"usage"`
-	Error struct {
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-// Complete sends a non-streaming request, for titles and skill extraction.
-func (c *OpenAIChat) Complete(ctx context.Context, messages []ChatMessage, tools []Tool, forceTool string) (ChatMessage, Usage, error) {
-	request := completionRequest{Model: c.Model, Stream: false, Tools: tools}
-	for _, message := range messages {
-		request.Messages = append(request.Messages, c.requestMessage(message))
-	}
-	if forceTool != "" {
-		request.ToolChoice = map[string]any{"type": "function", "function": map[string]any{"name": forceTool}}
-	}
-	body, err := c.do(ctx, request, false)
-	if err != nil {
-		return ChatMessage{}, Usage{}, err
-	}
-	var response completionResponse
-	if err := json.Unmarshal(body, &response); err != nil {
-		return ChatMessage{}, Usage{}, err
-	}
-	if response.Error.Message != "" {
-		return ChatMessage{}, Usage{}, fmt.Errorf("%s", response.Error.Message)
-	}
-	if len(response.Choices) == 0 {
+func choiceMessage(response *llms.ContentResponse) (ChatMessage, Usage, error) {
+	if response == nil || len(response.Choices) == 0 {
 		return ChatMessage{}, Usage{}, fmt.Errorf("the LLM server returned no choices")
 	}
 	choice := response.Choices[0]
 	message := ChatMessage{
 		Role:      "assistant",
-		Content:   choice.Message.Content,
-		Reasoning: choice.Message.ReasoningContent,
+		Content:   choice.Content,
+		Reasoning: choice.ReasoningContent,
 	}
-	for _, call := range choice.Message.ToolCalls {
-		message.ToolCalls = append(message.ToolCalls, ToolCall{ID: call.ID, Name: call.Function.Name, Args: call.Function.Arguments})
-	}
-	return message, Usage{InputTokens: response.Usage.PromptTokens, OutputTokens: response.Usage.CompletionTokens}, nil
-}
-
-// Stream sends a streaming request, calls onToken as the text arrives, and returns the
-// assembled message. toolCalls are assembled from their deltas. It sends the request
-// again if the connection died before it streamed text to someone who sees it. A task
-// passes no onToken, so a cut stream there is safe to send again.
-func (c *OpenAIChat) Stream(
-	ctx context.Context,
-	messages []ChatMessage,
-	tools []Tool,
-	onToken func(string),
-) (ChatMessage, Usage, error) {
-	for attempt := 0; ; attempt++ {
-		message, usage, err := c.streamOnce(ctx, messages, tools, onToken)
-		// Streaming text again would show it twice
-		streamed := onToken != nil && message.Content != ""
-		if err == nil || streamed || attempt >= transientRetries || !isTransient(err) {
-			return message, usage, transientError(err)
-		}
-		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
-			return message, usage, err
-		}
-	}
-}
-
-func (c *OpenAIChat) streamOnce(
-	ctx context.Context,
-	messages []ChatMessage,
-	tools []Tool,
-	onToken func(string),
-) (ChatMessage, Usage, error) {
-	request := completionRequest{Model: c.Model, Stream: true, Tools: tools, StreamOptions: &streamOptions{IncludeUsage: true}}
-	for _, message := range messages {
-		request.Messages = append(request.Messages, c.requestMessage(message))
-	}
-	response, err := c.post(ctx, request)
-	if err != nil {
-		return ChatMessage{}, Usage{}, err
-	}
-	defer response.Body.Close()
-
-	message := ChatMessage{Role: "assistant"}
-	usage := Usage{}
-	type partialCall struct {
-		id, name string
-		args     strings.Builder
-	}
-	calls := map[int]*partialCall{}
-	order := []int{}
-	scanner := bufio.NewScanner(response.Body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10<<20)
-	for scanner.Scan() {
-		line := scanner.Text()
-		data, ok := strings.CutPrefix(line, "data:")
-		if !ok {
+	for _, call := range choice.ToolCalls {
+		if call.FunctionCall == nil {
 			continue
 		}
-		data = strings.TrimSpace(data)
-		if data == "[DONE]" {
-			break
-		}
-		var chunk struct {
-			Choices []struct {
-				Delta struct {
-					Content          string `json:"content"`
-					ReasoningContent string `json:"reasoning_content"`
-					ToolCalls        []struct {
-						Index    int    `json:"index"`
-						ID       string `json:"id"`
-						Function struct {
-							Name      string `json:"name"`
-							Arguments string `json:"arguments"`
-						} `json:"function"`
-					} `json:"tool_calls"`
-				} `json:"delta"`
-			} `json:"choices"`
-			Usage struct {
-				PromptTokens     int `json:"prompt_tokens"`
-				CompletionTokens int `json:"completion_tokens"`
-			} `json:"usage"`
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			continue
-		}
-		if chunk.Error.Message != "" {
-			return ChatMessage{}, usage, fmt.Errorf("%s", chunk.Error.Message)
-		}
-		if chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0 {
-			usage.InputTokens = chunk.Usage.PromptTokens
-			usage.OutputTokens = chunk.Usage.CompletionTokens
-		}
-		for _, choice := range chunk.Choices {
-			delta := choice.Delta
-			if delta.ReasoningContent != "" {
-				message.Reasoning += delta.ReasoningContent
-			}
-			if delta.Content != "" {
-				message.Content += delta.Content
-				if onToken != nil {
-					onToken(delta.Content)
-				}
-			}
-			for _, call := range delta.ToolCalls {
-				partial, ok := calls[call.Index]
-				if !ok {
-					partial = &partialCall{}
-					calls[call.Index] = partial
-					order = append(order, call.Index)
-				}
-				if call.ID != "" {
-					partial.id = call.ID
-				}
-				if call.Function.Name != "" {
-					partial.name += call.Function.Name
-				}
-				partial.args.WriteString(call.Function.Arguments)
-			}
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return message, usage, err
-	}
-	for _, index := range order {
-		partial := calls[index]
 		message.ToolCalls = append(message.ToolCalls, ToolCall{
-			ID: partial.id, Name: partial.name, Args: partial.args.String(),
+			ID: call.ID, Name: call.FunctionCall.Name, Args: call.FunctionCall.Arguments,
 		})
 	}
-	return message, usage, nil
+	// Older OpenAI-compatible servers answer with a function call instead
+	if len(message.ToolCalls) == 0 && choice.FuncCall != nil {
+		message.ToolCalls = append(message.ToolCalls, ToolCall{
+			Name: choice.FuncCall.Name, Args: choice.FuncCall.Arguments,
+		})
+	}
+	return message, usageFrom(choice), nil
 }
 
-func (c *OpenAIChat) do(ctx context.Context, request completionRequest, stream bool) ([]byte, error) {
-	for attempt := 0; ; attempt++ {
-		response, err := c.post(ctx, request)
-		if err != nil {
-			return nil, err
-		}
-		body, err := io.ReadAll(io.LimitReader(response.Body, 50<<20))
-		response.Body.Close()
-		if err == nil {
-			return body, nil
-		}
-		if attempt >= transientRetries || !isTransient(err) {
-			return nil, transientError(err)
-		}
-		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
-			return nil, err
-		}
+func usageFrom(choice *llms.ContentChoice) Usage {
+	return Usage{
+		InputTokens:  intValue(choice.GenerationInfo, "PromptTokens"),
+		OutputTokens: intValue(choice.GenerationInfo, "CompletionTokens"),
 	}
 }
 
-func (c *OpenAIChat) post(ctx context.Context, request completionRequest) (*http.Response, error) {
-	body, err := json.Marshal(request)
-	if err != nil {
-		return nil, err
+func intValue(info map[string]any, key string) int {
+	switch value := info[key].(type) {
+	case int:
+		return value
+	case int64:
+		return int(value)
+	case float64:
+		return int(value)
+	case json.Number:
+		n, _ := value.Int64()
+		return int(n)
 	}
-	timeout := c.Timeout
-	if timeout == 0 {
-		timeout = 600 * time.Second
+	return 0
+}
+
+// isTextChunk is whether a streamed chunk is model text. langchaingo also passes the
+// marshaled deltas of function and tool calls through the same callback, which the UI
+// must not show.
+func isTextChunk(chunk []byte) bool {
+	if len(chunk) == 0 {
+		return false
 	}
-	client := &http.Client{Timeout: timeout}
-	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+c.APIKey)
-		for name, value := range c.Headers {
-			req.Header.Set(name, value)
-		}
-		response, err := client.Do(req)
-		if err == nil {
-			if response.StatusCode < 400 {
-				return response, nil
+	var calls []struct {
+		Index    *int   `json:"index"`
+		ID       string `json:"id"`
+		Type     string `json:"type"`
+		Function *struct {
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+		} `json:"function"`
+	}
+	if json.Unmarshal(chunk, &calls) == nil {
+		for _, call := range calls {
+			if call.Index != nil || call.ID != "" || call.Type != "" || call.Function != nil {
+				return false
 			}
-			data, _ := io.ReadAll(io.LimitReader(response.Body, 10<<20))
-			response.Body.Close()
-			var payload struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			detail := truncate(string(data), 300)
-			if json.Unmarshal(data, &payload) == nil && payload.Error.Message != "" {
-				detail = payload.Error.Message
-			}
-			return nil, fmt.Errorf("the LLM server (%s) returned HTTP %d for model %s: %s", req.URL.Host, response.StatusCode, c.Model, detail)
-		}
-		if attempt >= transientRetries || !isTransient(err) {
-			return nil, transientError(err)
-		}
-		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
-			return nil, err
 		}
 	}
+	var call struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	}
+	if json.Unmarshal(chunk, &call) == nil && (call.Name != "" || call.Arguments != "") {
+		return false
+	}
+	return true
+}
+
+var statusError = regexp.MustCompile(`API returned unexpected status code: (\d+)(?:: (.*))?`)
+
+// wrapError gives the server and model for an HTTP error, as the settings and runs show
+// them.
+func (c *OpenAIChat) wrapError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if match := statusError.FindStringSubmatch(err.Error()); match != nil {
+		detail := match[2]
+		if detail == "" {
+			// langchaingo only passes on a JSON error.message
+			detail = "no error detail in the response"
+		}
+		return fmt.Errorf("the LLM server (%s) returned HTTP %s for model %s: %s", c.host, match[1], c.Model, detail)
+	}
+	return transientError(err)
 }

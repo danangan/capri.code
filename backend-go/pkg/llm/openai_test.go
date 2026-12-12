@@ -9,25 +9,31 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/tmc/langchaingo/llms"
 )
 
-func TestRequestMessageFillsAnEmptyToolResult(t *testing.T) {
-	chat := &OpenAIChat{}
-	empty := chat.requestMessage(ChatMessage{Role: "tool", ToolCallID: "call_1"})
-	if empty["content"] != "(no output)" {
-		t.Fatalf("content = %#v, want (no output)", empty["content"])
+func TestMessageContentFillsAnEmptyToolResult(t *testing.T) {
+	empty := messageContent(ChatMessage{Role: "tool", ToolCallID: "call_1"})
+	part, ok := empty.Parts[0].(llms.ToolCallResponse)
+	if !ok || part.Content != "(no output)" {
+		t.Fatalf("parts = %#v, want (no output)", empty.Parts)
 	}
-	filled := chat.requestMessage(ChatMessage{Role: "tool", ToolCallID: "call_1", Content: "ok"})
-	if filled["content"] != "ok" {
-		t.Fatalf("content = %#v, want ok", filled["content"])
+	filled := messageContent(ChatMessage{Role: "tool", ToolCallID: "call_1", Content: "ok"})
+	part, ok = filled.Parts[0].(llms.ToolCallResponse)
+	if !ok || part.Content != "ok" {
+		t.Fatalf("parts = %#v, want ok", filled.Parts)
 	}
 }
 
-func TestRequestMessageLeavesNameOffAToolResult(t *testing.T) {
-	chat := &OpenAIChat{}
-	message := chat.requestMessage(ChatMessage{Role: "tool", ToolCallID: "call_1", Name: "run", Content: "ok"})
-	if _, ok := message["name"]; ok {
-		t.Fatalf("message = %#v, want no name", message)
+func TestMessageContentKeepsAnAssistantToolCall(t *testing.T) {
+	message := messageContent(ChatMessage{Role: "assistant", ToolCalls: []ToolCall{{ID: "call_1", Name: "run", Args: `{"command":"ls"}`}}})
+	if len(message.Parts) != 1 {
+		t.Fatalf("parts = %#v, want one tool call", message.Parts)
+	}
+	call, ok := message.Parts[0].(llms.ToolCall)
+	if !ok || call.ID != "call_1" || call.FunctionCall.Name != "run" {
+		t.Fatalf("part = %#v", message.Parts[0])
 	}
 }
 

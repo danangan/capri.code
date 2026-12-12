@@ -144,7 +144,6 @@ func CreateAPITools(integrations []api_integration.ApiIntegration) []agent.ToolB
 		},
 	}
 	curl := agent.ToolBinding{
-		Integration: true,
 		Definition: llm.Tool{
 			Type: "function",
 			Function: llm.ToolFunction{
