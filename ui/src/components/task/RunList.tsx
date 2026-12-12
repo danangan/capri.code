@@ -1,4 +1,3 @@
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react'
 import { useCallback, useState, type ReactNode } from 'react'
 import { isUnfinished, listRuns, type RunStatus } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
@@ -7,7 +6,6 @@ import { usePages } from '@/hooks/usePages'
 import { Pagination } from '@/components/common/Pagination'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
 import { RunItem } from './RunItem'
 
 const POLL_MS = 3000
@@ -48,16 +46,18 @@ export function RunList({ taskId, polling }: Props) {
           <option key={value} value={value}>{label}</option>
         ))}
       </NativeSelect>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={`Sort by date, ${order === 'desc' ? 'newest' : 'oldest'} first`}
-        onClick={() => setOrder(order === 'desc' ? 'asc' : 'desc')}
+      <Label htmlFor="run-order" className="text-muted-foreground text-xs">
+        Sort by
+      </Label>
+      <NativeSelect
+        id="run-order"
+        className="h-8 text-sm"
+        value={order}
+        onChange={(e) => setOrder(e.target.value === 'asc' ? 'asc' : 'desc')}
       >
-        {order === 'desc' ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
-        {order === 'desc' ? 'Newest first' : 'Oldest first'}
-      </Button>
+        <option value="desc">Started · newest first</option>
+        <option value="asc">Started · oldest first</option>
+      </NativeSelect>
     </div>
   )
 

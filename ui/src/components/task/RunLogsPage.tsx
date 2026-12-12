@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Pause, Play, Search } from 'lucide-react'
+import { ArrowLeft, Pause, Play, Search } from 'lucide-react'
 import { useState } from 'react'
 import { isUnfinished, type Run } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
@@ -6,6 +6,8 @@ import { Pagination } from '@/components/common/Pagination'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { detailHref } from '@/hooks/useHashRoute'
 import { useRunLogPages } from '@/hooks/useRunLogPages'
@@ -50,16 +52,18 @@ export function RunLogsPage({ taskId, runId }: Props) {
               <ArrowLeft /> Back
             </a>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label={`Sort by time, ${order === 'asc' ? 'oldest' : 'newest'} first`}
-            onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}
+          <Label htmlFor="log-order" className="text-muted-foreground text-xs">
+            Sort by
+          </Label>
+          <NativeSelect
+            id="log-order"
+            className="h-8 text-sm"
+            value={order}
+            onChange={(e) => setOrder(e.target.value === 'desc' ? 'desc' : 'asc')}
           >
-            {order === 'asc' ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
-            {order === 'asc' ? 'Oldest first' : 'Newest first'}
-          </Button>
+            <option value="asc">Time · oldest first</option>
+            <option value="desc">Time · newest first</option>
+          </NativeSelect>
         </>
       }
     >
