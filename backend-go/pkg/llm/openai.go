@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -24,6 +27,60 @@ type OpenAIChat struct {
 
 func NewOpenAIChat(baseURL, apiKey, model string) *OpenAIChat {
 	return &OpenAIChat{BaseURL: strings.TrimRight(baseURL, "/"), APIKey: apiKey, Model: model, Timeout: 600 * time.Second}
+}
+
+// A connection the OS kept can fail the next request, such as after the computer
+// sleeps, or a multiplexed one can be reset for every request on it. Sending a request
+// again is safe, since nothing was answered.
+const transientRetries = 3
+
+var transientRetryDelay = 500 * time.Millisecond
+
+// isTransient is whether a failed request is worth sending again.
+func isTransient(err error) bool {
+	switch {
+	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return false
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return true
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNABORTED),
+		errors.Is(err, syscall.EPIPE), errors.Is(err, net.ErrClosed):
+		return true
+	}
+	message := strings.ToLower(err.Error())
+	for _, text := range []string{
+		"connection reset by peer",
+		"broken pipe",
+		"server closed idle connection",
+		"use of closed network connection",
+		"stream error",
+		"goaway",
+	} {
+		if strings.Contains(message, text) {
+			return true
+		}
+	}
+	return false
+}
+
+// transientError explains the failure that retries couldn't fix.
+func transientError(err error) error {
+	if !isTransient(err) {
+		return err
+	}
+	return fmt.Errorf("the connection to the LLM server failed: %w", err)
+}
+
+// wait sleeps for delay, or returns the context's error if it ends first.
+func wait(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 type ToolCall struct {
@@ -172,8 +229,29 @@ func (c *OpenAIChat) Complete(ctx context.Context, messages []ChatMessage, tools
 }
 
 // Stream sends a streaming request, calls onToken as the text arrives, and returns the
-// assembled message. toolCalls are assembled from their deltas.
+// assembled message. toolCalls are assembled from their deltas. It sends the request
+// again if the connection died before it streamed text to someone who sees it. A task
+// passes no onToken, so a cut stream there is safe to send again.
 func (c *OpenAIChat) Stream(
+	ctx context.Context,
+	messages []ChatMessage,
+	tools []Tool,
+	onToken func(string),
+) (ChatMessage, Usage, error) {
+	for attempt := 0; ; attempt++ {
+		message, usage, err := c.streamOnce(ctx, messages, tools, onToken)
+		// Streaming text again would show it twice
+		streamed := onToken != nil && message.Content != ""
+		if err == nil || streamed || attempt >= transientRetries || !isTransient(err) {
+			return message, usage, transientError(err)
+		}
+		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
+			return message, usage, err
+		}
+	}
+}
+
+func (c *OpenAIChat) streamOnce(
 	ctx context.Context,
 	messages []ChatMessage,
 	tools []Tool,
@@ -271,7 +349,7 @@ func (c *OpenAIChat) Stream(
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return ChatMessage{}, usage, err
+		return message, usage, err
 	}
 	for _, index := range order {
 		partial := calls[index]
@@ -283,12 +361,23 @@ func (c *OpenAIChat) Stream(
 }
 
 func (c *OpenAIChat) do(ctx context.Context, request completionRequest, stream bool) ([]byte, error) {
-	response, err := c.post(ctx, request)
-	if err != nil {
-		return nil, err
+	for attempt := 0; ; attempt++ {
+		response, err := c.post(ctx, request)
+		if err != nil {
+			return nil, err
+		}
+		body, err := io.ReadAll(io.LimitReader(response.Body, 50<<20))
+		response.Body.Close()
+		if err == nil {
+			return body, nil
+		}
+		if attempt >= transientRetries || !isTransient(err) {
+			return nil, transientError(err)
+		}
+		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
+			return nil, err
+		}
 	}
-	defer response.Body.Close()
-	return io.ReadAll(io.LimitReader(response.Body, 50<<20))
 }
 
 func (c *OpenAIChat) post(ctx context.Context, request completionRequest) (*http.Response, error) {
@@ -296,37 +385,44 @@ func (c *OpenAIChat) post(ctx context.Context, request completionRequest) (*http
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.APIKey)
-	for name, value := range c.Headers {
-		req.Header.Set(name, value)
-	}
 	timeout := c.Timeout
 	if timeout == 0 {
 		timeout = 600 * time.Second
 	}
 	client := &http.Client{Timeout: timeout}
-	response, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if response.StatusCode >= 400 {
-		data, _ := io.ReadAll(io.LimitReader(response.Body, 10<<20))
-		response.Body.Close()
-		var payload struct {
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
+		if err != nil {
+			return nil, err
 		}
-		detail := truncate(string(data), 300)
-		if json.Unmarshal(data, &payload) == nil && payload.Error.Message != "" {
-			detail = payload.Error.Message
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+		for name, value := range c.Headers {
+			req.Header.Set(name, value)
 		}
-		return nil, fmt.Errorf("the LLM server (%s) returned HTTP %d for model %s: %s", req.URL.Host, response.StatusCode, c.Model, detail)
+		response, err := client.Do(req)
+		if err == nil {
+			if response.StatusCode < 400 {
+				return response, nil
+			}
+			data, _ := io.ReadAll(io.LimitReader(response.Body, 10<<20))
+			response.Body.Close()
+			var payload struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			detail := truncate(string(data), 300)
+			if json.Unmarshal(data, &payload) == nil && payload.Error.Message != "" {
+				detail = payload.Error.Message
+			}
+			return nil, fmt.Errorf("the LLM server (%s) returned HTTP %d for model %s: %s", req.URL.Host, response.StatusCode, c.Model, detail)
+		}
+		if attempt >= transientRetries || !isTransient(err) {
+			return nil, transientError(err)
+		}
+		if err := wait(ctx, time.Duration(attempt+1)*transientRetryDelay); err != nil {
+			return nil, err
+		}
 	}
-	return response, nil
 }
