@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   confirmTool,
   getChat,
@@ -9,6 +9,7 @@ import {
   updateChatRepos,
   type ChatMessage as Message,
 } from '@/api'
+import { errorMessage } from '@/lib/errors'
 import { ContextMeter } from '@/components/common/ContextMeter'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { ModelSelect } from '@/components/common/ModelSelect'
@@ -50,6 +51,13 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
   const modelsFetcher = useCallback(() => listModels(), [])
   const { data: models, error: modelsError, refresh: refreshModels } = usePolling(modelsFetcher, null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const [confirming, setConfirming] = useState<'confirm' | 'cancel' | null>(null)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
+  const confirmationId = live?.confirmation?.id
+  useEffect(() => {
+    setConfirmError(null)
+    setConfirming(null)
+  }, [confirmationId])
 
   useEffect(() => {
     const refresh = () => { void refreshModels() }
@@ -105,14 +113,20 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
     previous?.role === 'user'
 
   async function answerConfirmation(confirmed: boolean) {
-    if (!live?.confirmation) return
+    if (!live?.confirmation || confirming) return
     const confirmationId = live.confirmation.id
+    const action = confirmed ? 'confirm' : 'cancel'
+    setConfirming(action)
+    setConfirmError(null)
     try {
       await confirmTool(id, confirmationId, confirmed)
       clearConfirmation(id)
-    } catch {
+    } catch (e) {
       // The confirmation may already be gone (reply ended/stopped); refresh shows the real state.
-      refresh()
+      setConfirmError(errorMessage(e))
+      void refresh()
+    } finally {
+      setConfirming(null)
     }
   }
 
@@ -187,9 +201,23 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
               The agent wants to {live.confirmation.tool === 'create_task' ? 'create a task' : live.confirmation.tool === 'edit_task' ? 'edit a task' : `run ${live.confirmation.tool}`}.
             </div>
             <pre className="bg-muted max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">{JSON.stringify(live.confirmation.args, null, 2)}</pre>
+            {confirmError && <ErrorAlert>{confirmError}</ErrorAlert>}
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => void answerConfirmation(true)}>Confirm</Button>
-              <Button size="sm" variant="outline" onClick={() => void answerConfirmation(false)}>Cancel</Button>
+              <Button
+                size="sm"
+                disabled={confirming !== null}
+                onClick={() => void answerConfirmation(true)}
+              >
+                {confirming === 'confirm' ? 'Confirming…' : 'Confirm'}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={confirming !== null}
+                onClick={() => void answerConfirmation(false)}
+              >
+                {confirming === 'cancel' ? 'Cancelling…' : 'Cancel'}
+              </Button>
             </div>
           </div>
         )}
