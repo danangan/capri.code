@@ -77,6 +77,8 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | `/usage` | the tokens each day for the last 7, 14 or 30 days, and the total used so far |
 | `/models`, `/repos` | LLM model list, GitHub repository list |
 
+Errors are `{"detail": "..."}`, as FastAPI wrote them. Validation, not-found and conflict failures keep their own status and message. An unexpected failure is answered by `WriteInternalError` ([router.go](../backend-go/pkg/api/router/router.go)) with a generic `Internal server error` and the error, method and path in the log, so a response never echoes a path, a query or a driver's message; a handler that maps a known error calls it only in its default case.
+
 ## Database models
 
 One SQLite database at `~/.capri/data/capri-go.db` (`~/.capri-dev` in development, see [Data namespace](#data-namespace)). Each domain package (such as `pkg/chats`) has its [GORM](https://gorm.io) models in `db_models.go` and its store in `store.go`, which embeds [`BaseStore`](../backend-go/pkg/db/store.go). Its `service.go` uses the store with the types in `dto.go`. A router in `pkg/api/router/` validates requests and only calls the service.

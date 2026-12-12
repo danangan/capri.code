@@ -37,7 +37,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		taskID, err := service.CreateTask(dto)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusAccepted, map[string]string{"id": taskID})
@@ -83,7 +83,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		page, err := service.ListTasks(limit, offset, strings.TrimSpace(search), statuses, scheduled, pinned)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, page)
@@ -92,7 +92,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r.Handle(http.MethodGet, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		task, err := service.GetTask(params["task_id"])
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, task)
@@ -101,7 +101,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r.Handle(http.MethodGet, "/tasks/{task_id}/tokens", func(w http.ResponseWriter, request *http.Request, params Params) {
 		tokens, err := service.GetTaskTokens(params["task_id"])
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, tokens)
@@ -114,7 +114,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		existing, err := service.GetTask(params["task_id"])
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		dto, ok := parseTaskBody(w, body, existing.Schedule)
@@ -123,7 +123,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		task, err := service.UpdateTask(params["task_id"], dto)
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, task)
@@ -132,7 +132,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r.Handle(http.MethodPost, "/tasks/{task_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
 		task, err := service.SetPinned(params["task_id"], true)
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, task)
@@ -141,7 +141,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r.Handle(http.MethodPost, "/tasks/{task_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
 		task, err := service.SetPinned(params["task_id"], false)
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, task)
@@ -172,7 +172,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		page, err := service.ListRuns(params["task_id"], limit, offset, status, order)
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, page)
@@ -181,7 +181,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r.Handle(http.MethodGet, "/runs/{run_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		run, err := service.GetRunDetail(params["run_id"])
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, run)
@@ -208,7 +208,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		page, err := service.GetRunLogs(params["run_id"], limit, offset, order, search)
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, page)
@@ -217,7 +217,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	r.Handle(http.MethodGet, "/runs/{run_id}/logs/latest", func(w http.ResponseWriter, request *http.Request, params Params) {
 		log, err := service.GetLatestRunLog(params["run_id"])
 		if err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, log)
@@ -238,7 +238,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 				err = service.EnableTask(params["task_id"])
 			}
 			if err != nil {
-				writeTaskError(w, err)
+				writeTaskError(w, request, err)
 				return
 			}
 			WriteJSON(w, http.StatusAccepted, nil)
@@ -256,7 +256,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		}
 		kept, err := service.DeleteTasks(body.IDs)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, map[string][]string{"kept": kept})
@@ -264,7 +264,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 
 	r.Handle(http.MethodDelete, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		if err := service.DeleteTask(params["task_id"]); err != nil {
-			writeTaskError(w, err)
+			writeTaskError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -272,7 +272,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	return r
 }
 
-func writeTaskError(w http.ResponseWriter, err error) {
+func writeTaskError(w http.ResponseWriter, request *http.Request, err error) {
 	switch typed := err.(type) {
 	case *tasks.TaskNotFoundError:
 		WriteError(w, http.StatusNotFound, "Task not found")
@@ -281,7 +281,7 @@ func writeTaskError(w http.ResponseWriter, err error) {
 	case *tasks.TaskConflictError:
 		WriteError(w, http.StatusConflict, typed.Message)
 	default:
-		WriteError(w, http.StatusInternalServerError, err.Error())
+		WriteInternalError(w, request, err)
 	}
 }
 

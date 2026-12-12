@@ -4,6 +4,7 @@ package router
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -88,6 +89,19 @@ func WriteJSON(w http.ResponseWriter, status int, value any) {
 // WriteError writes {"detail": "..."} like FastAPI's HTTPException.
 func WriteError(w http.ResponseWriter, status int, detail string) {
 	WriteJSON(w, status, map[string]any{"detail": detail})
+}
+
+// InternalErrorMessage is what a client is told when a request fails unexpectedly, since
+// the error itself may name a path, a query or a driver's message.
+const InternalErrorMessage = "Internal server error"
+
+// WriteInternalError logs the error with the request that caused it and answers with a
+// generic message, so a response never echoes internal details. Known, user-actionable
+// errors are mapped by the caller instead.
+func WriteInternalError(w http.ResponseWriter, request *http.Request, err error) {
+	slog.Error("The API could not serve a request",
+		"method", request.Method, "path", request.URL.Path, "err", err)
+	WriteError(w, http.StatusInternalServerError, InternalErrorMessage)
 }
 
 // WriteValidation writes FastAPI's validation error shape, which the UI joins.

@@ -95,7 +95,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			Message:   message, Model: strings.TrimSpace(body.Model),
 		})
 		if err != nil {
-			writeChatError(w, err)
+			writeChatError(w, request, err)
 			return
 		}
 		streamChatEvents(w, events)
@@ -131,7 +131,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		}
 		page, err := service.ListChats(limit, offset, strings.TrimSpace(search), hasRepo, pinned)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, page)
@@ -140,7 +140,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 	r.Handle(http.MethodGet, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		chat, err := service.GetChat(params["chat_id"])
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		if chat == nil {
@@ -158,7 +158,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		}
 		chat, err := service.UpdateModel(params["chat_id"], model)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		if chat == nil {
@@ -182,7 +182,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		}
 		chat, err := service.UpdateRepos(params["chat_id"], chats.ChatRepos{Repos: body.Repos, BaseBranch: baseBranch})
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		if chat == nil {
@@ -194,12 +194,12 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 
 	r.Handle(http.MethodPost, "/chats/{chat_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
 		chat, err := service.SetPinned(params["chat_id"], true)
-		writeChatResult(w, chat, err)
+		writeChatResult(w, request, chat, err)
 	})
 
 	r.Handle(http.MethodPost, "/chats/{chat_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
 		chat, err := service.SetPinned(params["chat_id"], false)
-		writeChatResult(w, chat, err)
+		writeChatResult(w, request, chat, err)
 	})
 
 	r.Handle(http.MethodPatch, "/chats/{chat_id}/title", func(w http.ResponseWriter, request *http.Request, params Params) {
@@ -214,7 +214,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		}
 		chat, err := service.RenameChat(params["chat_id"], title)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		if chat == nil {
@@ -236,7 +236,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		}
 		events, err := service.Reply(request.Context(), params["chat_id"], message)
 		if err != nil {
-			writeChatError(w, err)
+			writeChatError(w, request, err)
 			return
 		}
 		streamChatEvents(w, events)
@@ -270,7 +270,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			}
 			seen[chatID] = true
 			if _, err := service.DeleteChat(chatID); err != nil {
-				WriteError(w, http.StatusInternalServerError, err.Error())
+				WriteInternalError(w, request, err)
 				return
 			}
 		}
@@ -280,7 +280,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 	r.Handle(http.MethodDelete, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
 		deleted, err := service.DeleteChat(params["chat_id"])
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		if !deleted {
@@ -292,9 +292,9 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 	return r
 }
 
-func writeChatResult(w http.ResponseWriter, chat *chats.Chat, err error) {
+func writeChatResult(w http.ResponseWriter, request *http.Request, chat *chats.Chat, err error) {
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, err.Error())
+		WriteInternalError(w, request, err)
 		return
 	}
 	if chat == nil {
@@ -304,14 +304,14 @@ func writeChatResult(w http.ResponseWriter, chat *chats.Chat, err error) {
 	WriteJSON(w, http.StatusOK, chat)
 }
 
-func writeChatError(w http.ResponseWriter, err error) {
+func writeChatError(w http.ResponseWriter, request *http.Request, err error) {
 	switch err.(type) {
 	case *chats.ChatBusyError:
 		WriteError(w, http.StatusConflict, "Wait for the current reply to finish")
 	case *chats.ChatNotFoundError:
 		WriteError(w, http.StatusNotFound, "Chat not found")
 	default:
-		WriteError(w, http.StatusInternalServerError, err.Error())
+		WriteInternalError(w, request, err)
 	}
 }
 

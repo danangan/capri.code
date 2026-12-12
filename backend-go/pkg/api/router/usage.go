@@ -23,7 +23,7 @@ func CreateUsageRouter(service *usage.UsageService) *Router {
 		}
 		result, err := service.Get(days)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, result)

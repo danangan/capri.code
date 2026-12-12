@@ -19,7 +19,7 @@ func CreateSkillRouter(service *skills.SkillService) *Router {
 	r.Handle(http.MethodGet, "/skills", func(w http.ResponseWriter, request *http.Request, params Params) {
 		list, err := service.ListSkills()
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, list)
@@ -28,7 +28,7 @@ func CreateSkillRouter(service *skills.SkillService) *Router {
 	r.Handle(http.MethodGet, "/skill-folders", func(w http.ResponseWriter, request *http.Request, params Params) {
 		folders, err := service.ListFolders()
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, folders)
@@ -45,7 +45,7 @@ func CreateSkillRouter(service *skills.SkillService) *Router {
 		}
 		result, err := service.AddFolder(body.Path)
 		if err != nil {
-			writeSkillError(w, err)
+			writeSkillError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, result)
@@ -58,7 +58,7 @@ func CreateSkillRouter(service *skills.SkillService) *Router {
 			return
 		}
 		if err := service.RemoveFolder(path); err != nil {
-			writeSkillError(w, err)
+			writeSkillError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -67,7 +67,7 @@ func CreateSkillRouter(service *skills.SkillService) *Router {
 	r.Handle(http.MethodPost, "/skill-folders/rescan", func(w http.ResponseWriter, request *http.Request, params Params) {
 		results, err := service.Rescan()
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, results)
@@ -75,13 +75,13 @@ func CreateSkillRouter(service *skills.SkillService) *Router {
 	return r
 }
 
-func writeSkillError(w http.ResponseWriter, err error) {
+func writeSkillError(w http.ResponseWriter, request *http.Request, err error) {
 	switch typed := err.(type) {
 	case *skills.FolderNotFoundError:
 		WriteError(w, http.StatusNotFound, "Skill folder not found")
 	case *skills.InvalidFolderError:
 		WriteValidation(w, typed.Message)
 	default:
-		WriteError(w, http.StatusInternalServerError, err.Error())
+		WriteInternalError(w, request, err)
 	}
 }

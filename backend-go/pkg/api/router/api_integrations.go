@@ -22,7 +22,7 @@ func CreateApiIntegrationRouter(service *api_integration.ApiIntegrationService) 
 	r.Handle(http.MethodGet, "/api-integrations", func(w http.ResponseWriter, request *http.Request, params Params) {
 		integrations, err := service.ListIntegrations()
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusOK, integrations)
@@ -78,7 +78,7 @@ func CreateApiIntegrationRouter(service *api_integration.ApiIntegrationService) 
 				WriteError(w, http.StatusConflict, "Another API integration has this name")
 				return
 			}
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		WriteJSON(w, http.StatusCreated, created)
@@ -91,7 +91,7 @@ func CreateApiIntegrationRouter(service *api_integration.ApiIntegrationService) 
 				WriteError(w, http.StatusNotFound, "API integration not found")
 				return
 			}
-			WriteError(w, http.StatusInternalServerError, err.Error())
+			WriteInternalError(w, request, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
