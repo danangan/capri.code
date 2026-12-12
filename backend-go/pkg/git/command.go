@@ -200,7 +200,16 @@ func RefusedPush(command string, protected func() ([]string, error)) (string, er
 			continue
 		}
 		config, rest := splitGit(args)
-		if len(rest) > 0 && rest[0] == "config" {
+		if len(rest) == 0 {
+			continue
+		}
+		// If the subcommand is dynamically constructed, refuse fail-closed because it
+		// might be push (or something risky). See issue #219.
+		subcmd := rest[0]
+		if strings.ContainsAny(subcmd, "$`") || strings.Contains(subcmd, "${") {
+			return "Refused: the git subcommand is built while it runs, so it can't be checked safely. Write the git subcommand directly.", nil
+		}
+		if subcmd == "config" {
 			for _, arg := range rest[1:] {
 				if strings.HasPrefix(strings.ToLower(arg), "alias.") {
 					config = append(config, strings.ToLower(arg))
