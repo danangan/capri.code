@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +17,8 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/config"
 	"github.com/danangan/capri/backend-go/pkg/security"
 )
+
+var shellName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 // A fixed guest path, so the agent never sees the host username
 const GuestWorkspaceDir = "/Users/capri/.capri/sandbox"
@@ -172,10 +175,15 @@ func withSecrets(secrets []agent.SecretEnv, command string) string {
 }
 
 // prelude is the shell that sets the secrets, without any output, so it can't land in
-// the command's own.
+// the command's own. A name a shell can't set is skipped as defense in depth: the only
+// caller filters with agent_secret.ShellName, but the prelude must not emit a broken
+// export line even if an unchecked name reaches it.
 func prelude(secrets []agent.SecretEnv) string {
 	var script strings.Builder
 	for _, secret := range secrets {
+		if !shellName.MatchString(secret.Name) {
+			continue
+		}
 		script.WriteString("export " + secret.Name + "=" + quoteForShell(secret.Value) + "\n")
 	}
 	return script.String()

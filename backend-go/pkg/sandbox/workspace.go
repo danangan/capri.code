@@ -32,17 +32,22 @@ There is no VM: commands run directly on the user's computer, in a folder made f
 }
 
 func (p *WorkspaceSandboxProvider) env() []string {
+	return workspaceEnv(p.Root, os.LookupEnv, os.Getenv, os.DevNull)
+}
+
+// workspaceEnv builds the command environment from an allowlist so the worker's other
+// variables (API keys among them) are not passed on.
+func workspaceEnv(root string, lookup func(string) (string, bool), get func(string) string, devNull string) []string {
 	env := []string{}
 	for _, name := range envNames {
-		if value, ok := os.LookupEnv(name); ok {
+		if value, ok := lookup(name); ok {
 			env = append(env, name+"="+value)
 		}
 	}
-	path := os.Getenv("PATH")
+	path := get("PATH")
 	if path == "" {
 		path = "/usr/bin:/bin"
 	}
-	devNull := os.DevNull
 	env = append(env,
 		"PATH="+path,
 		// Keep git from using the user's identity and saved credentials
@@ -50,7 +55,7 @@ func (p *WorkspaceSandboxProvider) env() []string {
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
 		// Keep git from using a repo that contains the workspace, e.g. in $HOME
-		"GIT_CEILING_DIRECTORIES="+p.Root,
+		"GIT_CEILING_DIRECTORIES="+root,
 	)
 	return env
 }

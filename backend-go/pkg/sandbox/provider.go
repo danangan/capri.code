@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,19 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/agent"
 	"github.com/danangan/capri/backend-go/pkg/settings"
 )
+
+var (
+	lookPath           = exec.LookPath
+	newSandboxDisposer = func() (sandboxDisposer, error) {
+		return NewLimaSandboxProvider()
+	}
+	removeAll = os.RemoveAll
+)
+
+type sandboxDisposer interface {
+	Discard(string) error
+	Stop(string) error
+}
 
 // CreateSandboxProvider is Lima, or this computer when the sandbox setting is off.
 func CreateSandboxProvider(store *settings.UserConfigStore) (agent.SandboxProvider, error) {
@@ -20,22 +34,32 @@ func CreateSandboxProvider(store *settings.UserConfigStore) (agent.SandboxProvid
 // DiscardSandbox works whatever the sandbox setting, which may have changed since it was
 // created.
 func DiscardSandbox(id string) {
-	if _, err := exec.LookPath("limactl"); err != nil {
+	if _, err := lookPath("limactl"); err != nil {
 		return
 	}
-	if provider, err := NewLimaSandboxProvider(); err == nil {
-		_ = provider.Discard(id)
+	provider, err := newSandboxDisposer()
+	if err != nil {
+		slog.Error("Failed to create the sandbox provider for discard", "sandbox", id, "err", err)
+		return
+	}
+	if err := provider.Discard(id); err != nil {
+		slog.Error("Failed to discard the sandbox", "sandbox", id, "err", err)
 	}
 }
 
 // StopSandbox stops the VM and keeps what it holds, for a run that will continue. Works
 // whatever the sandbox setting, as DiscardSandbox does.
 func StopSandbox(id string) {
-	if _, err := exec.LookPath("limactl"); err != nil {
+	if _, err := lookPath("limactl"); err != nil {
 		return
 	}
-	if provider, err := NewLimaSandboxProvider(); err == nil {
-		_ = provider.Stop(id)
+	provider, err := newSandboxDisposer()
+	if err != nil {
+		slog.Error("Failed to create the sandbox provider for stop", "sandbox", id, "err", err)
+		return
+	}
+	if err := provider.Stop(id); err != nil {
+		slog.Error("Failed to stop the sandbox", "sandbox", id, "err", err)
 	}
 }
 
@@ -44,5 +68,8 @@ func StopSandbox(id string) {
 // The VM goes first, so a failure leaves the folder for cleanup-sandboxes.
 func DeleteSandbox(id string) {
 	DiscardSandbox(id)
-	_ = os.RemoveAll(filepath.Join(WorkspaceRoot(), id))
+	path := filepath.Join(WorkspaceRoot(), id)
+	if err := removeAll(path); err != nil {
+		slog.Error("Failed to delete the sandbox workspace", "sandbox", id, "path", path, "err", err)
+	}
 }
