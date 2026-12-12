@@ -28,17 +28,6 @@ const statusExpr = `CASE WHEN queued = 1 THEN 'pending' ELSE COALESCE(
 	 ORDER BY runs.started_at DESC, runs.rowid DESC LIMIT 1),
 	CASE WHEN schedule IS NULL THEN 'cancelled' ELSE 'scheduled' END) END`
 
-// latestRunStatus is the latest run status per task, materialized once (not per row).
-const latestRunStatus = `(SELECT task_id, status FROM (
-	SELECT task_id, status, ROW_NUMBER() OVER (
-		PARTITION BY task_id ORDER BY started_at DESC, rowid DESC
-	) AS rn FROM runs
-) WHERE rn = 1)`
-
-const statusExprJoined = `CASE WHEN tasks.queued = 1 THEN 'pending' ELSE COALESCE(
-	latest_runs.status,
-	CASE WHEN tasks.schedule IS NULL THEN 'cancelled' ELSE 'scheduled' END) END`
-
 // startableExpr takes the time now.
 const startableExpr = "disabled = 0 AND (queued = 1 OR (next_run_at <= ? AND (" + statusExpr + ") NOT IN ?))"
 
@@ -163,17 +152,9 @@ func (s *TaskStore) ListTasks(
 	// `repos` holds the whole list as JSON text, so a substring match finds the
 	// task by any configured repository, not only by the first one (#164).
 	condition, args := db.Contains(search, "title", "instruction", "repo", "repos")
-	// Use the joined latest-run status when filtering by status so the count/page
-	// don't evaluate a correlated scalar subquery once per task row (issue #167).
-	var query *gorm.DB
+	query := withStatus(s.DB.WithContext(ctx)).Where(condition, args...)
 	if len(statuses) > 0 {
-		query = s.DB.WithContext(ctx).Table("tasks").
-			Select("tasks.*, ("+statusExprJoined+") AS status").
-			Joins("LEFT JOIN "+latestRunStatus+" AS latest_runs ON latest_runs.task_id = tasks.id").
-			Where(condition, args...).
-			Where("("+statusExprJoined+") IN ?", statuses)
-	} else {
-		query = withStatus(s.DB.WithContext(ctx)).Where(condition, args...)
+		query = query.Where("("+statusExpr+") IN ?", statuses)
 	}
 	if scheduled != nil {
 		if *scheduled {

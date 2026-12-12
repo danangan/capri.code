@@ -136,14 +136,20 @@ func TestUpgradeGivesScheduledTasksATimezone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < len(migrations)-1; i++ {
+	// Stop before the time zone migration, so the upgrade is what gives the
+	// rows below their time zone.
+	before := migrationIndex("0013_scheduled_task_timezone")
+	if before < 0 {
+		t.Fatal("time zone migration not found")
+	}
+	for i := 0; i < before; i++ {
 		for _, statement := range migrations[i].statements {
 			if _, err := engine.DB.Exec(statement); err != nil {
 				t.Fatalf("%s: %v", migrations[i].revision, err)
 			}
 		}
 	}
-	if _, err := engine.DB.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(migrations)-1)); err != nil {
+	if _, err := engine.DB.Exec(fmt.Sprintf("PRAGMA user_version = %d", before)); err != nil {
 		t.Fatal(err)
 	}
 	for _, task := range []struct{ id, schedule, timezone *string }{
@@ -185,3 +191,13 @@ func TestUpgradeGivesScheduledTasksATimezone(t *testing.T) {
 }
 
 func strPtr(value string) *string { return &value }
+
+// migrationIndex is the position of the migration with this revision, or -1.
+func migrationIndex(revision string) int {
+	for i, m := range migrations {
+		if m.revision == revision {
+			return i
+		}
+	}
+	return -1
+}
