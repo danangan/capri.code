@@ -118,7 +118,9 @@ func (s *ChatStore) AddUsage(chatID string, inputTokens, outputTokens, contextTo
 
 // ListChats returns a page of matching chats, latest activity first, and the total.
 func (s *ChatStore) ListChats(limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
-	condition, args := db.Contains(search, "title", "repo")
+	// `repos` holds the whole list as JSON text, so a substring match finds the
+	// chat by any configured repository, not only by the first one (#168).
+	condition, args := db.Contains(search, "title", "repo", "repos")
 	query := s.DB.Model(&Chat{}).Select("id", "title", "repo", "pinned", "pinned_at", "updated_at").Where(condition, args...)
 	if hasRepo != nil {
 		if *hasRepo {
