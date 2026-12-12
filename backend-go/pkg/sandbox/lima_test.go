@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -99,5 +101,52 @@ func TestPreludeSkipsAllInvalidNames(t *testing.T) {
 	secrets := []agent.SecretEnv{{Name: "bad-name", Value: "x"}, {Name: "1bad", Value: "y"}}
 	if got := prelude(secrets); got != "" {
 		t.Fatalf("expected empty prelude, got:\n%s", got)
+	}
+}
+
+func TestRunCommandPassesSecretsViaStdinNotArgv(t *testing.T) {
+	// Fake limactl records argv and stdin; RunCommand must not put secret values in argv.
+	dir := t.TempDir()
+	argsFile := dir + "/args.txt"
+	stdinFile := dir + "/stdin.txt"
+	script := dir + "/limactl"
+	content := "#!/bin/sh\n" +
+		"printf '%s\n' \"$@\" > " + argsFile + "\n" +
+		"cat > " + stdinFile + "\n" +
+		"exit 0\n"
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+
+	provider := &LimaSandboxProvider{WorkspaceDir: dir, VMInstancePrefix: "capri-sandbox"}
+	provider.SetSecretEnv([]agent.SecretEnv{{Name: "PERSISTED", Value: "persisted-secret"}})
+	res := provider.RunCommand(context.Background(), "task1234567890ab", "echo hello", []agent.SecretEnv{{Name: "GH_TOKEN", Value: "ghp-topsecret"}})
+	if res.ReturnCode != 0 {
+		t.Fatalf("result=%+v", res)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin, err := os.ReadFile(stdinFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := string(args)
+	in := string(stdin)
+	for _, secret := range []string{"ghp-topsecret", "persisted-secret"} {
+		if strings.Contains(argv, secret) {
+			t.Fatalf("secret leaked into limactl argv: %s", argv)
+		}
+		if !strings.Contains(in, secret) {
+			t.Fatalf("secret missing from stdin prelude: %s", in)
+		}
+	}
+	if !strings.Contains(argv, "echo hello") {
+		t.Fatalf("command missing from argv: %s", argv)
+	}
+	if strings.Contains(argv, "GH_TOKEN=ghp-topsecret") {
+		t.Fatalf("inline token assignment leaked into argv: %s", argv)
 	}
 }

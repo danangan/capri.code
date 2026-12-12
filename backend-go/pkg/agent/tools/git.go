@@ -270,7 +270,7 @@ func RunGithubCommand() agent.ToolBinding {
 				return "", err
 			}
 			command = rewritten
-			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command)
+			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command, nil)
 			return FormatResult(result), nil
 		},
 	}

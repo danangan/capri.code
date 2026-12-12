@@ -29,9 +29,10 @@ func (*shellSandbox) Instructions() string { return "" }
 func (*shellSandbox) Create(string) error  { return nil }
 func (*shellSandbox) Stop(string) error    { return nil }
 func (*shellSandbox) Discard(string) error { return nil }
-func (s *shellSandbox) RunCommand(_ context.Context, _ string, command string) agent.CommandResult {
+func (s *shellSandbox) RunCommand(_ context.Context, _ string, command string, commandSecrets []agent.SecretEnv) agent.CommandResult {
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = s.dir
+	cmd.Stdin = strings.NewReader(preludeForTest(commandSecrets))
 	output, err := cmd.CombinedOutput()
 	code := 0
 	if err != nil {
@@ -40,6 +41,13 @@ func (s *shellSandbox) RunCommand(_ context.Context, _ string, command string) a
 	return agent.CommandResult{ReturnCode: code, Stdout: string(output)}
 }
 
+func preludeForTest(secrets []agent.SecretEnv) string {
+	var b strings.Builder
+	for _, s := range secrets {
+		b.WriteString("export " + s.Name + "='" + strings.ReplaceAll(s.Value, "'", `'"'"'`) + "'\n")
+	}
+	return b.String()
+}
 func TestCommitsAreAuthoredAsCapriWhateverIdentityTheCommandSets(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git isn't installed")

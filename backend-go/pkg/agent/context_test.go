@@ -21,7 +21,7 @@ func (p *closeRecordingProvider) Discard(string) error {
 	p.discarded = true
 	return nil
 }
-func (*closeRecordingProvider) RunCommand(context.Context, string, string) CommandResult {
+func (*closeRecordingProvider) RunCommand(context.Context, string, string, []SecretEnv) CommandResult {
 	return CommandResult{}
 }
 
