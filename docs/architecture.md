@@ -119,7 +119,9 @@ Standalone tables: `user_config`, `api_integrations`, `skill_folders`, `skills`,
 | `queued` | 1 when a one-time or retry run is waiting. |
 | `schedule`, `timezone`, `next_run_at` | Cron, IANA zone, and the next due time. `NULL` schedule means one-time. A scheduled task always has a zone: a request that sends none, or an empty string, stores `UTC`. |
 
-A task has no stored status. It is derived at read time from its latest run: `queued` means pending, otherwise the newest run's status, otherwise scheduled or cancelled. Status-filtered task list/count queries join the latest run per task (windowed) rather than running a correlated per-task runs subquery, so filtering scales with task history without changing results. Its all-runs token totals are not part of that read; the UI loads them separately from `GET /tasks/{task_id}/tokens`, and the service caches them in the `cache` table for an hour. A run that records tokens or ends drops that entry (`TaskService.AddUsage`, `TaskService.FinishRun`), so the next read sums the runs again and the page catches up when the run ends rather than when the hour is up.
+A task has no stored status. It is derived at read time from its latest run: `queued` means pending, otherwise the newest run's status, otherwise scheduled or cancelled. Status-filtered task list/count queries join the latest run per task (windowed) rather than running a correlated per-task runs subquery, so filtering scales with task history without changing results. Its all-runs token totals are not part of that read; the UI loads them separately from `GET /tasks/{task_id}/tokens`, and the service caches them in the `cache` table for an hour. 
+
+A run that records tokens or ends drops that entry (`TaskService.AddUsage`, `TaskService.FinishRun`), so the next read sums the runs again and the page catches up when the run ends rather than when the hour is up. The task page refreshes those totals with the task/run refresh (not on a separate interval), so the final figures appear after an active run ends without a manual reload.
 
 ### runs
 

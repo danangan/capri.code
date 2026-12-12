@@ -104,7 +104,7 @@ stateDiagram-v2
 | **Retry** / **Run again** | `pending`. Refused while pending, unfinished or disabled. | `TaskStore.RetryTask` |
 | **Disable** / **Enable** (scheduled only) | Status unchanged. A disabled task is never due, and leaves the queue. A run in progress continues. | `TaskStore.SetDisabled` |
 | Delete | Refused with `409` while `running`, `cancelling` or `interrupted` | `TaskStore.DeleteTask` |
-| A run records tokens, or ends | The task's cached all-runs totals are dropped, so `GET /tasks/{id}/tokens` sums its runs again at the next read. The UI polls them every 15 seconds while a run is active, so the figure catches up as soon as the run ends, instead of when the cache's hour is up. | `TaskService.AddUsage`, `TaskService.FinishRun` |
+| A run records tokens, or ends | The task's cached all-runs totals are dropped, so `GET /tasks/{id}/tokens` sums its runs again at the next read. The task page refreshes those totals with the task/run refresh, so the figure catches up when the run ends instead of when the cache's hour is up. | `TaskService.AddUsage`, `TaskService.FinishRun` |
 
 Each run gets a new sandbox, named after the run's id, which stops when the run ends.
 

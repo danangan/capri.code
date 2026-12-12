@@ -48,7 +48,6 @@ function TaskTokens({ taskId, status }: { taskId: string; status: string }) {
 
   useEffect(() => {
     let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
 
     async function load() {
       try {
@@ -59,14 +58,11 @@ function TaskTokens({ taskId, status }: { taskId: string; status: string }) {
       }
     }
 
+    // Refresh with the task refresh: on mount and when the task status changes,
+    // so final totals appear after an active run ends without a separate interval.
     load()
-    // While a run is active, refresh occasionally so totals catch up after it ends.
-    if (status === 'pending' || status === 'running' || status === 'interrupted' || status === 'cancelling') {
-      timer = setInterval(load, 15000)
-    }
     return () => {
       cancelled = true
-      if (timer) clearInterval(timer)
     }
   }, [taskId, status])
 
@@ -261,7 +257,7 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
           <RunList
             key={id}
             taskId={id}
-            polling={!task || isUnfinished(task.status) || task.schedule !== null}
+            polling={!task || isUnfinished(task.status)}
           />
         </section>
       )}
