@@ -211,6 +211,78 @@ func TestRunKeepsItsModelWhenTheTaskChanges(t *testing.T) {
 
 // TestRunDetailCarriesTheTaskAndItsContextWindow is what the run's own page reads: the
 // run's facts, and the task it belongs to, which the run's id alone doesn't say.
+
+func TestListEarlierRunsIncludesSummaryFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.db")
+	taskStore, err := NewTaskStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID, err := taskStore.CreateTask(TaskDTO{Instruction: "Do it", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := "model-a"
+	runID, err := runStore.CreateRun(taskID, &model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runStore.AddUsage(runID, 120, 30, 150); err != nil {
+		t.Fatal(err)
+	}
+	result := "Done.\n\nPR: https://github.com/o/r/pull/42\n\n```results\n[{\"title\":\"Pull request\",\"value\":\"https://github.com/o/r/pull/42\"}]\n```"
+	finishedAt := "2026-01-01T00:00:00Z"
+	updated, err := runStore.UpdateRun(runID, RunSuccess, &result, &finishedAt, Unfinished)
+	if err != nil || !updated {
+		t.Fatalf("update = %v, %v", updated, err)
+	}
+
+	// The current run is excluded.
+	currentID, err := runStore.CreateRun(taskID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runs, err := runStore.ListEarlierRuns(taskID, currentID, 10, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 {
+		t.Fatalf("runs = %+v, want 1 earlier run", runs)
+	}
+	got := runs[0]
+	if got.ID != runID {
+		t.Fatalf("id = %q, want %q", got.ID, runID)
+	}
+	if got.InputTokens != 120 || got.OutputTokens != 30 || got.ContextTokens != 150 {
+		t.Fatalf("tokens = in:%d out:%d ctx:%d, want 120/30/150", got.InputTokens, got.OutputTokens, got.ContextTokens)
+	}
+	if got.Model == nil || *got.Model != model {
+		t.Fatalf("model = %v, want %q", got.Model, model)
+	}
+	if got.PRURL == nil || *got.PRURL != "https://github.com/o/r/pull/42" {
+		t.Fatalf("pr_url = %v, want parsed PR URL", got.PRURL)
+	}
+	if len(got.Results) != 1 || got.Results[0].Title != "Pull request" || got.Results[0].Value != "https://github.com/o/r/pull/42" {
+		t.Fatalf("results = %+v, want parsed results", got.Results)
+	}
+
+	// Status filter still works.
+	success := RunSuccess
+	filtered, err := runStore.ListEarlierRuns(taskID, currentID, 10, &success)
+	if err != nil || len(filtered) != 1 {
+		t.Fatalf("filtered = %+v, %v", filtered, err)
+	}
+	failed := RunFailed
+	none, err := runStore.ListEarlierRuns(taskID, currentID, 10, &failed)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("failed filter = %+v, %v", none, err)
+	}
+}
 func TestRunDetailCarriesTheTaskAndItsContextWindow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runs.db")
 	taskStore, err := NewTaskStore(path)
