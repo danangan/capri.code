@@ -29,6 +29,15 @@ func TestRefusedPush(t *testing.T) {
 		"CI=1 git -c push.default=current push origin feature",
 		"CI=1 FOO=bar git push --force origin main",
 		"CI=1 git push --force origin main && CI=1 git push origin main",
+		// A dynamically constructed destination/refspec can't be proven safe
+		"git push origin HEAD:$(echo main)",
+		"git push origin $(echo main)",
+		"git push origin ${BRANCH:-main}",
+		"git push origin HEAD:`echo main`",
+		"CI=1 git push origin HEAD:$(echo main)",
+		"if true; then git push origin $(echo main); fi",
+		"git push origin $BRANCH",
+		"git push origin HEAD:$BRANCH",
 		// A keyword before the command name does not change which command runs
 		"if true; then git push --force origin main; fi",
 		"for i in 1; do git push origin main; done",
