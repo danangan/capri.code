@@ -1,8 +1,9 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Pause, Play, Search } from 'lucide-react'
+import { ArrowLeft, Pause, Play, Search } from 'lucide-react'
 import { useState } from 'react'
 import { isUnfinished, type Run } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Pagination } from '@/components/common/Pagination'
+import { SortControl, type SortDirection } from '@/components/common/SortControl'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,7 +36,7 @@ interface Props {
 /** A run's logs on a page of their own, 10 at a time, so a long run isn't rendered at
  * once. The oldest log is first by default. */
 export function RunLogsPage({ taskId, runId }: Props) {
-  const [order, setOrder] = useState<'asc' | 'desc'>('asc')
+  const [order, setOrder] = useState<SortDirection>('asc')
   const [search, setSearch] = useState('')
   const activeSearch = search.trim()
   const [paused, setPaused] = useState(false)
@@ -50,16 +51,7 @@ export function RunLogsPage({ taskId, runId }: Props) {
               <ArrowLeft /> Back
             </a>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label={`Sort by time, ${order === 'asc' ? 'oldest' : 'newest'} first`}
-            onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}
-          >
-            {order === 'asc' ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
-            {order === 'asc' ? 'Oldest first' : 'Newest first'}
-          </Button>
+          <SortControl direction={order} onDirectionChange={setOrder} />
         </>
       }
     >
@@ -87,7 +79,7 @@ function RunLogPages({
   onPausedChange,
 }: {
   runId: string
-  order: 'asc' | 'desc'
+  order: SortDirection
   search: string
   paused: boolean
   onPausedChange: (paused: boolean) => void

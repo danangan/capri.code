@@ -1,13 +1,12 @@
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react'
 import { useCallback, useState, type ReactNode } from 'react'
 import { isUnfinished, listRuns, type RunStatus } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePages } from '@/hooks/usePages'
 import { Pagination } from '@/components/common/Pagination'
+import { SortControl, type SortDirection } from '@/components/common/SortControl'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
 import { RunItem } from './RunItem'
 
 const POLL_MS = 3000
@@ -30,7 +29,7 @@ interface Props {
 /** Filter by status, sort by start date, paginate by 10. */
 export function RunList({ taskId, polling }: Props) {
   const [status, setStatus] = useState('')
-  const [order, setOrder] = useState<'asc' | 'desc'>('desc')
+  const [order, setOrder] = useState<SortDirection>('desc')
 
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
@@ -48,16 +47,7 @@ export function RunList({ taskId, polling }: Props) {
           <option key={value} value={value}>{label}</option>
         ))}
       </NativeSelect>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={`Sort by date, ${order === 'desc' ? 'newest' : 'oldest'} first`}
-        onClick={() => setOrder(order === 'desc' ? 'asc' : 'desc')}
-      >
-        {order === 'desc' ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
-        {order === 'desc' ? 'Newest first' : 'Oldest first'}
-      </Button>
+      <SortControl direction={order} onDirectionChange={setOrder} />
     </div>
   )
 
@@ -84,7 +74,7 @@ function RunPages({
   taskId: string
   polling: boolean
   status: string
-  order: 'asc' | 'desc'
+  order: SortDirection
   filters: ReactNode
 }) {
   const fetchPage = useCallback(
