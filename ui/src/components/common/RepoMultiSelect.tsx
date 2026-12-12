@@ -131,6 +131,10 @@ export function RepoMultiSelect({ label = 'Repositories', value, onChange, compa
         <p className={cn('text-muted-foreground', compact ? 'px-2.5 text-xs' : 'text-sm')}>
           Connect GitHub to choose repositories. <SettingsLink />
         </p>
+      ) : empty && !error ? (
+        <p className={cn('text-muted-foreground', compact ? 'px-2.5 text-xs' : 'text-sm')}>
+          No repositories found for this GitHub account. Check your token&apos;s repository access.
+        </p>
       ) : (
         error && (
           <div
