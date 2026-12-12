@@ -250,6 +250,13 @@ func NextRun(cron, timezone string, after *time.Time) (time.Time, error) {
 					continue
 				}
 				candidate := time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, location)
+				// A DST spring-forward gap makes a wall-clock time nonexistent; Go
+				// normalizes it to a different local time. Skip it so we don't run
+				// an hour early (or at any other wrong time).
+				local := candidate.In(location)
+				if local.Hour() != hour || local.Minute() != minute || local.Day() != day.Day() || local.Month() != day.Month() || local.Year() != day.Year() {
+					continue
+				}
 				if !candidate.Before(start) {
 					return candidate.UTC(), nil
 				}

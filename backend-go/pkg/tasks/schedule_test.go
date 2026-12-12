@@ -48,6 +48,50 @@ func TestNextRunSkipsUnmatchedDays(t *testing.T) {
 	}
 }
 
+func TestNextRun_SkipsNonexistentDSTSpringForwardTime(t *testing.T) {
+	// 2026-03-08 in America/New_York springs forward at 2:00 AM -> 3:00 AM.
+	// 2:30 AM local does not exist.
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := time.Date(2026, 3, 8, 1, 0, 0, 0, loc) // 01:00 EST, before the gap
+	next, err := NextRun("30 2 * * *", "America/New_York", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := next.In(loc)
+	if local.Hour() != 2 || local.Minute() != 30 {
+		t.Fatalf("next local = %s (hour=%d min=%d), want 02:30 local on a valid day", local.Format(time.RFC3339), local.Hour(), local.Minute())
+	}
+	want := time.Date(2026, 3, 9, 2, 30, 0, 0, loc)
+	if !next.Equal(want.UTC()) {
+		t.Fatalf("next = %s, want %s", next, want.UTC())
+	}
+}
+
+func TestNextRun_DSTFallBackKeepsRequestedWallClock(t *testing.T) {
+	// 2026-11-01 in America/New_York falls back at 2:00 AM -> 1:00 AM.
+	// 1:30 AM exists twice; Go picks the first (DST) offset for that wall-clock.
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := time.Date(2026, 11, 1, 0, 30, 0, 0, loc) // 00:30 EDT, before fallback
+	next, err := NextRun("30 1 * * *", "America/New_York", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := next.In(loc)
+	if local.Hour() != 1 || local.Minute() != 30 || local.Day() != 1 {
+		t.Fatalf("next local = %s, want 01:30 local on 2026-11-01", local.Format(time.RFC3339))
+	}
+	// Ensure it's the same morning (not skipped to next day).
+	if local.Month() != time.November || local.Year() != 2026 {
+		t.Fatalf("next local date = %s", local.Format(time.RFC3339))
+	}
+}
+
 func TestCheckTimezone(t *testing.T) {
 	if _, err := CheckTimezone("Europe/Berlin"); err != nil {
 		t.Fatal(err)
