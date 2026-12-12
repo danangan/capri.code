@@ -28,17 +28,6 @@ const statusExpr = `CASE WHEN queued = 1 THEN 'pending' ELSE COALESCE(
 	 ORDER BY runs.started_at DESC, runs.rowid DESC LIMIT 1),
 	CASE WHEN schedule IS NULL THEN 'cancelled' ELSE 'scheduled' END) END`
 
-// latestRunStatus is the latest run status per task, materialized once (not per row).
-const latestRunStatus = `(SELECT task_id, status FROM (
-	SELECT task_id, status, ROW_NUMBER() OVER (
-		PARTITION BY task_id ORDER BY started_at DESC, rowid DESC
-	) AS rn FROM runs
-) WHERE rn = 1)`
-
-const statusExprJoined = `CASE WHEN tasks.queued = 1 THEN 'pending' ELSE COALESCE(
-	latest_runs.status,
-	CASE WHEN tasks.schedule IS NULL THEN 'cancelled' ELSE 'scheduled' END) END`
-
 // startableExpr takes the time now.
 const startableExpr = "disabled = 0 AND (queued = 1 OR (next_run_at <= ? AND (" + statusExpr + ") NOT IN ?))"
 
