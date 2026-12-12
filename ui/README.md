@@ -66,7 +66,7 @@ The agent lists (`list_all_skills`) and searches (`find_skills`) them by name an
 
 ## Usage
 
-The **Usage** page in the sidebar adds up the tokens your tasks and chats used, from the `input_tokens` and `output_tokens` the LLM server reports for each run and each reply. **Total tokens used** is the total so far, and **Per day** is a bar for each UTC day, with the one you point at in a tooltip.
+The **Usage** page in the sidebar adds up the tokens your tasks and chats used, from the `input_tokens` and `output_tokens` the LLM server reports for each run and each reply. **Total tokens used** is the total so far, and **Per day** is a bar for each UTC day, with the one you point at in a tooltip. Counts are shortened to `k`, `M`, `B` or `T` (`ui/src/lib/tokens.ts`), with one decimal place below 100 and none above, so a billion and a bit reads `1.2B`.
 
 Choose the last **7 days**, **14 days** or **30 days**, and the chart follows. A day with no use is a zero bar rather than a gap, so a quiet day is easy to spot. The page asks the API ([api/router/usage.go](../backend-go/pkg/api/router/usage.go)) every 30 seconds, so a run that ends shows up without a reload. The total covers everything, whatever range you pick.
 
