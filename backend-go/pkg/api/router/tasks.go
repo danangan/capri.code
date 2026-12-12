@@ -81,7 +81,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			}
 			pinned = &value
 		}
-		page, err := service.ListTasks(limit, offset, strings.TrimSpace(search), statuses, scheduled, pinned)
+		page, err := service.ListTasks(request.Context(), limit, offset, strings.TrimSpace(search), statuses, scheduled, pinned)
 		if err != nil {
 			WriteInternalError(w, request, err)
 			return
@@ -90,7 +90,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	})
 
 	r.Handle(http.MethodGet, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		task, err := service.GetTask(params["task_id"])
+		task, err := service.GetTask(request.Context(), params["task_id"])
 		if err != nil {
 			writeTaskError(w, request, err)
 			return
@@ -99,7 +99,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	})
 
 	r.Handle(http.MethodGet, "/tasks/{task_id}/tokens", func(w http.ResponseWriter, request *http.Request, params Params) {
-		tokens, err := service.GetTaskTokens(params["task_id"])
+		tokens, err := service.GetTaskTokens(request.Context(), params["task_id"])
 		if err != nil {
 			writeTaskError(w, request, err)
 			return
@@ -112,7 +112,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
-		existing, err := service.GetTask(params["task_id"])
+		existing, err := service.GetTask(request.Context(), params["task_id"])
 		if err != nil {
 			writeTaskError(w, request, err)
 			return
@@ -170,7 +170,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			WriteValidation(w, "order must be asc or desc")
 			return
 		}
-		page, err := service.ListRuns(params["task_id"], limit, offset, status, order)
+		page, err := service.ListRuns(request.Context(), params["task_id"], limit, offset, status, order)
 		if err != nil {
 			writeTaskError(w, request, err)
 			return
@@ -179,7 +179,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	})
 
 	r.Handle(http.MethodGet, "/runs/{run_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		run, err := service.GetRunDetail(params["run_id"])
+		run, err := service.GetRunDetail(request.Context(), params["run_id"])
 		if err != nil {
 			writeTaskError(w, request, err)
 			return
@@ -206,7 +206,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 			WriteValidation(w, "search must be at most 200 characters")
 			return
 		}
-		page, err := service.GetRunLogs(params["run_id"], limit, offset, order, search)
+		page, err := service.GetRunLogs(request.Context(), params["run_id"], limit, offset, order, search)
 		if err != nil {
 			writeTaskError(w, request, err)
 			return
@@ -215,7 +215,7 @@ func CreateTaskRouter(service *tasks.TaskService) *Router {
 	})
 
 	r.Handle(http.MethodGet, "/runs/{run_id}/logs/latest", func(w http.ResponseWriter, request *http.Request, params Params) {
-		log, err := service.GetLatestRunLog(params["run_id"])
+		log, err := service.GetLatestRunLog(request.Context(), params["run_id"])
 		if err != nil {
 			writeTaskError(w, request, err)
 			return

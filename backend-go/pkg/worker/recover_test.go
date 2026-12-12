@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,7 +60,7 @@ func setInterruptions(t *testing.T, w *Worker, runID string, count int) {
 
 func getRun(t *testing.T, w *Worker, runID string) *tasks.Run {
 	t.Helper()
-	run, err := w.TaskService.RunStore.GetRun(runID)
+	run, err := w.TaskService.RunStore.GetRun(context.Background(), runID)
 	if err != nil || run == nil {
 		t.Fatalf("%v, %v", run, err)
 	}

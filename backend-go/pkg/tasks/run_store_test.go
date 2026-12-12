@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -25,7 +26,7 @@ func TestLatestLogIsTheNewestOne(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	latest, err := runStore.GetLatestLog(runID)
+	latest, err := runStore.GetLatestLog(context.Background(), runID)
 	if err != nil || latest != nil {
 		t.Fatalf("latest before any log = %+v, %v", latest, err)
 	}
@@ -35,7 +36,7 @@ func TestLatestLogIsTheNewestOne(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	latest, err = runStore.GetLatestLog(runID)
+	latest, err = runStore.GetLatestLog(context.Background(), runID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		}
 	}
 
-	page, err := runStore.GetLogPage(runID, 2, 0, "asc", "")
+	page, err := runStore.GetLogPage(context.Background(), runID, 2, 0, "asc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		t.Fatalf("page = %+v, want the two oldest", page.Items)
 	}
 
-	last, err := runStore.GetLogPage(runID, 2, 2, "asc", "")
+	last, err := runStore.GetLogPage(context.Background(), runID, 2, 2, "asc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		t.Fatalf("last page = %+v, want only the newest", last.Items)
 	}
 
-	newest, err := runStore.GetLogPage(runID, 1, 0, "desc", "")
+	newest, err := runStore.GetLogPage(context.Background(), runID, 1, 0, "desc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	empty, err := runStore.GetLogPage(otherRunID, 10, 0, "asc", "")
+	empty, err := runStore.GetLogPage(context.Background(), otherRunID, 10, 0, "asc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +116,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		t.Fatalf("another run's logs = %+v, want none", empty.Items)
 	}
 
-	matched, err := runStore.GetLogPage(runID, 10, 0, "asc", "SEC")
+	matched, err := runStore.GetLogPage(context.Background(), runID, 10, 0, "asc", "SEC")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +124,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 		t.Fatalf("search = %+v (%d total), want only the matching log", matched.Items, matched.Total)
 	}
 
-	none, err := runStore.GetLogPage(runID, 10, 0, "asc", "missing")
+	none, err := runStore.GetLogPage(context.Background(), runID, 10, 0, "asc", "missing")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestLogPagesOldestFirstByDefault(t *testing.T) {
 	}
 
 	// A whitespace-only search is treated as no search.
-	whitespace, err := runStore.GetLogPage(runID, 10, 0, "asc", "   ")
+	whitespace, err := runStore.GetLogPage(context.Background(), runID, 10, 0, "asc", "   ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,11 +183,11 @@ func TestRunKeepsItsModelWhenTheTaskChanges(t *testing.T) {
 	if resumed.Model == nil || *resumed.Model != firstModel {
 		t.Fatalf("resumed model = %v, want %q", resumed.Model, firstModel)
 	}
-	current, err := service.GetRun(run.ID)
+	current, err := service.GetRun(context.Background(), run.ID)
 	if err != nil || current.Model == nil || *current.Model != firstModel {
 		t.Fatalf("current run model = %v, %v", current, err)
 	}
-	page, err := service.ListRuns(taskID, 10, 0, nil, "desc")
+	page, err := service.ListRuns(context.Background(), taskID, 10, 0, nil, "desc")
 	if err != nil || len(page.Items) != 1 {
 		t.Fatalf("runs = %+v, %v", page, err)
 	}
@@ -247,7 +248,7 @@ func TestListEarlierRunsIncludesSummaryFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runs, err := runStore.ListEarlierRuns(taskID, currentID, 10, nil)
+	runs, err := runStore.ListEarlierRuns(context.Background(), taskID, currentID, 10, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,12 +274,12 @@ func TestListEarlierRunsIncludesSummaryFields(t *testing.T) {
 
 	// Status filter still works.
 	success := RunSuccess
-	filtered, err := runStore.ListEarlierRuns(taskID, currentID, 10, &success)
+	filtered, err := runStore.ListEarlierRuns(context.Background(), taskID, currentID, 10, &success)
 	if err != nil || len(filtered) != 1 {
 		t.Fatalf("filtered = %+v, %v", filtered, err)
 	}
 	failed := RunFailed
-	none, err := runStore.ListEarlierRuns(taskID, currentID, 10, &failed)
+	none, err := runStore.ListEarlierRuns(context.Background(), taskID, currentID, 10, &failed)
 	if err != nil || len(none) != 0 {
 		t.Fatalf("failed filter = %+v, %v", none, err)
 	}
@@ -314,7 +315,7 @@ func TestRunDetailCarriesTheTaskAndItsContextWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	detail, err := service.GetRunDetail(runID)
+	detail, err := service.GetRunDetail(context.Background(), runID)
 	if err != nil || detail == nil {
 		t.Fatalf("detail = %+v, %v", detail, err)
 	}
@@ -333,7 +334,7 @@ func TestRunDetailCarriesTheTaskAndItsContextWindow(t *testing.T) {
 	}
 
 	var missing *RunNotFoundError
-	if _, err := service.GetRunDetail("missing"); err == nil {
+	if _, err := service.GetRunDetail(context.Background(), "missing"); err == nil {
 		t.Fatal("a missing run had a detail")
 	} else if !errors.As(err, &missing) {
 		t.Fatalf("err = %v, want RunNotFoundError", err)

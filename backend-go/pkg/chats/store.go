@@ -59,13 +59,13 @@ func (s *ChatStore) CreateChat(message string, repos []string, baseBranch, model
 	return chat.ID, s.DB.Omit("Messages").Create(&chat).Error
 }
 
-func (s *ChatStore) GetContext(chatID string) (*ChatContext, error) {
+func (s *ChatStore) GetContext(ctx context.Context, chatID string) (*ChatContext, error) {
 	var chat Chat
-	if found, err := db.Found(&chat, s.DB.Take(&chat, "id = ?", chatID).Error); err != nil || found == nil {
+	if found, err := db.Found(&chat, s.DB.WithContext(ctx).Take(&chat, "id = ?", chatID).Error); err != nil || found == nil {
 		return nil, err
 	}
 	var messages []ChatMessage
-	if err := s.DB.Select("role", "content").Where("chat_id = ? AND in_history = 0", chatID).
+	if err := s.DB.WithContext(ctx).Select("role", "content").Where("chat_id = ? AND in_history = 0", chatID).
 		Order("id").Find(&messages).Error; err != nil {
 		return nil, err
 	}
@@ -117,11 +117,11 @@ func (s *ChatStore) AddUsage(chatID string, inputTokens, outputTokens, contextTo
 }
 
 // ListChats returns a page of matching chats, latest activity first, and the total.
-func (s *ChatStore) ListChats(limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
+func (s *ChatStore) ListChats(ctx context.Context, limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
 	// `repos` holds the whole list as JSON text, so a substring match finds the
 	// chat by any configured repository, not only by the first one (#168).
 	condition, args := db.Contains(search, "title", "repo", "repos")
-	query := s.DB.Model(&Chat{}).Select("id", "title", "repo", "pinned", "pinned_at", "updated_at").Where(condition, args...)
+	query := s.DB.WithContext(ctx).Model(&Chat{}).Select("id", "title", "repo", "pinned", "pinned_at", "updated_at").Where(condition, args...)
 	if hasRepo != nil {
 		if *hasRepo {
 			query = query.Where("repo IS NOT NULL")
@@ -175,9 +175,9 @@ func (s *ChatStore) ReplaceTitle(chatID, old, new string) (bool, error) {
 }
 
 // GetChat returns the chat with its messages, or nil if it doesn't exist.
-func (s *ChatStore) GetChat(chatID string) (*Chat, error) {
+func (s *ChatStore) GetChat(ctx context.Context, chatID string) (*Chat, error) {
 	var chat Chat
-	err := s.DB.Omit("history").
+	err := s.DB.WithContext(ctx).Omit("history").
 		Preload("Messages", func(tx *gorm.DB) *gorm.DB { return tx.Order("id") }).
 		Take(&chat, "id = ?", chatID).Error
 	found, err := db.Found(&chat, err)

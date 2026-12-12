@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/danangan/capri/backend-go/pkg/llm"
@@ -81,7 +82,7 @@ func (t *TaskTools) Create(fields TaskFields) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	task, err := t.TaskService.GetTask(taskID)
+	task, err := t.TaskService.GetTask(context.Background(), taskID)
 	if err != nil {
 		return "", err
 	}
@@ -91,7 +92,7 @@ func (t *TaskTools) Create(fields TaskFields) (string, error) {
 // Edit applies a change to a task the way PATCH /tasks/{task_id} does, validates the
 // result and returns the updated task as JSON. A task that isn't there is an error.
 func (t *TaskTools) Edit(taskID string, change TaskChange) (string, error) {
-	existing, err := t.TaskService.GetTask(taskID)
+	existing, err := t.TaskService.GetTask(context.Background(), taskID)
 	if err != nil {
 		return "", err
 	}

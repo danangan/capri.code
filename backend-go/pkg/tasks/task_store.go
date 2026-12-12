@@ -54,9 +54,9 @@ type TokenTotals struct {
 }
 
 // TokenTotals sums the tokens of all runs for the task.
-func (s *TaskStore) TokenTotals(taskID string) (TokenTotals, error) {
+func (s *TaskStore) TokenTotals(ctx context.Context, taskID string) (TokenTotals, error) {
 	var totals TokenTotals
-	err := s.DB.Model(&Run{}).
+	err := s.DB.WithContext(ctx).Model(&Run{}).
 		Select("COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens").
 		Where("task_id = ?", taskID).Take(&totals).Error
 	return totals, err
@@ -146,13 +146,14 @@ func (s *TaskStore) SetDisabled(taskID string, disabled bool) (bool, error) {
 }
 
 // GetTask returns nil if it doesn't exist.
-func (s *TaskStore) GetTask(taskID string) (*TaskWithStatus, error) {
-	return selectTask(s.DB, taskID)
+func (s *TaskStore) GetTask(ctx context.Context, taskID string) (*TaskWithStatus, error) {
+	return selectTask(s.DB.WithContext(ctx), taskID)
 }
 
 // ListTasks returns a page of matching tasks, newest first, and the total. It searches
 // the title, instruction and repo.
 func (s *TaskStore) ListTasks(
+	ctx context.Context,
 	limit, offset int,
 	search string,
 	statuses []TaskStatus,
@@ -166,13 +167,13 @@ func (s *TaskStore) ListTasks(
 	// don't evaluate a correlated scalar subquery once per task row (issue #167).
 	var query *gorm.DB
 	if len(statuses) > 0 {
-		query = s.DB.Table("tasks").
+		query = s.DB.WithContext(ctx).Table("tasks").
 			Select("tasks.*, ("+statusExprJoined+") AS status").
 			Joins("LEFT JOIN "+latestRunStatus+" AS latest_runs ON latest_runs.task_id = tasks.id").
 			Where(condition, args...).
 			Where("("+statusExprJoined+") IN ?", statuses)
 	} else {
-		query = withStatus(s.DB).Where(condition, args...)
+		query = withStatus(s.DB.WithContext(ctx)).Where(condition, args...)
 	}
 	if scheduled != nil {
 		if *scheduled {

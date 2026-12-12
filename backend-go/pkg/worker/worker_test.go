@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -138,7 +139,7 @@ func waitForStatus(t *testing.T, service *tasks.TaskService, count int, status t
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		page, err := service.ListTasks(100, 0, "", nil, nil, nil)
+		page, err := service.ListTasks(context.Background(), 100, 0, "", nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

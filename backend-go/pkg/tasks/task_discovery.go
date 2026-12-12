@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -169,7 +170,7 @@ func (t *TaskDiscoveryTools) ListTasks(search string, status string, scheduled *
 		}
 		statuses = []TaskStatus{value}
 	}
-	page, err := t.TaskService.ListTasks(limit, offset, search, statuses, scheduled, nil)
+	page, err := t.TaskService.ListTasks(context.Background(), limit, offset, search, statuses, scheduled, nil)
 	if err != nil {
 		return "", err
 	}
@@ -212,7 +213,7 @@ func (t *TaskDiscoveryTools) ListTasks(search string, status string, scheduled *
 }
 
 func (t *TaskDiscoveryTools) GetTask(taskID string) (string, error) {
-	task, err := t.TaskService.GetTask(taskID)
+	task, err := t.TaskService.GetTask(context.Background(), taskID)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +240,7 @@ func (t *TaskDiscoveryTools) ListTaskRuns(taskID string, limit, offset int, stat
 		}
 		filter = &v
 	}
-	page, err := t.TaskService.ListRuns(taskID, limit, offset, filter, order)
+	page, err := t.TaskService.ListRuns(context.Background(), taskID, limit, offset, filter, order)
 	if err != nil {
 		return "", err
 	}
@@ -258,7 +259,7 @@ func (t *TaskDiscoveryTools) ListTaskRuns(taskID string, limit, offset int, stat
 }
 
 func (t *TaskDiscoveryTools) GetTaskRun(runID string) (string, error) {
-	run, err := t.TaskService.GetRunRow(runID)
+	run, err := t.TaskService.GetRunRow(context.Background(), runID)
 	if err != nil {
 		return "", err
 	}
@@ -291,7 +292,7 @@ func (t *TaskDiscoveryTools) SearchTaskRunLogs(runID string, text string, limit,
 	if text == "" {
 		return "", fmt.Errorf("give the text to search for")
 	}
-	page, err := t.TaskService.SearchRunLogs(runID, text, limit, offset)
+	page, err := t.TaskService.SearchRunLogs(context.Background(), runID, text, limit, offset)
 	if err != nil {
 		return "", err
 	}
@@ -318,7 +319,7 @@ func (t *TaskDiscoveryTools) GetTaskRunLogs(runID string, limit, offset int, ord
 	if order != "asc" && order != "desc" {
 		return "", fmt.Errorf("order must be asc or desc")
 	}
-	page, err := t.TaskService.GetRunLogs(runID, limit, offset, order, "")
+	page, err := t.TaskService.GetRunLogs(context.Background(), runID, limit, offset, order, "")
 	if err != nil {
 		return "", err
 	}

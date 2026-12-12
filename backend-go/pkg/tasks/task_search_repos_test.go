@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 )
@@ -22,7 +23,7 @@ func TestListTasksSearchMatchesAnyConfiguredRepo(t *testing.T) {
 	}
 
 	for _, search := range []string{"acme/one", "acme/two"} {
-		page, err := store.ListTasks(20, 0, search, nil, nil, nil)
+		page, err := store.ListTasks(context.Background(), 20, 0, search, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("search %q: %v", search, err)
 		}
