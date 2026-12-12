@@ -37,7 +37,7 @@ Yes if it changes any of these, including SQL conditions, the order of calls, or
 | `TaskService.FinishRun`, `InterruptRun`, `RecoverRuns` | `Finish`, `WorkerTerminated`, `WorkerStarts` |
 | `TaskStore.MarkStarted`, `CancelTask`, `RetryTask`, `DeleteTask`, `SetDisabled`, `statusExpr`, `startableExpr` | `WorkerMarksStarted`, `UserCancels`, `UserRetries`, `UserDeletes`, `UserTogglesDisabled`, `Status` |
 | `RunStore.CreateRun`, `UpdateRun`, `InterruptRun`, `ResumeRun` | `WorkerCreatesRun`, `Finish`, `WorkerTerminated`, `WorkerResumesRun` |
-| `Worker.runTasks`, `doRun`, `terminate`, `Stop`, `recoverRuns`, `MaxConcurrentRuns` | `RunEnds`, `RunSeesCancel`, `RunAbandoned`, `WorkerTerminated`, `WorkerStopped`, `WorkerExits`, `WorkerStarts`, `HasSlot` |
+| `Worker.Start`, `runTasks`, `doRun`, `terminate`, `Stop`, `recoverRuns`, `MaxConcurrentRuns`, `Config.MaxInterruptions` | `RunEnds`, `RunSeesCancel`, `RunAbandoned`, `WorkerTerminated`, `WorkerStopped`, `WorkerExits`, `WorkerStarts`, `HasSlot` |
 | `runs_unfinished` in `pkg/db/schema.go` | the `run[t] \in Unfinished` branch of `WorkerCreatesRun` |
 
 To see what changed since the model was last confirmed:
@@ -71,7 +71,7 @@ The cases are the code (`finding` for each known finding), the two fixes (`pass`
 
 ## Scope
 
-Checked: every interleaving of the actions above for one one-time and one scheduled task, **Tasks at once** of 1 or 2, up to 2 runs per task, and `maxInterruptions` of 1 instead of 3. A pass covers that model at those bounds, not the whole app.
+Checked: every interleaving of the actions above for one one-time and one scheduled task, **Tasks at once** of 1 or 2, up to 2 runs per task, and `maxInterruptions` of 2 instead of the default 6 (`0` disables the limit). 2 is the smallest bound where an interrupted run survives one restart and waits, which finding 3 needs. A pass covers that model at those bounds, not the whole app.
 
 The model leaves out, or simplifies:
 
@@ -90,4 +90,4 @@ The model leaves out, or simplifies:
 | `RequestNotLost` | `TaskStore.MarkStarted`, `startableExpr`, `RunStore.CreateRun`, `runs_unfinished`, `CancelTask`, `SetDisabled`, `RecoverRuns` |
 | `UnfinishedRunsHaveAnOwner` | `resumeNextRun`, `CancelTask`, `RecoverRuns`, `Worker.terminate`, `doRun`, `MaxConcurrentRuns` |
 
-Sync commit: `e4b6e24`. The model was last confirmed to describe the code at this commit. Move it forward only after you've confirmed that the model describes the code at the new commit.
+Sync commit: `3ae5645`. The model was last confirmed to describe the code at this commit. Move it forward only after you've confirmed that the model describes the code at the new commit.

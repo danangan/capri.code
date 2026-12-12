@@ -55,7 +55,7 @@ CONSTANTS
   OneTime = {o}
   Scheduled = {s}
   Limits = {1, 2}
-  MaxInterruptions = 1
+  MaxInterruptions = 2
   MaxStarts = 2
   Switches = {$switches}
 INVARIANT $2

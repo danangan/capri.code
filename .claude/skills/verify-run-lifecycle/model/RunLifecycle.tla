@@ -18,7 +18,7 @@ CONSTANTS
     OneTime,          \* tasks without a schedule
     Scheduled,        \* tasks with one
     Limits,           \* values of Settings -> General -> Tasks at once
-    MaxInterruptions, \* worker.go maxInterruptions (3 in the code)
+    MaxInterruptions, \* Config.MaxInterruptions (6 by default; 0 disables it)
     MaxStarts,        \* model bound: runs started per task
     Switches          \* {} is the code. Others are broken or fixed variants.
 
@@ -213,8 +213,8 @@ WorkerKilled ==
                    requested, pcTask, limit>>
 
 \* Worker.Start -> recoverRuns -> TaskService.RecoverRuns: cancelling runs
-\* end, running ones are interrupted, then any interrupted more than
-\* MaxInterruptions times fail. Modeled as one step.
+\* end, running ones are interrupted, then any interrupted at least
+\* MaxInterruptions times fail; 0 disables the limit. Modeled as one step.
 WorkerStarts ==
     /\ worker = "down"
     /\ LET keep == "recover_keeps_running" \in Switches
@@ -226,7 +226,8 @@ WorkerStarts ==
                     IF run[t] = "running" /\ ~keep
                     THEN interruptions[t] + 1 ELSE interruptions[t]]
            r2 == [t \in Tasks |->
-                    IF r1[t] \in Unfinished /\ i1[t] > MaxInterruptions
+                    IF MaxInterruptions > 0 /\ r1[t] \in Unfinished
+                       /\ i1[t] >= MaxInterruptions
                     THEN "failed" ELSE r1[t]]
        IN /\ run' = r2
           /\ interruptions' = i1
