@@ -12,10 +12,12 @@ interface Props {
   /** From LlmGate: null until the LLM server answers */
   models: ModelList | null
   refreshModels: () => Promise<void>
+  /** Set when loading or refreshing the model list fails. */
+  modelsError?: string | null
   onCreated: (id: string) => void
 }
 
-export function NewChat({ models, refreshModels, onCreated }: Props) {
+export function NewChat({ models, refreshModels, modelsError = null, onCreated }: Props) {
   const [repos, setRepos] = useState<Repository[]>([])
   const [selectedModel, setSelectedModel] = useState<string | null>(null)
   const [title] = useState(() => greeting())
@@ -49,7 +51,7 @@ export function NewChat({ models, refreshModels, onCreated }: Props) {
               models={models}
               value={model ?? ''}
               onChange={setSelectedModel}
-              error={null}
+              error={modelsError}
               onRetry={refreshModels}
             />
           </div>

@@ -79,10 +79,11 @@ function App() {
         case 'new':
           return (
             <LlmGate key="new-chat" title="New chat">
-              {(models, refreshModels) => (
+              {(models, refreshModels, modelsError) => (
                 <NewChat
                   models={models}
                   refreshModels={refreshModels}
+                  modelsError={modelsError}
                   onCreated={(id) => openChat(detailHref('chat', id))}
                 />
               )}
@@ -107,10 +108,11 @@ function App() {
       case 'new':
         return (
           <LlmGate key="new-task" title="New task">
-            {(models, refreshModels) => (
+            {(models, refreshModels, modelsError) => (
               <TaskForm
                 models={models}
                 refreshModels={refreshModels}
+                modelsError={modelsError}
                 onSaved={(id) => openTask(detailHref('task', id))}
               />
             )}
@@ -121,10 +123,11 @@ function App() {
       case 'edit':
         return (
           <LlmGate key={`edit-${route.id}`} title="Edit task">
-            {(models, refreshModels) => (
+            {(models, refreshModels, modelsError) => (
               <TaskEdit
                 models={models}
                 refreshModels={refreshModels}
+                modelsError={modelsError}
                 id={route.id}
                 onSaved={() => openTask(detailHref('task', route.id))}
                 onCancel={() => openTask(detailHref('task', route.id))}
