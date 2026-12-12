@@ -38,6 +38,12 @@ func TestRefusedPush(t *testing.T) {
 		"if true; then git push origin $(echo main); fi",
 		"git push origin $BRANCH",
 		"git push origin HEAD:$BRANCH",
+		// Dynamic subcommand construction (issue #219): refuse fail-closed
+		"git $(echo push) --force origin main",
+		"git $(echo push) origin main",
+		"git $(echo push) --delete origin main",
+		"git $(echo push) --mirror",
+		"git ${SUBCMD:-push} --force origin main",
 		// A keyword before the command name does not change which command runs
 		"if true; then git push --force origin main; fi",
 		"for i in 1; do git push origin main; done",

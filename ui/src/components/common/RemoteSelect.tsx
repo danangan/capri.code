@@ -25,6 +25,8 @@ interface Props {
   onRetry: () => void
   /** Hides the label and sizes the trigger to its content, e.g. for a toolbar. */
   compact?: boolean
+  /** Disables the control while a change is being saved. */
+  disabled?: boolean
 }
 
 // cmdk's default filter is fuzzy, which matches too many similar names
@@ -42,6 +44,7 @@ export function RemoteSelect({
   error,
   onRetry,
   compact = false,
+  disabled = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
@@ -60,7 +63,8 @@ export function RemoteSelect({
             size={compact ? 'sm' : 'default'}
             role="combobox"
             aria-expanded={open}
-            disabled={options.length === 0}
+            disabled={options.length === 0 || disabled}
+            aria-busy={disabled || undefined}
             className={cn(
               'min-w-0 justify-between font-normal',
               compact ? 'text-muted-foreground max-w-64 justify-self-start' : 'border-control w-full',

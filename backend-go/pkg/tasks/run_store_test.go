@@ -173,7 +173,7 @@ func TestRunKeepsItsModelWhenTheTaskChanges(t *testing.T) {
 	}
 
 	secondModel := "second-model"
-	if _, err := service.UpdateTask(taskID, TaskDTO{Instruction: "Do it", Model: &secondModel, TimeoutMinutes: 5}); err != nil {
+	if _, err := service.UpdateTask(context.Background(), taskID, TaskDTO{Instruction: "Do it", Model: &secondModel, TimeoutMinutes: 5}); err != nil {
 		t.Fatal(err)
 	}
 	resumed, err := service.StartNextRun()

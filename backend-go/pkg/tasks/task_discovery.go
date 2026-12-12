@@ -157,7 +157,7 @@ func (t *TaskDiscoveryTools) GetTaskRunLogsDefinition() llm.Tool {
 	}
 }
 
-func (t *TaskDiscoveryTools) ListTasks(search string, status string, scheduled *bool, limit, offset int) (string, error) {
+func (t *TaskDiscoveryTools) ListTasks(ctx context.Context, search string, status string, scheduled *bool, limit, offset int) (string, error) {
 	limit = clamp(limit, DefaultMaxDiscoveredTasks, t.MaxTasks, MaxDiscoveredTasks)
 	if offset < 0 {
 		offset = 0
@@ -170,7 +170,7 @@ func (t *TaskDiscoveryTools) ListTasks(search string, status string, scheduled *
 		}
 		statuses = []TaskStatus{value}
 	}
-	page, err := t.TaskService.ListTasks(context.Background(), limit, offset, search, statuses, scheduled, nil)
+	page, err := t.TaskService.ListTasks(ctx, limit, offset, search, statuses, scheduled, nil)
 	if err != nil {
 		return "", err
 	}
@@ -212,8 +212,8 @@ func (t *TaskDiscoveryTools) ListTasks(search string, status string, scheduled *
 	return fmt.Sprintf("Tasks (%d of %d total, offset %d):\n%s", len(page.Items), page.Total, offset, strings.Join(lines, "\n")), nil
 }
 
-func (t *TaskDiscoveryTools) GetTask(taskID string) (string, error) {
-	task, err := t.TaskService.GetTask(context.Background(), taskID)
+func (t *TaskDiscoveryTools) GetTask(ctx context.Context, taskID string) (string, error) {
+	task, err := t.TaskService.GetTask(ctx, taskID)
 	if err != nil {
 		return "", err
 	}
@@ -221,7 +221,7 @@ func (t *TaskDiscoveryTools) GetTask(taskID string) (string, error) {
 	return toJSON(task)
 }
 
-func (t *TaskDiscoveryTools) ListTaskRuns(taskID string, limit, offset int, status string, order string) (string, error) {
+func (t *TaskDiscoveryTools) ListTaskRuns(ctx context.Context, taskID string, limit, offset int, status string, order string) (string, error) {
 	limit = clamp(limit, DefaultMaxDiscoveredRuns, t.MaxRuns, MaxDiscoveredRuns)
 	if offset < 0 {
 		offset = 0
@@ -240,7 +240,7 @@ func (t *TaskDiscoveryTools) ListTaskRuns(taskID string, limit, offset int, stat
 		}
 		filter = &v
 	}
-	page, err := t.TaskService.ListRuns(context.Background(), taskID, limit, offset, filter, order)
+	page, err := t.TaskService.ListRuns(ctx, taskID, limit, offset, filter, order)
 	if err != nil {
 		return "", err
 	}
@@ -258,8 +258,8 @@ func (t *TaskDiscoveryTools) ListTaskRuns(taskID string, limit, offset int, stat
 	return fmt.Sprintf("Runs for task %s (%d of %d total, offset %d, order %s):\n%s", taskID, len(page.Items), page.Total, offset, order, strings.Join(lines, "\n")), nil
 }
 
-func (t *TaskDiscoveryTools) GetTaskRun(runID string) (string, error) {
-	run, err := t.TaskService.GetRunRow(context.Background(), runID)
+func (t *TaskDiscoveryTools) GetTaskRun(ctx context.Context, runID string) (string, error) {
+	run, err := t.TaskService.GetRunRow(ctx, runID)
 	if err != nil {
 		return "", err
 	}
@@ -283,7 +283,7 @@ func (t *TaskDiscoveryTools) GetTaskRun(runID string) (string, error) {
 	return toJSON(detail)
 }
 
-func (t *TaskDiscoveryTools) SearchTaskRunLogs(runID string, text string, limit, offset int) (string, error) {
+func (t *TaskDiscoveryTools) SearchTaskRunLogs(ctx context.Context, runID string, text string, limit, offset int) (string, error) {
 	limit = clamp(limit, DefaultMaxDiscoveredLogs, t.MaxLogLines, MaxDiscoveredLogs)
 	if offset < 0 {
 		offset = 0
@@ -292,7 +292,7 @@ func (t *TaskDiscoveryTools) SearchTaskRunLogs(runID string, text string, limit,
 	if text == "" {
 		return "", fmt.Errorf("give the text to search for")
 	}
-	page, err := t.TaskService.SearchRunLogs(context.Background(), runID, text, limit, offset)
+	page, err := t.TaskService.SearchRunLogs(ctx, runID, text, limit, offset)
 	if err != nil {
 		return "", err
 	}
@@ -308,7 +308,7 @@ func (t *TaskDiscoveryTools) SearchTaskRunLogs(runID string, text string, limit,
 	return toJSON(out)
 }
 
-func (t *TaskDiscoveryTools) GetTaskRunLogs(runID string, limit, offset int, order string) (string, error) {
+func (t *TaskDiscoveryTools) GetTaskRunLogs(ctx context.Context, runID string, limit, offset int, order string) (string, error) {
 	limit = clamp(limit, DefaultMaxDiscoveredLogs, t.MaxLogLines, MaxDiscoveredLogs)
 	if offset < 0 {
 		offset = 0
@@ -319,7 +319,7 @@ func (t *TaskDiscoveryTools) GetTaskRunLogs(runID string, limit, offset int, ord
 	if order != "asc" && order != "desc" {
 		return "", fmt.Errorf("order must be asc or desc")
 	}
-	page, err := t.TaskService.GetRunLogs(context.Background(), runID, limit, offset, order, "")
+	page, err := t.TaskService.GetRunLogs(ctx, runID, limit, offset, order, "")
 	if err != nil {
 		return "", err
 	}

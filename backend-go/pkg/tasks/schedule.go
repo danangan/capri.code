@@ -174,17 +174,24 @@ func parseCron(fields []string) (*cronSchedule, error) {
 }
 
 func (s *cronSchedule) matches(day time.Time) bool {
-	if !s.months[int(day.Month())] || !s.days[day.Day()] {
+	if !s.months[int(day.Month())] {
 		return false
 	}
 	weekday := int(day.Weekday())
+	domMatch := s.days[day.Day()]
+	dowMatch := s.weekdays[weekday]
+
 	// Standard cron: when both day-of-month and day-of-week are restricted, either
 	// matching is enough.
+	var dayMatch bool
 	if !s.allDays && !s.allWeekdays {
-		if !s.days[day.Day()] && !s.weekdays[weekday] {
-			return false
-		}
-	} else if !s.weekdays[weekday] {
+		dayMatch = domMatch || dowMatch
+	} else if !s.allDays {
+		dayMatch = domMatch
+	} else {
+		dayMatch = dowMatch
+	}
+	if !dayMatch {
 		return false
 	}
 	return s.weekdayStep <= 1 || s.weekdayInStep(day)
@@ -248,6 +255,13 @@ func NextRun(cron, timezone string, after *time.Time) (time.Time, error) {
 					continue
 				}
 				candidate := time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, location)
+				// A DST spring-forward gap makes a wall-clock time nonexistent; Go
+				// normalizes it to a different local time. Skip it so we don't run
+				// an hour early (or at any other wrong time).
+				local := candidate.In(location)
+				if local.Hour() != hour || local.Minute() != minute || local.Day() != day.Day() || local.Month() != day.Month() || local.Year() != day.Year() {
+					continue
+				}
 				if !candidate.Before(start) {
 					return candidate.UTC(), nil
 				}
