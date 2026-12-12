@@ -56,6 +56,8 @@ A task's status isn't stored. It's derived from its `queued` flag and its latest
 2. Otherwise the latest run's status.
 3. Otherwise `scheduled` if it has a schedule, `cancelled` if not.
 
+`GET /tasks` uses the same rules. When a status filter is present, the list/count joins the latest run per task (windowed) instead of evaluating a correlated scalar subquery per task row.
+
 ### Runs
 
 ```mermaid
