@@ -57,7 +57,11 @@ func BuildURL(integration api_integration.ApiIntegration, path string) (string, 
 	return rawURL, nil
 }
 
-// BuildCommand builds the curl command, which the sandbox runs with the secret added.
+const apiAuthEnv = "CAPRI_API_INTEGRATION_BEARER"
+
+// BuildCommand builds the curl command. The integration secret is referenced via
+// apiAuthEnv (supplied through sandbox stdin/prelude, not host argv) so it never
+// appears in the command string or host process arguments.
 func BuildCommand(
 	integration api_integration.ApiIntegration,
 	rawURL, method string,
@@ -87,19 +91,20 @@ func BuildCommand(
 		"curl", "-q", "--silent", "--show-error", "--globoff",
 		"--max-time", fmt.Sprintf("%d", apiTimeoutSeconds),
 		"--request", method,
-		"--header", "Authorization: Bearer " + integration.Secret,
 	}
-	for _, header := range headers {
-		args = append(args, "--header", header)
-	}
-	if body != nil {
-		args = append(args, "--data-binary", *body)
-	}
-	args = append(args, "--write-out", apiStatusMarker+"%{http_code}\\n", "--", rawURL)
-	quoted := make([]string, 0, len(args))
+	quoted := make([]string, 0, len(args)+len(headers)*2+8)
 	for _, arg := range args {
 		quoted = append(quoted, shellQuote(arg))
 	}
+	// Double-quoted so the shell expands the env var; the name is a constant (no injection).
+	quoted = append(quoted, "--header", "\"Authorization: Bearer ${"+apiAuthEnv+"}\"")
+	for _, header := range headers {
+		quoted = append(quoted, "--header", shellQuote(header))
+	}
+	if body != nil {
+		quoted = append(quoted, "--data-binary", shellQuote(*body))
+	}
+	quoted = append(quoted, "--write-out", shellQuote(apiStatusMarker+"%{http_code}\n"), "--", shellQuote(rawURL))
 	return strings.Join(quoted, " "), nil
 }
 
@@ -199,7 +204,7 @@ func CreateAPITools(integrations []api_integration.ApiIntegration) []agent.ToolB
 			if err := EnsureSandbox(toolContext); err != nil {
 				return "", err
 			}
-			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command)
+			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, command, []agent.SecretEnv{{Name: apiAuthEnv, Value: integration.Secret}})
 			output := result.Stdout
 			if result.ReturnCode != 0 {
 				output += fmt.Sprintf("\ncurl failed with exit code %d: %s", result.ReturnCode, result.Stderr)

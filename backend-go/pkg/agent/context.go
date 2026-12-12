@@ -24,7 +24,9 @@ type SandboxProvider interface {
 	// Discard deletes what Stop keeps, if the sandbox has anything to delete. The
 	// workspace provider doesn't, since there its folder is the workspace it keeps.
 	Discard(id string) error
-	RunCommand(ctx context.Context, id string, command string) CommandResult
+	// RunCommand runs a shell command in the sandbox. CommandSecrets are exported only
+	// for this command (delivered via stdin, not host argv) and redacted from output.
+	RunCommand(ctx context.Context, id string, command string, commandSecrets []SecretEnv) CommandResult
 }
 
 // SecretEnv is a secret the user saved in Settings, which the sandbox's commands find

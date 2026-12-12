@@ -49,18 +49,20 @@ func GhRefusal(args []string) string {
 	return ""
 }
 
+const ghTokenEnv = "GH_TOKEN"
+
 // GhCommand runs gh in an empty temporary folder with a new config folder, so the
 // sandbox's gh config, git config and repositories can't change what it does. The token
-// is only in gh's environment, never on disk.
-func GhCommand(args []string, token string) string {
+// is supplied via the sandbox environment (stdin prelude), never in host process argv.
+func GhCommand(args []string) string {
 	quoted := make([]string, 0, len(args))
 	for _, arg := range args {
 		quoted = append(quoted, shellQuote(arg))
 	}
-	return `dir=$(mktemp -d) && cd "$dir" && env GH_TOKEN=` + shellQuote(token) +
-		` GH_CONFIG_DIR="$dir/config" GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1` +
-		` GH_PAGER=cat NO_COLOR=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1` +
-		` gh ` + strings.Join(quoted, " ") + `; status=$?; cd /; rm -rf "$dir"; exit $status`
+	return `dir=$(mktemp -d) && cd "$dir" && env GH_TOKEN="$` + ghTokenEnv + `" ` +
+		`GH_CONFIG_DIR="$dir/config" GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 ` +
+		`GH_PAGER=cat NO_COLOR=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ` +
+		`gh ` + strings.Join(quoted, " ") + `; status=$?; cd /; rm -rf "$dir"; exit $status`
 }
 
 // RunGhCommand runs the GitHub CLI in the sandbox, authenticated for that call only.
@@ -111,7 +113,7 @@ func RunGhCommand() agent.ToolBinding {
 			if err := EnsureSandbox(toolContext); err != nil {
 				return "", err
 			}
-			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, GhCommand(ghArgs, token))
+			result := toolContext.SandboxProvider.RunCommand(ctx, toolContext.TaskID, GhCommand(ghArgs), []agent.SecretEnv{{Name: ghTokenEnv, Value: token}})
 			return FormatResult(result), nil
 		},
 	}

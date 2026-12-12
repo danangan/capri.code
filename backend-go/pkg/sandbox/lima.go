@@ -126,12 +126,17 @@ func (p *LimaSandboxProvider) Create(id string) error {
 	return nil
 }
 
-func (p *LimaSandboxProvider) RunCommand(ctx context.Context, id string, command string) agent.CommandResult {
+func (p *LimaSandboxProvider) RunCommand(ctx context.Context, id string, command string, commandSecrets []agent.SecretEnv) agent.CommandResult {
 	// The same secrets for the shell and for the redaction, as the next reply or run
-	// may set its own
+	// may set its own. Per-command secrets (e.g. gh/API integration tokens) are merged
+	// only for this invocation and are never placed in host process argv.
 	p.secretsLock.Lock()
 	secrets := append([]agent.SecretEnv(nil), p.secrets...)
 	p.secretsLock.Unlock()
+	secrets = append(secrets, commandSecrets...)
+	if leaked := leakedSecretInCommand(command, secrets); leaked != "" {
+		return agent.CommandResult{ReturnCode: 1, Stderr: "refused: command contains a secret value (" + leaked + "); pass secrets via sandbox environment instead"}
+	}
 	execCommand := exec.CommandContext(ctx, "limactl", "shell",
 		"--workdir="+p.guestWorkspace(id), p.name(id),
 		"sudo", "--set-home", "bash", "-lc", withSecrets(secrets, command))

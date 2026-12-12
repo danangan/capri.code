@@ -13,7 +13,7 @@ func TestWorkspaceSandboxRunsInItsFolder(t *testing.T) {
 	if err := provider.Create("task-id"); err != nil {
 		t.Fatal(err)
 	}
-	result := provider.RunCommand(context.Background(), "task-id", "pwd")
+	result := provider.RunCommand(context.Background(), "task-id", "pwd", nil)
 	if result.ReturnCode != 0 {
 		t.Fatalf("exit %d: %s", result.ReturnCode, result.Stderr)
 	}
@@ -28,7 +28,7 @@ func TestWorkspaceSandboxRunsInItsFolder(t *testing.T) {
 
 func TestWorkspaceSandboxNeedsACreatedFolder(t *testing.T) {
 	provider := &WorkspaceSandboxProvider{Root: t.TempDir()}
-	result := provider.RunCommand(context.Background(), "missing", "pwd")
+	result := provider.RunCommand(context.Background(), "missing", "pwd", nil)
 	if result.ReturnCode == 0 || !strings.Contains(result.Stderr, "Create the sandbox first") {
 		t.Fatalf("result = %+v", result)
 	}

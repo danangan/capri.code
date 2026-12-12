@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
 // The worker's other variables include API keys, so only these are passed on.
@@ -64,15 +65,18 @@ func (p *WorkspaceSandboxProvider) Create(id string) error {
 	return os.MkdirAll(filepath.Join(p.Root, id), 0o700)
 }
 
-func (p *WorkspaceSandboxProvider) RunCommand(ctx context.Context, id string, command string) agent.CommandResult {
+func (p *WorkspaceSandboxProvider) RunCommand(ctx context.Context, id string, command string, commandSecrets []agent.SecretEnv) agent.CommandResult {
 	workspace := filepath.Join(p.Root, id)
 	if info, err := os.Stat(workspace); err != nil || !info.IsDir() {
 		return agent.CommandResult{ReturnCode: 1, Stderr: "Create the sandbox first"}
 	}
-	execCommand := exec.CommandContext(ctx, "bash", "-lc", command)
+	if leaked := leakedSecretInCommand(command, commandSecrets); leaked != "" {
+		return agent.CommandResult{ReturnCode: 1, Stderr: "refused: command contains a secret value (" + leaked + "); pass secrets via sandbox environment instead"}
+	}
+	execCommand := exec.CommandContext(ctx, "bash", "-lc", withSecrets(commandSecrets, command))
 	execCommand.Dir = workspace
 	execCommand.Env = p.env()
-	execCommand.Stdin = nil
+	execCommand.Stdin = strings.NewReader(prelude(commandSecrets))
 	var stdout, stderr strings.Builder
 	execCommand.Stdout = &stdout
 	execCommand.Stderr = &stderr
@@ -86,7 +90,11 @@ func (p *WorkspaceSandboxProvider) RunCommand(ctx context.Context, id string, co
 			stderr.WriteString(err.Error())
 		}
 	}
-	return agent.CommandResult{ReturnCode: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	return agent.CommandResult{
+		ReturnCode: code,
+		Stdout:     security.RedactValues(stdout.String(), secretValues(commandSecrets)),
+		Stderr:     security.RedactValues(stderr.String(), secretValues(commandSecrets)),
+	}
 }
 
 // Stop keeps the folder, as Lima does.
