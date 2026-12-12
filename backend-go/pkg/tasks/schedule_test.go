@@ -136,6 +136,27 @@ func TestNextRunBiweekly(t *testing.T) {
 	}
 }
 
+func TestNextRun_HourSingleBaseStep(t *testing.T) {
+	// "0 1/2 * * *" means minute 0, every 2 hours starting at 01:00 => 01:00,03:00,05:00,...
+	norm, err := CheckCron("0 1/2 * * *")
+	if err != nil {
+		t.Fatalf("CheckCron rejected schedule: %v", err)
+	}
+	if norm != "0 1/2 * * *" {
+		t.Fatalf("normalized = %q", norm)
+	}
+
+	after := time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC) // after 02:00 UTC
+	next, err := NextRun("0 1/2 * * *", "UTC", &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC)
+	if !next.Equal(want) {
+		t.Fatalf("next=%s want=%s", next.UTC().Format(time.RFC3339), want.Format(time.RFC3339))
+	}
+}
+
 // Legacy schedules saved before CheckCron rejected DOM/DOW-restricted expressions
 // should follow standard cron OR semantics when both are restricted.
 func TestNextRun_DOMDOWEitherMatchesWhenBothRestricted(t *testing.T) {

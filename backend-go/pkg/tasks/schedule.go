@@ -57,7 +57,7 @@ type cronSchedule struct {
 
 func parseCron(fields []string) (*cronSchedule, error) {
 	schedule := &cronSchedule{weekdayStep: 1}
-	parseField := func(field string, max int, allowZero bool) (map[int]bool, error) {
+	parseField := func(field string, max int, allowZero bool, singleBaseStepToMax bool) (map[int]bool, error) {
 		values := map[int]bool{}
 		for _, part := range strings.Split(field, ",") {
 			step := 1
@@ -93,7 +93,12 @@ func parseCron(fields []string) (*cronSchedule, error) {
 					}
 					start = parsed
 					end = parsed
-					// A step with a single value only matches that value
+					// A step with a single base means "start at base, every N" (e.g. 1/2 in
+					// the hour field => 1,3,5,...). Weekday steps use a separate week-cycle
+					// meaning handled below, so they keep end==start here.
+					if step > 1 && singleBaseStepToMax {
+						end = max
+					}
 				}
 			}
 			if start < min || end > max || start > end {
@@ -109,24 +114,24 @@ func parseCron(fields []string) (*cronSchedule, error) {
 		return values, nil
 	}
 
-	minutes, err := parseField(fields[0], 59, true)
+	minutes, err := parseField(fields[0], 59, true, true)
 	if err != nil {
 		return nil, err
 	}
-	hours, err := parseField(fields[1], 23, true)
+	hours, err := parseField(fields[1], 23, true, true)
 	if err != nil {
 		return nil, err
 	}
-	days, err := parseField(fields[2], 31, false)
+	days, err := parseField(fields[2], 31, false, true)
 	if err != nil {
 		return nil, err
 	}
-	months, err := parseField(fields[3], 12, false)
+	months, err := parseField(fields[3], 12, false, true)
 	if err != nil {
 		return nil, err
 	}
 	// Cron's 0 and 7 both mean Sunday
-	weekdays, err := parseField(fields[4], 7, true)
+	weekdays, err := parseField(fields[4], 7, true, false)
 	if err != nil {
 		return nil, err
 	}
