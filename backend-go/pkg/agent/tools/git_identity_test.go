@@ -207,6 +207,41 @@ func TestRunGithubCommandRunsGitBehindAssignmentsThatPushNowhere(t *testing.T) {
 	}
 }
 
+func TestRunCommandDropsQuotesAroundTheWholeCommand(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", SandboxProvider: sandbox}
+	quoted := `"git clone https://github.com/danangan/capri.code.git ."`
+	out, err := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": quoted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(out, "Refused:") {
+		t.Fatalf("refused: %s", out)
+	}
+	want := "git clone https://github.com/danangan/capri.code.git ."
+	if len(sandbox.commands) != 1 || sandbox.commands[0] != want {
+		t.Fatalf("ran %q, want %q", sandbox.commands, want)
+	}
+}
+
+func TestRunGithubCommandDropsQuotesAroundTheWholeCommand(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: capriHelper(), SandboxProvider: sandbox}
+	out, err := RunGithubCommand().Run(context.Background(), toolContext, map[string]any{"command": `"git status"`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(out, "Refused:") {
+		t.Fatalf("refused: %s", out)
+	}
+	if len(sandbox.commands) != 1 {
+		t.Fatalf("ran %q, want one command", sandbox.commands)
+	}
+	if !strings.Contains(sandbox.commands[0], "git status") || strings.Contains(sandbox.commands[0], `"git status"`) {
+		t.Errorf("the quotes reached the sandbox: %s", sandbox.commands[0])
+	}
+}
+
 func TestRunCommandRunsGitAndGh(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", SandboxProvider: sandbox}

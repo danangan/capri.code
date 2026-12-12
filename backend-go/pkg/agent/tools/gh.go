@@ -63,20 +63,6 @@ func GhCommand(args []string, token string) string {
 		` gh ` + strings.Join(quoted, " ") + `; status=$?; cd /; rm -rf "$dir"; exit $status`
 }
 
-// unquote drops a pair of quotes around an argument, which some models add even though
-// arguments aren't run through a shell. Without it, gh sees "issue" and refuses the
-// command.
-func unquote(arg string) string {
-	if len(arg) < 2 {
-		return arg
-	}
-	first, last := arg[0], arg[len(arg)-1]
-	if first == last && (first == '"' || first == '\'') {
-		return arg[1 : len(arg)-1]
-	}
-	return arg
-}
-
 // RunGhCommand runs the GitHub CLI in the sandbox, authenticated for that call only.
 func RunGhCommand() agent.ToolBinding {
 	return agent.ToolBinding{
@@ -84,14 +70,14 @@ func RunGhCommand() agent.ToolBinding {
 			Type: "function",
 			Function: llm.ToolFunction{
 				Name:        "run_gh_command",
-				Description: "Run the GitHub CLI (gh) in the sandbox, authenticated as the user, and return its exit code and output. Pass gh's arguments as a list, without `gh` or quotes around them; they aren't run through a shell, so pipes don't work. It runs in an empty folder, so always pass the repository with -R owner/name. Keep output small with --json <fields>, --jq and --limit, e.g. [\"issue\", \"list\", \"-R\", \"owner/name\", \"--state\", \"open\", \"--limit\", \"50\", \"--json\", \"number,title,labels\"]. Allowed commands: api, issue, label, pr, release, repo, run, search, status, workflow. Use run_github_command for git (clone, checkout, push).",
+				Description: "Run the GitHub CLI (gh) in the sandbox, authenticated as the user, and return its exit code and output. Pass gh's arguments as a list, without `gh` and without quotes around each argument; they aren't run through a shell, so pipes don't work. It runs in an empty folder, so always pass -R owner/name. Keep output small with --json <fields>, --jq and --limit, e.g. [\"issue\", \"list\", \"-R\", \"owner/name\", \"--state\", \"open\", \"--limit\", \"50\", \"--json\", \"number,title,labels\"]. Allowed commands: api, issue, label, pr, release, repo, run, search, status, workflow. Use run_github_command for git (clone, checkout, push), and call_github_api for REST calls.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
 						"args": map[string]any{
 							"type":        "array",
 							"items":       map[string]any{"type": "string"},
-							"description": "gh's arguments, without `gh`",
+							"description": "gh's arguments, each without quotes, e.g. [\"issue\", \"list\", \"-R\", \"owner/name\"]",
 						},
 					},
 					"required": []string{"args"},

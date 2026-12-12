@@ -217,20 +217,20 @@ func RunGithubCommand() agent.ToolBinding {
 			Type: "function",
 			Function: llm.ToolFunction{
 				Name:        "run_github_command",
-				Description: "Run a git command in the sandbox. If this command requires credentials for the git host (e.g. clone, fetch, push), set require_creds to True. To push with several repositories, or none in the instructions, set repo to the one (owner/name) you push to. Chained commands (&&, ;, |) are supported; credentials are added only to the git commands. Pushes must name the branch, and force-pushes, deleting remote branches or tags, and pushes to the base or default branch are refused.",
+				Description: "Run a git command in the sandbox and return its exit code and output. Chained commands (&&, ;, |) work. Capri's commit identity is added to each git command; with require_creds, so are the git host's credentials. Set require_creds to true for clone, fetch, push, or any command that needs the git host. Set repo to the repository (owner/name) you push to when the task doesn't name one. Pushes must name the branch, and force-pushes, deleting remote branches or tags, and pushes to the base or default branch are refused. Pass command as it would be typed in a shell, without quotes around the whole command. Use run_gh_command for gh, and call_github_api for REST calls.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"command":       map[string]any{"type": "string", "description": "The git command to run"},
-						"require_creds": map[string]any{"type": "boolean", "description": "Add credentials for the git host", "default": false},
-						"repo":          map[string]any{"type": "string", "description": "The repository (owner/name) you push to"},
+						"command":       map[string]any{"type": "string", "description": "The git command to run, without quotes around it"},
+						"require_creds": map[string]any{"type": "boolean", "description": "Add the GitHub token and Capri's commit identity to each git command", "default": false},
+						"repo":          map[string]any{"type": "string", "description": "The repository (owner/name) you push to, when the task doesn't name one"},
 					},
 					"required": []string{"command"},
 				},
 			},
 		},
 		Run: func(ctx context.Context, toolContext *agent.AgentContext, args map[string]any) (string, error) {
-			command := stringArg(args, "command")
+			command := unquote(stringArg(args, "command"))
 			repo := stringArg(args, "repo")
 			if repo == "" || repo == "null" {
 				repo = toolContext.Repo
