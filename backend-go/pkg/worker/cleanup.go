@@ -42,6 +42,16 @@ func NewCleanupWorker(configuration config.Config) *CleanupWorker {
 // Start returns once stopped. A scan in progress finishes first, so it never leaves a
 // sandbox half deleted.
 func (w *CleanupWorker) Start() error {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	go func() {
+		for sig := range signals {
+			slog.Info("Stopping the cleanup worker after the scan in progress", "signal", sig.String())
+			w.Stop()
+		}
+	}()
+
 	unlock, acquired := ProcessLock(strings.TrimSuffix(w.Config.DatabasePath, ".db")+".cleanup.lock", func() bool {
 		return w.stopping.Load()
 	})
@@ -53,15 +63,6 @@ func (w *CleanupWorker) Start() error {
 	if w.stopping.Load() {
 		return nil
 	}
-
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(signals)
-	go func() {
-		for range signals {
-			w.Stop()
-		}
-	}()
 
 	done := make(chan struct{})
 	go func() {

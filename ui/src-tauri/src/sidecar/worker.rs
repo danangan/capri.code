@@ -30,8 +30,9 @@ const CLEANUP_NAME: &str = "cleanup-worker";
 const VERSION: &str = utils::BACKEND_VERSION;
 /// How long launchd waits for it to stop before killing it, such as when logging out.
 const EXIT_TIMEOUT_SECS: u64 = 10;
-/// It kills itself on SIGTERM, so this is only for a stuck worker.
-const KILL_TIMEOUT: Duration = Duration::from_secs(5);
+/// It kills itself on SIGTERM, so this is only for a stuck worker. Also the plist's
+/// ExitTimeOut, so launchd and the app don't kill it while it saves the run in progress.
+const KILL_TIMEOUT: Duration = Duration::from_secs(EXIT_TIMEOUT_SECS);
 
 /// Doesn't get the API token, since the agent's commands can see its environment.
 pub struct Worker;
@@ -200,14 +201,19 @@ fn is_current(app: &AppHandle, name: &str) -> Result<bool, Box<dyn Error>> {
 /// interrupted and stops it. The next worker deletes its VM and continues it.
 pub(crate) fn kill(label: &str) -> Result<(), Box<dyn Error>> {
     let pid = job_pid(label);
+    // Resolve the group before launchd removes the job and stops its leader: in
+    // development that's `go run`, and the backend it builds is the process to signal.
+    let target = pid.map(utils::process_target);
     // Removing the job first stops launchd from starting it again
-    LaunchdServiceManager::user().uninstall(ServiceUninstallCtx {
+    let uninstalled = LaunchdServiceManager::user().uninstall(ServiceUninstallCtx {
         label: label.parse::<ServiceLabel>()?,
-    })?;
-    if let Some(pid) = pid {
-        // launchd makes it a process group, which includes the backend `go run` builds
-        utils::terminate(pid, KILL_TIMEOUT);
+    });
+    // Even if launchd couldn't remove it, stop what it runs, so quitting doesn't leave a
+    // worker behind.
+    if let Some(target) = target {
+        utils::terminate(target, KILL_TIMEOUT);
     }
+    uninstalled?;
     Ok(())
 }
 

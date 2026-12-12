@@ -178,6 +178,11 @@ func WithMiddleware(configuration config.Config, next http.Handler) http.Handler
 // Run starts the API. It stops on SIGTERM or SIGINT, waiting this long for open
 // requests, such as streams.
 func Run() int {
+	// Registered first, so quitting while the API starts still stops it cleanly
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(signals)
+
 	apiToken, err := TakeToken()
 	if err != nil {
 		slog.Error("Could not read the API token", "err", err)
@@ -208,9 +213,6 @@ func Run() int {
 		serverErrors <- server.ListenAndServe()
 	}()
 
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
-	defer signal.Stop(signals)
 	// A reload in development, Ctrl-C or a crash kills the app without its shutdown, so
 	// the API stops itself instead of staying behind with the database open.
 	go watchApp()
@@ -220,7 +222,8 @@ func Run() int {
 			slog.Error("The API stopped", "err", err)
 			return 1
 		}
-	case <-signals:
+	case sig := <-signals:
+		slog.Info("Stopping the API", "signal", sig.String())
 		// Replies in progress are saved as interrupted first, since they may not end in
 		// time
 		app.ChatService.Interrupt()

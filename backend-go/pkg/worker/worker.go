@@ -75,6 +75,21 @@ func (w *Worker) MaxConcurrentRuns() int {
 // Start returns once stopped. Ctrl-C lets the current run finish. SIGTERM interrupts it,
 // and it continues when a worker starts again.
 func (w *Worker) Start() error {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	go func() {
+		for sig := range signals {
+			if sig == syscall.SIGTERM {
+				slog.Info("Interrupting the runs in progress, so they continue when a worker starts again")
+				w.terminate()
+			} else {
+				slog.Info("Waiting for the runs in progress to finish")
+				w.Stop()
+			}
+		}
+	}()
+
 	unlock, acquired := ProcessLock(strings.TrimSuffix(w.Config.DatabasePath, ".db")+".worker.lock", func() bool {
 		return w.stopping.Load()
 	})
@@ -82,23 +97,16 @@ func (w *Worker) Start() error {
 		return nil
 	}
 	defer unlock()
+	// Stopping while it waited for the lock, or while it recovered the runs
+	if w.stopping.Load() {
+		return nil
+	}
 	if err := w.recoverRuns(); err != nil {
 		return err
 	}
-	w.stopping.Store(false)
-
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(signals)
-	go func() {
-		for sig := range signals {
-			if sig == syscall.SIGTERM {
-				w.terminate()
-			} else {
-				w.Stop()
-			}
-		}
-	}()
+	if w.stopping.Load() {
+		return nil
+	}
 
 	done := make(chan struct{})
 	go func() {
@@ -348,6 +356,9 @@ func (w *Worker) recoverRuns() error {
 	// Their sandboxes are stopped before they continue or end, keeping their files for
 	// the run to continue with. The cleanup worker deletes them if it doesn't.
 	for _, id := range ids {
+		if w.stopping.Load() {
+			return nil
+		}
 		slog.Info("Run was interrupted", "run", id)
 		func() {
 			defer func() {

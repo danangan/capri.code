@@ -114,13 +114,28 @@ pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool, timeout: Duration) {
     }
 }
 
-/// Sends SIGTERM to a process that isn't a child of the app, and SIGKILL to its process
-/// group if it's still running after `timeout`.
-pub fn terminate(pid: u32, timeout: Duration) {
+/// Sends SIGTERM to a process, or a process group if `target` is negative, and waits for
+/// it to exit. SIGKILLs what's left after `timeout`. launchd gives a job its own process
+/// group, whose leader is `go run` in development. `go run` doesn't pass SIGTERM on, so
+/// the whole group gets it and the backend it built can save the run in progress.
+pub fn terminate(target: i32, timeout: Duration) {
+    signal(target, libc::SIGTERM);
+    if !wait_for(target, timeout) {
+        signal(target, libc::SIGKILL);
+    }
+}
+
+/// What to signal for a launchd job: its process group if it leads one, so the backend
+/// `go run` builds gets the signal too. Otherwise its pid alone, since its group may
+/// belong to another process. Call it while the job's leader is alive, since the group is
+/// looked up from it.
+pub fn process_target(pid: u32) -> i32 {
     let pid = pid as i32;
-    signal(pid, libc::SIGTERM);
-    if !wait_for(pid, timeout) {
-        signal(-pid, libc::SIGKILL);
+    // SAFETY: getpgid only takes a pid
+    if unsafe { libc::getpgid(pid) } == pid {
+        -pid
+    } else {
+        pid
     }
 }
 
@@ -244,6 +259,43 @@ mod tests {
         assert!(done.exists(), "stop returned before the child finished");
         assert!(!signal(-leader, 0), "the process group is still running");
         handle.join().unwrap();
+    }
+
+    /// The leader catches SIGTERM and doesn't pass it on, like `go run`. Only signaling
+    /// its group reaches the child, so the child must die before the leader is killed.
+    #[test]
+    fn terminate_reaches_a_child_through_its_group() {
+        let dir = env::temp_dir().join(format!("terminate-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let child_pid_file = dir.join("child.pid");
+        let _ = fs::remove_file(&child_pid_file);
+        let mut command = Command::new("sh");
+        let script = format!(
+            r#"trap ":" TERM; sleep 300 & echo $! > "{}"; wait"#,
+            child_pid_file.display()
+        );
+        command.args(["-c", &script]).process_group(0);
+        let mut child = command.spawn().unwrap();
+        let leader = child.id() as i32;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let child_pid: i32 = loop {
+            if let Ok(pid) = fs::read_to_string(&child_pid_file) {
+                if let Ok(pid) = pid.trim().parse() {
+                    break pid;
+                }
+            }
+            assert!(Instant::now() < deadline, "the child didn't start");
+            thread::sleep(Duration::from_millis(10));
+        };
+
+        let target = process_target(child.id());
+        let waiter = thread::spawn(move || terminate(target, Duration::from_secs(2)));
+        thread::sleep(Duration::from_millis(300));
+        assert!(!signal(child_pid, 0), "the child didn't get SIGTERM");
+        assert!(signal(leader, 0), "the leader didn't survive SIGTERM");
+        waiter.join().unwrap();
+        assert!(!signal(-leader, 0), "the process group is still running");
+        let _ = child.wait();
     }
 
     #[test]
