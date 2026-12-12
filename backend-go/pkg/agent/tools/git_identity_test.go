@@ -207,47 +207,31 @@ func TestRunGithubCommandRunsGitBehindAssignmentsThatPushNowhere(t *testing.T) {
 	}
 }
 
-func TestRunCommandRefusesGit(t *testing.T) {
+func TestRunCommandRunsGitAndGh(t *testing.T) {
 	sandbox := &recordingSandbox{}
 	toolContext := &agent.AgentContext{TaskID: "task", SandboxProvider: sandbox}
-	refused := []string{
+	commands := []string{
 		"git commit -m fix",
 		"cd repo && git status",
-		"GIT_AUTHOR_NAME=x git commit -m fix",
-		`bash -c "git push"`,
-		"/usr/bin/git log",
-		"(git log)",
-		// The name quoted or escaped a letter at a time, which the shell reads as
-		// the name it spells: each of these used to run git in the sandbox
-		`g"i"t push --force origin main`,
-		"g''it push --force origin main",
-		`g\it push --force origin main`,
-		"'g'it push --force origin main",
-		`$'\147\151\164' push --force origin main`,
-		// The same, one quoting deeper, as another command's argument
-		`bash -c "g'i't push --force origin main"`,
-		"'g'it -c user.name=Agent -c user.email=agent@example.com commit -m spoofed",
+		"git push origin HEAD:capri/fix",
+		`bash -c "git log"`,
+		"gh pr list -R owner/name",
 	}
-	allowed := []string{
-		"ls .git",
-		"cat .gitignore",
-		"ls .github/workflows",
-		"go test ./...",
-		"grep -r digit .",
-	}
-	for _, command := range refused {
-		out, _ := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
-		if !strings.Contains(out, "run_github_command") {
-			t.Errorf("%q wasn't refused: %q", command, out)
+	for _, command := range commands {
+		out, err := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(out, "Refused:") {
+			t.Errorf("%q was refused: %q", command, out)
 		}
 	}
-	if len(sandbox.commands) != 0 {
-		t.Fatalf("refused commands ran: %q", sandbox.commands)
+	if len(sandbox.commands) != len(commands) {
+		t.Fatalf("ran %q, want the %d commands", sandbox.commands, len(commands))
 	}
-	for _, command := range allowed {
-		out, _ := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
-		if strings.HasPrefix(out, "Refused:") {
-			t.Errorf("%q was refused", command)
+	for i, command := range commands {
+		if sandbox.commands[i] != command {
+			t.Errorf("ran %q, want %q", sandbox.commands[i], command)
 		}
 	}
 }

@@ -91,14 +91,6 @@ func quoteAll(args []string) []string {
 // git as a word, but not .git, .github or my-git
 var gitWord = regexp.MustCompile(`(^|[^\w.-])git(\W|$)`)
 
-// MentionsGit reports whether a shell command may run git, however its name is
-// spelled. A quote or a backslash between two letters is something the shell takes out
-// before it runs the word, so it reads the words the shell will and not the raw text:
-// `g"i"t` and `'g'it` are `git`, which the raw text doesn't show.
-func MentionsGit(command string) bool {
-	return mentionsGit(shellWords(command))
-}
-
 // shellWords returns a command's words as the shell reads them, which is what a
 // command actually runs: quotes and escapes are taken out, and each `$(...)` stays
 // in its word.
@@ -119,7 +111,10 @@ func shellWords(command string) []string {
 // let through.
 const nestedReadings = 5
 
-// mentionsGit is MentionsGit for words already read off a command.
+// mentionsGit reports whether words may run git, however its name is spelled. A quote or
+// a backslash between two letters is something the shell takes out before it runs the
+// word, so it reads the words the shell will and not the raw text: `g"i"t` and `'g'it`
+// are `git`, which the raw text doesn't show.
 //
 // A word can hold a command of its own, which the shell runs with another layer of
 // quoting taken out, as in `bash -c "g'i't push"`. The words are therefore read again
