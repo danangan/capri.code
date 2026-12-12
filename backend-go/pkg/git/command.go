@@ -123,6 +123,12 @@ func splitGit(args []string) ([]string, []string) {
 	return config, args[i:]
 }
 
+func dynamicRefspec(s string) bool {
+	// Command, parameter, or variable expansion can construct a ref at runtime, so the
+	// protected-branch check can't prove which branch the push will target.
+	return strings.ContainsAny(s, "`$")
+}
+
 func pushProblem(args []string, protected func() []string) string {
 	var positional []string
 	for i := 0; i < len(args); i++ {
@@ -173,6 +179,9 @@ func pushProblem(args []string, protected func() []string) string {
 		}
 		if !hasColon {
 			destination = source
+		}
+		if dynamicRefspec(refspec) || dynamicRefspec(destination) || (hasColon && dynamicRefspec(source)) {
+			return "a push with a dynamically constructed refspec, since the target branch can't be verified"
 		}
 		destination = strings.TrimPrefix(destination, "refs/heads/")
 		if destination == "HEAD" || destination == "@" {
