@@ -84,13 +84,15 @@ interface Props {
   /** From LlmGate: null until the LLM server answers */
   models: ModelList | null
   refreshModels: () => Promise<void>
+  /** Set when loading or refreshing the model list fails. */
+  modelsError?: string | null
   /** Edits this task instead of creating one. */
   task?: Task
   onSaved: (id: string) => void
   onCancel?: () => void
 }
 
-export function TaskForm({ models, refreshModels, task, onSaved, onCancel }: Props) {
+export function TaskForm({ models, refreshModels, modelsError = null, task, onSaved, onCancel }: Props) {
   const [initial] = useState(() => (task ? initialValues(task) : null))
   const [title, setTitle] = useState(initial?.title ?? '')
   const [instruction, setInstruction] = useState(initial?.instruction ?? '')
@@ -158,7 +160,7 @@ export function TaskForm({ models, refreshModels, task, onSaved, onCancel }: Pro
           models={models}
           value={model ?? ''}
           onChange={setSelectedModel}
-          error={null}
+          error={modelsError}
           onRetry={refreshModels}
         />
       }

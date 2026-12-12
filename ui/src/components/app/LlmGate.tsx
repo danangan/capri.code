@@ -11,8 +11,8 @@ import { useAction } from '@/hooks/useAction'
 interface Props {
   /** The page's title, shown when the LLM server can't be used. */
   title: string
-  /** `models` is null until the health check answers. */
-  children: (models: ModelList | null, refreshModels: () => Promise<void>) => ReactNode
+  /** `models` is null until the health check answers. `modelsError` is set when a refresh fails. */
+  children: (models: ModelList | null, refreshModels: () => Promise<void>, modelsError: string | null) => ReactNode
 }
 
 function Blocked({
@@ -109,5 +109,5 @@ export function LlmGate({ title, children }: Props) {
     )
   }
 
-  return children(models, refresh)
+  return children(models, refresh, modelsError)
 }
