@@ -155,6 +155,12 @@ function App() {
       <AutoUpdater />
       <QuitWarning />
       <DeepLink />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Skip to content
+      </a>
       <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
         <Sidebar
           route={route}
@@ -165,7 +171,13 @@ function App() {
           onPinnedChatsChanged={refreshPinnedChats}
           onPinnedTasksChanged={refreshPinnedTasks}
         />
-        <main className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl md:ml-0">{renderPage()}</main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl focus:outline-none md:ml-0"
+        >
+          {renderPage()}
+        </main>
       </div>
     </>
   )
