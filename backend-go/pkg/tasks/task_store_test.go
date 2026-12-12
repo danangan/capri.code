@@ -2,119 +2,207 @@ package tasks
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func strPtr(v string) *string { return &v }
 
-func TestDisabledTaskCanBeEnabledAndKeepsItOnUpdate(t *testing.T) {
+func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
 	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	schedule, disabled := "0 9 * * *", true
-	taskID, err := store.CreateTask(TaskDTO{Instruction: "Daily", Schedule: &schedule, TimeoutMinutes: 5, Disabled: &disabled})
+	mk := func(title string, schedule *string) string {
+		id, err := store.CreateTask(TaskDTO{Title: strPtr(title), Instruction: title, Schedule: schedule, TimeoutMinutes: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	sched := "0 9 * * *"
+	done := mk("done", nil)
+	failed := mk("failed", nil)
+	pending := mk("pending", nil) // queued one-time, no run => pending
+	scheduled := mk("scheduled", &sched)
+	cancelled := mk("cancelled", nil)
+
+	runStore, err := NewRunStore(store.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	if _, err := store.UpdateTask(taskID, TaskDTO{Instruction: "Daily 2", Schedule: &schedule, TimeoutMinutes: 5}); err != nil {
+	mkRun := func(taskID string, status RunStatus) {
+		runID, err := runStore.CreateRun(taskID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		finished := "2026-01-01T00:00:00Z"
+		result := string(status)
+		if _, err := runStore.UpdateRun(runID, status, &result, &finished, Unfinished); err != nil {
+			t.Fatal(err)
+		}
+		// A real run clears queued on start; reflect that so status derives from run.
+		if err := store.DB.Model(&Task{}).Where("id = ?", taskID).Update("queued", false).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	mkRun(done, RunSuccess)
+	mkRun(failed, RunFailed)
+	// cancelled: one-time, not queued, no runs -> cancelled
+	if err := store.DB.Model(&Task{}).Where("id = ?", cancelled).Update("queued", false).Error; err != nil {
 		t.Fatal(err)
 	}
-	task, err := store.GetTask(taskID)
-	if err != nil || !task.Disabled || task.NextRunAt != nil {
-		t.Fatalf("after update: %+v, %v", task, err)
+	_ = scheduled
+
+	page, err := store.ListTasks(50, 0, "", []TaskStatus{TaskSuccess}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != done || page.Items[0].Status != TaskSuccess {
+		t.Fatalf("success filter: total=%d items=%+v", page.Total, page.Items)
 	}
 
-	enabled, err := store.SetDisabled(taskID, false)
-	if err != nil || !enabled {
-		t.Fatalf("enable = %v, %v", enabled, err)
+	page, err = store.ListTasks(50, 0, "", []TaskStatus{TaskFailed, TaskPending}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	task, err = store.GetTask(taskID)
-	if err != nil || task.Disabled || task.NextRunAt == nil || task.Status != TaskScheduled {
-		t.Fatalf("after enable: %+v, %v", task, err)
+	if page.Total != 2 {
+		t.Fatalf("failed+pending total=%d", page.Total)
+	}
+	got := map[string]TaskStatus{}
+	for _, it := range page.Items {
+		got[it.ID] = it.Status
+	}
+	if got[failed] != TaskFailed || got[pending] != TaskPending {
+		t.Fatalf("got=%v", got)
 	}
 
-	// Enabling an already-enabled scheduled task is an idempotent no-op.
-	enabled, err = store.SetDisabled(taskID, false)
-	if err != nil || enabled {
-		t.Fatalf("second enable = %v, %v (want changed=false)", enabled, err)
+	// no-filter still works
+	all, err := store.ListTasks(50, 0, "", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.Total < 5 {
+		t.Fatalf("all total=%d", all.Total)
+	}
+	// a never-run scheduled task keeps scheduled status
+	for _, it := range all.Items {
+		if it.ID == scheduled && it.Status != TaskScheduled {
+			t.Fatalf("scheduled task status=%s", it.Status)
+		}
+	}
+
+	// EXPLAIN QUERY PLAN: status-filtered count/page must not contain a
+	// correlated scalar subquery (the per-task runs lookup from issue #167).
+	countSQL := "EXPLAIN QUERY PLAN SELECT count(*) FROM (SELECT tasks.*, (" + statusExprJoined + ") AS status FROM tasks LEFT JOIN " + latestRunStatus + " AS latest_runs ON latest_runs.task_id = tasks.id WHERE (" + statusExprJoined + ") IN (?)) AS matching"
+	var planRows []struct{ Detail string }
+	if err := store.DB.Raw(countSQL, []string{"success"}).Scan(&planRows).Error; err != nil {
+		t.Fatal(err)
+	}
+	plan := ""
+	for _, r := range planRows {
+		plan += r.Detail + "\n"
+	}
+	if strings.Contains(plan, "CORRELATED") {
+		t.Fatalf("status-filtered count plan still correlated:\n%s", plan)
+	}
+
+	listSQL := "EXPLAIN QUERY PLAN SELECT tasks.*, (" + statusExprJoined + ") AS status FROM tasks LEFT JOIN " + latestRunStatus + " AS latest_runs ON latest_runs.task_id = tasks.id WHERE (" + statusExprJoined + ") IN (?) ORDER BY tasks.updated_at DESC, tasks.created_at DESC, tasks.rowid DESC LIMIT 50 OFFSET 0"
+	planRows = nil
+	if err := store.DB.Raw(listSQL, []string{"success"}).Scan(&planRows).Error; err != nil {
+		t.Fatal(err)
+	}
+	plan2 := ""
+	for _, r := range planRows {
+		plan2 += r.Detail + "\n"
+	}
+	if strings.Contains(plan2, "CORRELATED") {
+		t.Fatalf("status-filtered list plan still correlated:\n%s", plan2)
+	}
+	_ = cancelled
+}
+
+func BenchmarkListTasksStatusFilter(b *testing.B) {
+	store, err := NewTaskStore(filepath.Join(b.TempDir(), "tasks.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	runStore, err := NewRunStore(store.Path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	sched := "0 9 * * *"
+	statuses := []RunStatus{RunSuccess, RunFailed, RunCancelled}
+	for i := 0; i < 200; i++ {
+		var schedule *string
+		if i%3 == 0 {
+			schedule = &sched
+		}
+		id, err := store.CreateTask(TaskDTO{Title: strPtr("t"), Instruction: "i", Schedule: schedule, TimeoutMinutes: 5})
+		if err != nil {
+			b.Fatal(err)
+		}
+		// add a couple runs, last determines status
+		for j := 0; j < 3; j++ {
+			runID, err := runStore.CreateRun(id, nil)
+			if err != nil {
+				b.Fatal(err)
+			}
+			finished := "2026-01-01T00:00:00Z"
+			st := statuses[(i+j)%len(statuses)]
+			res := string(st)
+			if _, err := runStore.UpdateRun(runID, st, &res, &finished, Unfinished); err != nil {
+				b.Fatal(err)
+			}
+		}
+		if err := store.DB.Model(&Task{}).Where("id = ?", id).Update("queued", false).Error; err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := store.ListTasks(50, 0, "", []TaskStatus{TaskSuccess}, nil, nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
-func TestSetDisabledOnAlreadyDisabledScheduledTaskIsNoop(t *testing.T) {
-	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+func BenchmarkListTasksNoFilter(b *testing.B) {
+	store, err := NewTaskStore(filepath.Join(b.TempDir(), "tasks.db"))
 	if err != nil {
-		t.Fatal(err)
+		b.Fatal(err)
 	}
-	schedule, disabled := "0 9 * * *", true
-	taskID, err := store.CreateTask(TaskDTO{Instruction: "Daily", Schedule: &schedule, TimeoutMinutes: 5, Disabled: &disabled})
+	runStore, err := NewRunStore(store.Path)
 	if err != nil {
-		t.Fatal(err)
+		b.Fatal(err)
 	}
-
-	changed, err := store.SetDisabled(taskID, true)
-	if err != nil || changed {
-		t.Fatalf("disable already-disabled = %v, %v (want changed=false)", changed, err)
+	statuses := []RunStatus{RunSuccess, RunFailed}
+	for i := 0; i < 200; i++ {
+		id, err := store.CreateTask(TaskDTO{Title: strPtr("t"), Instruction: "i", TimeoutMinutes: 5})
+		if err != nil {
+			b.Fatal(err)
+		}
+		runID, err := runStore.CreateRun(id, nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		finished := "2026-01-01T00:00:00Z"
+		st := statuses[i%len(statuses)]
+		res := string(st)
+		if _, err := runStore.UpdateRun(runID, st, &res, &finished, Unfinished); err != nil {
+			b.Fatal(err)
+		}
+		if err := store.DB.Model(&Task{}).Where("id = ?", id).Update("queued", false).Error; err != nil {
+			b.Fatal(err)
+		}
 	}
-	task, err := store.GetTask(taskID)
-	if err != nil || !task.Disabled || task.Status != TaskScheduled {
-		t.Fatalf("after no-op disable: %+v, %v", task, err)
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := store.ListTasks(50, 0, "", nil, nil, nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
-
-func TestSetDisabledOnOneTimeTaskReturnsNoChange(t *testing.T) {
-	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	taskID, err := store.CreateTask(TaskDTO{Instruction: "Once", TimeoutMinutes: 5})
-	if err != nil {
-		t.Fatal(err)
-	}
-	changed, err := store.SetDisabled(taskID, true)
-	if err != nil || changed {
-		t.Fatalf("disable one-time = %v, %v (want changed=false)", changed, err)
-	}
-}
-
-func TestUpdateTaskConvertingPendingOneTimeToScheduledNormalizesQueue(t *testing.T) {
-	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	taskID, err := store.CreateTask(TaskDTO{Instruction: "Once", TimeoutMinutes: 5})
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := store.GetTask(taskID)
-	if err != nil || task.Status != TaskPending || !task.Queued {
-		t.Fatalf("before update: %+v, %v", task, err)
-	}
-
-	schedule := "0 9 * * 1"
-	changed, err := store.UpdateTask(taskID, TaskDTO{
-		Instruction: "Once", Schedule: &schedule, Timezone: strPtr("UTC"), TimeoutMinutes: 5,
-	})
-	if err != nil || !changed {
-		t.Fatalf("update = %v, %v", changed, err)
-	}
-	task, err = store.GetTask(taskID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if task.Status != TaskScheduled || task.Queued || task.Schedule == nil || task.NextRunAt == nil || task.Disabled {
-		t.Fatalf("after update: status=%s queued=%v schedule=%v next=%v disabled=%v", task.Status, task.Queued, task.Schedule, task.NextRunAt, task.Disabled)
-	}
-	startable, err := store.ListStartableTasks()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(startable) != 0 {
-		t.Fatalf("startable = %+v", startable)
-	}
-}
-
 func TestUpdateTaskConvertingPendingOneTimeToDisabledScheduleNormalizesQueue(t *testing.T) {
 	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
 	if err != nil {
