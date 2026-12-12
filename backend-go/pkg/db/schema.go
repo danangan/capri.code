@@ -11,7 +11,7 @@ import (
 )
 
 // Head is the newest schema revision, like Alembic's head.
-const Head = "0013_scheduled_task_timezone"
+const Head = "0014_runs_task_started_at_rowid"
 
 var ErrOutdatedDatabase = errors.New("the database is from an older version")
 
@@ -74,7 +74,7 @@ var migrations = []migration{
 			started_at TEXT NOT NULL,
 			finished_at TEXT
 		)`,
-		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at)`,
+		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at DESC, rowid DESC)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS runs_unfinished
 			ON runs (task_id) WHERE status IN ('running', 'cancelling')`,
 		`CREATE TABLE IF NOT EXISTS logs (
@@ -204,6 +204,10 @@ var migrations = []migration{
 	{"0013_scheduled_task_timezone", []string{
 		`UPDATE tasks SET timezone = 'UTC'
 			WHERE schedule IS NOT NULL AND (timezone IS NULL OR timezone = '')`,
+	}},
+	{"0014_runs_task_started_at_rowid", []string{
+		`DROP INDEX IF EXISTS runs_task_id`,
+		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at DESC, rowid DESC)`,
 	}},
 }
 

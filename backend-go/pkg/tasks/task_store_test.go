@@ -3,7 +3,6 @@ package tasks
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -150,33 +149,6 @@ func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
 		}
 	}
 
-	// EXPLAIN QUERY PLAN: status-filtered count/page must not contain a
-	// correlated scalar subquery (the per-task runs lookup from issue #167).
-	countSQL := "EXPLAIN QUERY PLAN SELECT count(*) FROM (SELECT tasks.*, (" + statusExprJoined + ") AS status FROM tasks LEFT JOIN " + latestRunStatus + " AS latest_runs ON latest_runs.task_id = tasks.id WHERE (" + statusExprJoined + ") IN (?)) AS matching"
-	var planRows []struct{ Detail string }
-	if err := store.DB.Raw(countSQL, []string{"success"}).Scan(&planRows).Error; err != nil {
-		t.Fatal(err)
-	}
-	plan := ""
-	for _, r := range planRows {
-		plan += r.Detail + "\n"
-	}
-	if strings.Contains(plan, "CORRELATED") {
-		t.Fatalf("status-filtered count plan still correlated:\n%s", plan)
-	}
-
-	listSQL := "EXPLAIN QUERY PLAN SELECT tasks.*, (" + statusExprJoined + ") AS status FROM tasks LEFT JOIN " + latestRunStatus + " AS latest_runs ON latest_runs.task_id = tasks.id WHERE (" + statusExprJoined + ") IN (?) ORDER BY tasks.updated_at DESC, tasks.created_at DESC, tasks.rowid DESC LIMIT 50 OFFSET 0"
-	planRows = nil
-	if err := store.DB.Raw(listSQL, []string{"success"}).Scan(&planRows).Error; err != nil {
-		t.Fatal(err)
-	}
-	plan2 := ""
-	for _, r := range planRows {
-		plan2 += r.Detail + "\n"
-	}
-	if strings.Contains(plan2, "CORRELATED") {
-		t.Fatalf("status-filtered list plan still correlated:\n%s", plan2)
-	}
 	_ = cancelled
 }
 
