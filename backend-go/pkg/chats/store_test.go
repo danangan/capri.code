@@ -1,6 +1,7 @@
 package chats
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 )
@@ -8,6 +9,30 @@ import (
 // A chat can name several repositories. Search matched only the first one
 // (the `repo` column), so a chat was missing from its own repo's search
 // results (danangan/capri.code#168).
+
+func TestReadPathsRespectCanceledContext(t *testing.T) {
+	store, err := NewChatStore(filepath.Join(t.TempDir(), "chats.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chatID, err := store.CreateChat("hello", []string{"acme/one"}, "main", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := store.GetContext(ctx, chatID); err == nil {
+		t.Fatal("GetContext: want error for canceled context")
+	}
+	if _, err := store.ListChats(ctx, 10, 0, "", nil, nil); err == nil {
+		t.Fatal("ListChats: want error for canceled context")
+	}
+	if _, err := store.GetChat(ctx, chatID); err == nil {
+		t.Fatal("GetChat: want error for canceled context")
+	}
+}
 func TestListChatsSearchMatchesAnyConfiguredRepo(t *testing.T) {
 	store, err := NewChatStore(filepath.Join(t.TempDir(), "chats.db"))
 	if err != nil {
@@ -22,7 +47,7 @@ func TestListChatsSearchMatchesAnyConfiguredRepo(t *testing.T) {
 	}
 
 	for _, search := range []string{"acme/one", "acme/two", "one", "two"} {
-		page, err := store.ListChats(20, 0, search, nil, nil)
+		page, err := store.ListChats(context.Background(), 20, 0, search, nil, nil)
 		if err != nil {
 			t.Fatalf("search %q: %v", search, err)
 		}
@@ -49,7 +74,7 @@ func TestListChatsSearchStillMatchesTitleAndFirstRepo(t *testing.T) {
 	}
 
 	for _, search := range []string{"find-me", "acme/first", "first"} {
-		page, err := store.ListChats(20, 0, search, nil, nil)
+		page, err := store.ListChats(context.Background(), 20, 0, search, nil, nil)
 		if err != nil {
 			t.Fatalf("search %q: %v", search, err)
 		}

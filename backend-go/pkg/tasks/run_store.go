@@ -35,20 +35,21 @@ func (s *RunStore) CreateRun(taskID string, model *string) (string, error) {
 }
 
 // GetRun returns nil if it doesn't exist.
-func (s *RunStore) GetRun(runID string) (*Run, error) {
+func (s *RunStore) GetRun(ctx context.Context, runID string) (*Run, error) {
 	var run Run
-	return db.Found(&run, s.DB.Omit("history").Take(&run, "id = ?", runID).Error)
+	return db.Found(&run, s.DB.WithContext(ctx).Omit("history").Take(&run, "id = ?", runID).Error)
 }
 
 // ListRuns returns a page of runs and the total. It filters by status and sorts by start
 // date.
 func (s *RunStore) ListRuns(
+	ctx context.Context,
 	taskID string,
 	limit, offset int,
 	status *RunStatus,
 	order string,
 ) (db.Page[RunSummary], error) {
-	query := s.DB.Model(&Run{}).Select("id", "status", "result", "started_at", "finished_at",
+	query := s.DB.WithContext(ctx).Model(&Run{}).Select("id", "status", "result", "started_at", "finished_at",
 		"model", "input_tokens", "output_tokens", "context_tokens").
 		Where("task_id = ?", taskID)
 	if status != nil {
@@ -68,11 +69,12 @@ func (s *RunStore) ListRuns(
 // ListEarlierRuns returns the task's runs other than currentID, newest first, up to
 // limit, without their history. A status of nil lists every status.
 func (s *RunStore) ListEarlierRuns(
+	ctx context.Context,
 	taskID, currentID string,
 	limit int,
 	status *RunStatus,
 ) ([]RunSummary, error) {
-	query := s.DB.Model(&Run{}).
+	query := s.DB.WithContext(ctx).Model(&Run{}).
 		Select("id", "status", "result", "started_at", "finished_at",
 			"model", "input_tokens", "output_tokens", "context_tokens").
 		Where("task_id = ? AND id <> ?", taskID, currentID)
@@ -135,9 +137,9 @@ func (s *RunStore) SaveHistory(runID string, history []llm.ChatMessage) error {
 }
 
 // GetHistory returns nil if the run doesn't exist or has no history.
-func (s *RunStore) GetHistory(runID string) ([]llm.ChatMessage, error) {
+func (s *RunStore) GetHistory(ctx context.Context, runID string) ([]llm.ChatMessage, error) {
 	var run Run
-	found, err := db.Found(&run, s.DB.Select("history").Take(&run, "id = ?", runID).Error)
+	found, err := db.Found(&run, s.DB.WithContext(ctx).Select("history").Take(&run, "id = ?", runID).Error)
 	if err != nil || found == nil || run.History == nil || *run.History == "" {
 		return nil, err
 	}
@@ -187,9 +189,9 @@ func (s *RunStore) AddLog(runID string, log map[string]any) error {
 
 // GetRunSummary returns the run as a task's run list shows it, or nil if it doesn't
 // exist.
-func (s *RunStore) GetRunSummary(runID string) (*RunSummary, error) {
+func (s *RunStore) GetRunSummary(ctx context.Context, runID string) (*RunSummary, error) {
 	var summary RunSummary
-	found, err := db.Found(&summary, s.DB.Model(&Run{}).
+	found, err := db.Found(&summary, s.DB.WithContext(ctx).Model(&Run{}).
 		Select("id", "status", "result", "started_at", "finished_at",
 			"model", "input_tokens", "output_tokens", "context_tokens").
 		Take(&summary, "id = ?", runID).Error)
@@ -205,6 +207,7 @@ func (s *RunStore) GetRunSummary(runID string) (*RunSummary, error) {
 // limit when the run has any. When search isn't empty, it keeps only logs whose JSON
 // contains that text, ignoring case.
 func (s *RunStore) GetLogPage(
+	ctx context.Context,
 	runID string,
 	limit, offset int,
 	order, search string,
@@ -213,7 +216,7 @@ func (s *RunStore) GetLogPage(
 	if order == "desc" {
 		direction = "DESC"
 	}
-	query := s.DB.Model(&Log{}).Where("run_id = ?", runID)
+	query := s.DB.WithContext(ctx).Model(&Log{}).Where("run_id = ?", runID)
 	trimmed := strings.TrimSpace(search)
 	if trimmed != "" {
 		query = query.Where("instr(lower(log), lower(?)) > 0", trimmed)
@@ -233,13 +236,13 @@ func (s *RunStore) GetLogPage(
 
 // SearchLogs returns logs whose JSON contains text, ignoring case, oldest first. It
 // leaves out logs that are not valid JSON. An empty text matches no logs.
-func (s *RunStore) SearchLogs(runID string, text string, limit, offset int) (db.Page[map[string]any], error) {
+func (s *RunStore) SearchLogs(ctx context.Context, runID string, text string, limit, offset int) (db.Page[map[string]any], error) {
 	page := db.Page[map[string]any]{Items: []map[string]any{}, Total: 0}
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return page, nil
 	}
-	query := s.DB.Model(&Log{}).Where("run_id = ?", runID).Where("instr(lower(log), lower(?)) > 0", trimmed)
+	query := s.DB.WithContext(ctx).Model(&Log{}).Where("run_id = ?", runID).Where("instr(lower(log), lower(?)) > 0", trimmed)
 	rows, err := db.GetPage[Log](query, "id ASC", limit, offset)
 	page.Total = rows.Total
 	if err != nil {
@@ -255,9 +258,9 @@ func (s *RunStore) SearchLogs(runID string, text string, limit, offset int) (db.
 
 // GetLatestLog returns the run's newest log, or nil if it has none. The activity tab
 // polls it instead of the whole log, which a long run makes large.
-func (s *RunStore) GetLatestLog(runID string) (map[string]any, error) {
+func (s *RunStore) GetLatestLog(ctx context.Context, runID string) (map[string]any, error) {
 	var row Log
-	found, err := db.Found(&row, s.DB.Order("id DESC").Take(&row, "run_id = ?", runID).Error)
+	found, err := db.Found(&row, s.DB.WithContext(ctx).Order("id DESC").Take(&row, "run_id = ?", runID).Error)
 	if err != nil || found == nil {
 		return nil, err
 	}

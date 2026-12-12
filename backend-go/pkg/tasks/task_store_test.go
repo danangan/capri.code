@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +9,63 @@ import (
 
 func strPtr(v string) *string { return &v }
 
+func TestReadPathsRespectCanceledContext(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID, err := store.CreateTask(TaskDTO{Instruction: "Do it", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := store.GetTask(ctx, taskID); err == nil {
+		t.Fatal("GetTask: want error for canceled context")
+	}
+	if _, err := store.ListTasks(ctx, 10, 0, "", nil, nil, nil); err == nil {
+		t.Fatal("ListTasks: want error for canceled context")
+	}
+	if _, err := store.TokenTotals(ctx, taskID); err == nil {
+		t.Fatal("TokenTotals: want error for canceled context")
+	}
+
+	runStore, err := NewRunStore(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID, err := runStore.CreateRun(taskID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runStore.AddLog(runID, map[string]any{"type": "ai", "content": "hi"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := runStore.GetRun(ctx, runID); err == nil {
+		t.Fatal("GetRun: want error for canceled context")
+	}
+	if _, err := runStore.ListRuns(ctx, taskID, 10, 0, nil, "desc"); err == nil {
+		t.Fatal("ListRuns: want error for canceled context")
+	}
+	if _, err := runStore.ListEarlierRuns(ctx, taskID, "other", 10, nil); err == nil {
+		t.Fatal("ListEarlierRuns: want error for canceled context")
+	}
+	if _, err := runStore.GetRunSummary(ctx, runID); err == nil {
+		t.Fatal("GetRunSummary: want error for canceled context")
+	}
+	if _, err := runStore.GetLogPage(ctx, runID, 10, 0, "asc", ""); err == nil {
+		t.Fatal("GetLogPage: want error for canceled context")
+	}
+	if _, err := runStore.SearchLogs(ctx, runID, "hi", 10, 0); err == nil {
+		t.Fatal("SearchLogs: want error for canceled context")
+	}
+	if _, err := runStore.GetLatestLog(ctx, runID); err == nil {
+		t.Fatal("GetLatestLog: want error for canceled context")
+	}
+}
 func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
 	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
 	if err != nil {
@@ -54,7 +112,7 @@ func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
 	}
 	_ = scheduled
 
-	page, err := store.ListTasks(50, 0, "", []TaskStatus{TaskSuccess}, nil, nil)
+	page, err := store.ListTasks(context.Background(), 50, 0, "", []TaskStatus{TaskSuccess}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +120,7 @@ func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
 		t.Fatalf("success filter: total=%d items=%+v", page.Total, page.Items)
 	}
 
-	page, err = store.ListTasks(50, 0, "", []TaskStatus{TaskFailed, TaskPending}, nil, nil)
+	page, err = store.ListTasks(context.Background(), 50, 0, "", []TaskStatus{TaskFailed, TaskPending}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +136,7 @@ func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
 	}
 
 	// no-filter still works
-	all, err := store.ListTasks(50, 0, "", nil, nil, nil)
+	all, err := store.ListTasks(context.Background(), 50, 0, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +219,7 @@ func BenchmarkListTasksStatusFilter(b *testing.B) {
 	}
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
-		if _, err := store.ListTasks(50, 0, "", []TaskStatus{TaskSuccess}, nil, nil); err != nil {
+		if _, err := store.ListTasks(context.Background(), 50, 0, "", []TaskStatus{TaskSuccess}, nil, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -198,7 +256,7 @@ func BenchmarkListTasksNoFilter(b *testing.B) {
 	}
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
-		if _, err := store.ListTasks(50, 0, "", nil, nil, nil); err != nil {
+		if _, err := store.ListTasks(context.Background(), 50, 0, "", nil, nil, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -219,7 +277,7 @@ func TestUpdateTaskConvertingPendingOneTimeToDisabledScheduleNormalizesQueue(t *
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +290,7 @@ func TestUpdateTaskConvertingPendingOneTimeToDisabledScheduleNormalizesQueue(t *
 	if err != nil || !enabled {
 		t.Fatalf("enable = %v, %v", enabled, err)
 	}
-	task, err = store.GetTask(taskID)
+	task, err = store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +334,7 @@ func TestUpdateTaskConvertingFinishedOneTimeToScheduledKeepsNonQueued(t *testing
 	if err := svc.FinishRun(runID, RunSuccess, strPtr("ok")); err != nil {
 		t.Fatal(err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil || task.Queued || task.Status != TaskSuccess {
 		t.Fatalf("before convert: status=%s queued=%v err=%v", task.Status, task.Queued, err)
 	}
@@ -288,7 +346,7 @@ func TestUpdateTaskConvertingFinishedOneTimeToScheduledKeepsNonQueued(t *testing
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err = store.GetTask(taskID)
+	task, err = store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +380,7 @@ func TestUpdateTaskDisablingClearsQueuedScheduledTask(t *testing.T) {
 	if err := store.DB.Model(&Task{}).Where("id = ?", taskID).Update("queued", true).Error; err != nil {
 		t.Fatal(err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil || task.Status != TaskPending || !task.Queued {
 		t.Fatalf("before disable: %+v, %v", task, err)
 	}
@@ -332,7 +390,7 @@ func TestUpdateTaskDisablingClearsQueuedScheduledTask(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err = store.GetTask(taskID)
+	task, err = store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +426,7 @@ func TestUpdateTaskDisablingNonQueuedScheduledTask(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +445,7 @@ func TestUpdateTaskConvertingScheduledToOneTimeQueuesNeverRunTask(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil || task.Status != TaskScheduled || task.Queued {
 		t.Fatalf("before update: %+v, %v", task, err)
 	}
@@ -396,7 +454,7 @@ func TestUpdateTaskConvertingScheduledToOneTimeQueuesNeverRunTask(t *testing.T) 
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err = store.GetTask(taskID)
+	task, err = store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +485,7 @@ func TestUpdateTaskConvertingDisabledScheduledToOneTimeQueuesNeverRunTask(t *tes
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +513,7 @@ func TestUpdateTaskConvertingScheduledWithQueuedRunKeepsQueued(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +531,7 @@ func TestUpdateTaskConvertingOneTimeToScheduledStillWorks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil || task.Status != TaskPending || !task.Queued {
 		t.Fatalf("before update: %+v, %v", task, err)
 	}
@@ -483,7 +541,7 @@ func TestUpdateTaskConvertingOneTimeToScheduledStillWorks(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err = store.GetTask(taskID)
+	task, err = store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,7 +565,7 @@ func TestEmptyTimezoneIsStoredAsUTC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	task, err := store.GetTask(taskID)
+	task, err := store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -521,7 +579,7 @@ func TestEmptyTimezoneIsStoredAsUTC(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("update = %v, %v", changed, err)
 	}
-	task, err = store.GetTask(taskID)
+	task, err = store.GetTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -170,10 +170,10 @@ func TestChatToolsDiscoverTasksReadOnly(t *testing.T) {
 		!strings.Contains(err.Error(), "text") {
 		t.Fatalf("search_task_run_logs without text: err = %v, want the text", err)
 	}
-	if _, err := service.GetTask(taskID); err != nil {
+	if _, err := service.GetTask(context.Background(), taskID); err != nil {
 		t.Fatalf("the task is gone: %v", err)
 	}
-	tasks, err := service.ListTasks(10, 0, "", nil, nil, nil)
+	tasks, err := service.ListTasks(context.Background(), 10, 0, "", nil, nil, nil)
 	if err != nil || tasks.Total != 1 {
 		t.Fatalf("tasks = %+v, %v; want the one task, since reading changes nothing", tasks, err)
 	}

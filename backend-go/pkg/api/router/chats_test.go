@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -52,7 +53,7 @@ func TestPatchChatModelRejectsEmptyOrWhitespace(t *testing.T) {
 			t.Fatalf("%s: msg = %q", path, msg)
 		}
 
-		chat, err := store.GetChat(chatID)
+		chat, err := store.GetChat(context.Background(), chatID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +84,7 @@ func TestPatchChatModelUpdatesValidModel(t *testing.T) {
 		t.Fatalf("model = %#v", body["model"])
 	}
 
-	chat, err := store.GetChat(chatID)
+	chat, err := store.GetChat(context.Background(), chatID)
 	if err != nil {
 		t.Fatal(err)
 	}

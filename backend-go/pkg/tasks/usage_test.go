@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestRunUsageAddsUpAndTheTaskSumsItsRuns(t *testing.T) {
 		}
 	}
 
-	page, err := service.ListRuns(taskID, 10, 0, nil, "desc")
+	page, err := service.ListRuns(context.Background(), taskID, 10, 0, nil, "desc")
 	if err != nil || len(page.Items) != 1 {
 		t.Fatalf("runs = %+v, %v", page, err)
 	}
@@ -45,7 +46,7 @@ func TestRunUsageAddsUpAndTheTaskSumsItsRuns(t *testing.T) {
 	if got.InputTokens != 305 || got.OutputTokens != 30 || got.ContextTokens != 330 || got.ContextWindow != 32768 {
 		t.Errorf("run usage = %+v", got)
 	}
-	tokens, err := service.GetTaskTokens(taskID)
+	tokens, err := service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || tokens.InputTokens != 305 || tokens.OutputTokens != 30 {
 		t.Errorf("task tokens = %+v, %v", tokens, err)
 	}
@@ -80,7 +81,7 @@ func TestGetTaskTokensCachesForAnHour(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := service.GetTaskTokens(taskID)
+	first, err := service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || first.InputTokens != 10 || first.OutputTokens != 1 {
 		t.Fatalf("first = %+v, %v", first, err)
 	}
@@ -90,7 +91,7 @@ func TestGetTaskTokensCachesForAnHour(t *testing.T) {
 	if err := runStore.DB.Model(&Run{}).Where("id = ?", "r1").Updates(map[string]any{"input_tokens": 999, "output_tokens": 99}).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, err := service.GetTaskTokens(taskID)
+	second, err := service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || second.InputTokens != 10 || second.OutputTokens != 1 {
 		t.Fatalf("cached = %+v, %v", second, err)
 	}
@@ -98,7 +99,7 @@ func TestGetTaskTokensCachesForAnHour(t *testing.T) {
 	// After TTL, it recomputes.
 	service.CacheNow = func() time.Time { return now.Add(2 * time.Hour) }
 	cache.Now = service.CacheNow
-	third, err := service.GetTaskTokens(taskID)
+	third, err := service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || third.InputTokens != 999 || third.OutputTokens != 99 {
 		t.Fatalf("after ttl = %+v, %v", third, err)
 	}
@@ -132,7 +133,7 @@ func TestTaskTokensCatchUpWhenARunEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The page opens before the first run, so 0 is cached for the task
-	cached, err := service.GetTaskTokens(taskID)
+	cached, err := service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || cached.InputTokens != 0 || cached.OutputTokens != 0 {
 		t.Fatalf("before the run = %+v, %v", cached, err)
 	}
@@ -153,7 +154,7 @@ func TestTaskTokensCatchUpWhenARunEnds(t *testing.T) {
 	for _, later := range []time.Duration{15 * time.Second, time.Minute, 59 * time.Minute} {
 		cache.Now = func() time.Time { return now.Add(later) }
 		service.CacheNow = cache.Now
-		totals, err := service.GetTaskTokens(taskID)
+		totals, err := service.GetTaskTokens(context.Background(), taskID)
 		if err != nil || totals.InputTokens != 1200 || totals.OutputTokens != 300 {
 			t.Fatalf("%v after the run ended = %+v, %v", later, totals, err)
 		}
@@ -170,14 +171,14 @@ func TestTaskTokensCatchUpWhenARunEnds(t *testing.T) {
 	if err := service.AddUsage(run.ID, 800, 200, 1000); err != nil {
 		t.Fatal(err)
 	}
-	totals, err := service.GetTaskTokens(taskID)
+	totals, err := service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || totals.InputTokens != 2000 || totals.OutputTokens != 500 {
 		t.Fatalf("while the second run goes = %+v, %v", totals, err)
 	}
 	if err := service.FinishRun(run.ID, RunSuccess, nil); err != nil {
 		t.Fatal(err)
 	}
-	totals, err = service.GetTaskTokens(taskID)
+	totals, err = service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || totals.InputTokens != 2000 || totals.OutputTokens != 500 {
 		t.Fatalf("after the second run ended = %+v, %v", totals, err)
 	}
@@ -188,7 +189,7 @@ func TestTaskTokensCatchUpWhenARunEnds(t *testing.T) {
 		Updates(map[string]any{"input_tokens": 9999}).Error; err != nil {
 		t.Fatal(err)
 	}
-	totals, err = service.GetTaskTokens(taskID)
+	totals, err = service.GetTaskTokens(context.Background(), taskID)
 	if err != nil || totals.InputTokens != 2000 {
 		t.Fatalf("cached after the runs = %+v, %v", totals, err)
 	}
@@ -205,7 +206,7 @@ func TestGetTaskTokensUnknownTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewTaskService(taskStore, runStore)
-	_, err = service.GetTaskTokens("missing")
+	_, err = service.GetTaskTokens(context.Background(), "missing")
 	if err == nil {
 		t.Fatal("expected error")
 	}

@@ -156,7 +156,7 @@ func (s *ChatService) CreateChat(ctx context.Context, chat NewChat) (<-chan map[
 // A step in a delta is a tool call. The reply is saved, and the title written, before
 // the end. It returns ChatNotFoundError or ChatBusyError before the first chunk.
 func (s *ChatService) Reply(ctx context.Context, chatID, message string) (<-chan map[string]any, error) {
-	chatContext, err := s.ChatStore.GetContext(chatID)
+	chatContext, err := s.ChatStore.GetContext(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -529,12 +529,12 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 	return cached.Agent, nil
 }
 
-func (s *ChatService) ListChats(limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
-	return s.ChatStore.ListChats(limit, offset, search, hasRepo, pinned)
+func (s *ChatService) ListChats(ctx context.Context, limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
+	return s.ChatStore.ListChats(ctx, limit, offset, search, hasRepo, pinned)
 }
 
-func (s *ChatService) GetChat(chatID string) (*Chat, error) {
-	chat, err := s.ChatStore.GetChat(chatID)
+func (s *ChatService) GetChat(ctx context.Context, chatID string) (*Chat, error) {
+	chat, err := s.ChatStore.GetChat(ctx, chatID)
 	if chat != nil && s.GetContextWindow != nil {
 		chat.ContextWindow = s.GetContextWindow(chat.Model)
 	}
@@ -550,36 +550,36 @@ func (s *ChatService) addUsage(chatID string, inputTokens, outputTokens, context
 	}
 }
 
-func (s *ChatService) UpdateModel(chatID, model string) (*Chat, error) {
+func (s *ChatService) UpdateModel(ctx context.Context, chatID, model string) (*Chat, error) {
 	changed, err := s.ChatStore.UpdateModel(chatID, model)
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.GetChat(chatID)
+	return s.GetChat(ctx, chatID)
 }
 
-func (s *ChatService) UpdateRepos(chatID string, repos ChatRepos) (*Chat, error) {
+func (s *ChatService) UpdateRepos(ctx context.Context, chatID string, repos ChatRepos) (*Chat, error) {
 	changed, err := s.ChatStore.UpdateRepos(chatID, repos.Repos, repos.BaseBranch)
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.GetChat(chatID)
+	return s.GetChat(ctx, chatID)
 }
 
-func (s *ChatService) RenameChat(chatID, title string) (*Chat, error) {
+func (s *ChatService) RenameChat(ctx context.Context, chatID, title string) (*Chat, error) {
 	changed, err := s.ChatStore.RenameChat(chatID, title)
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.GetChat(chatID)
+	return s.GetChat(ctx, chatID)
 }
 
-func (s *ChatService) SetPinned(chatID string, pinned bool) (*Chat, error) {
+func (s *ChatService) SetPinned(ctx context.Context, chatID string, pinned bool) (*Chat, error) {
 	changed, err := s.ChatStore.SetPinned(chatID, pinned)
 	if err != nil || !changed {
 		return nil, err
 	}
-	return s.GetChat(chatID)
+	return s.GetChat(ctx, chatID)
 }
 
 // DeleteChat returns false if the chat doesn't exist. It deletes the chat's sandbox: its

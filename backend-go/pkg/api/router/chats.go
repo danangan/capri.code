@@ -129,7 +129,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			}
 			pinned = &value
 		}
-		page, err := service.ListChats(limit, offset, strings.TrimSpace(search), hasRepo, pinned)
+		page, err := service.ListChats(request.Context(), limit, offset, strings.TrimSpace(search), hasRepo, pinned)
 		if err != nil {
 			WriteInternalError(w, request, err)
 			return
@@ -138,7 +138,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 	})
 
 	r.Handle(http.MethodGet, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		chat, err := service.GetChat(params["chat_id"])
+		chat, err := service.GetChat(request.Context(), params["chat_id"])
 		if err != nil {
 			WriteInternalError(w, request, err)
 			return
@@ -156,7 +156,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			WriteValidation(w, "model must not be empty")
 			return
 		}
-		chat, err := service.UpdateModel(params["chat_id"], model)
+		chat, err := service.UpdateModel(request.Context(), params["chat_id"], model)
 		if err != nil {
 			WriteInternalError(w, request, err)
 			return
@@ -180,7 +180,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 		if baseBranch == "" {
 			baseBranch = "main"
 		}
-		chat, err := service.UpdateRepos(params["chat_id"], chats.ChatRepos{Repos: body.Repos, BaseBranch: baseBranch})
+		chat, err := service.UpdateRepos(request.Context(), params["chat_id"], chats.ChatRepos{Repos: body.Repos, BaseBranch: baseBranch})
 		if err != nil {
 			WriteInternalError(w, request, err)
 			return
@@ -193,12 +193,12 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 	})
 
 	r.Handle(http.MethodPost, "/chats/{chat_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
-		chat, err := service.SetPinned(params["chat_id"], true)
+		chat, err := service.SetPinned(request.Context(), params["chat_id"], true)
 		writeChatResult(w, request, chat, err)
 	})
 
 	r.Handle(http.MethodPost, "/chats/{chat_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
-		chat, err := service.SetPinned(params["chat_id"], false)
+		chat, err := service.SetPinned(request.Context(), params["chat_id"], false)
 		writeChatResult(w, request, chat, err)
 	})
 
@@ -212,7 +212,7 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			WriteValidation(w, fmt.Sprintf("title must be between 1 and %d characters", chats.MaxTitleChars))
 			return
 		}
-		chat, err := service.RenameChat(params["chat_id"], title)
+		chat, err := service.RenameChat(request.Context(), params["chat_id"], title)
 		if err != nil {
 			WriteInternalError(w, request, err)
 			return

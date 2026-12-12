@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -44,7 +45,7 @@ func TestCreateTaskToolSavesAValidatedTask(t *testing.T) {
 	if result.Title == nil || *result.Title != "Dependencies" {
 		t.Fatalf("title = %v, want Dependencies", result.Title)
 	}
-	task, err := service.GetTask(result.ID)
+	task, err := service.GetTask(context.Background(), result.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestCreateTaskToolRefusesWhatTheAPIRefuses(t *testing.T) {
 			}
 		})
 	}
-	page, err := service.ListTasks(10, 0, "", nil, nil, nil)
+	page, err := service.ListTasks(context.Background(), 10, 0, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestCreateTaskToolMakesAScheduledTask(t *testing.T) {
 	if err := json.Unmarshal([]byte(created), &result); err != nil {
 		t.Fatal(err)
 	}
-	task, err := service.GetTask(result.ID)
+	task, err := service.GetTask(context.Background(), result.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestEditTaskToolChangesOnlyTheFieldsItSets(t *testing.T) {
 	if result.Model == nil || *result.Model != "gpt-5" || len(result.Repos) != 1 {
 		t.Fatalf("model or repos changed: %+v", result)
 	}
-	saved, err := service.GetTask(made.ID)
+	saved, err := service.GetTask(context.Background(), made.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +184,7 @@ func TestEditTaskToolRefusesAnInvalidFieldAndKeepsTheTask(t *testing.T) {
 			t.Fatal("an invalid edit was accepted")
 		}
 	}
-	task, err := service.GetTask(made.ID)
+	task, err := service.GetTask(context.Background(), made.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +219,7 @@ func TestEditTaskToolTurnsAScheduleOff(t *testing.T) {
 	if _, err := class.Edit(made.ID, TaskChange{Schedule: &off}); err != nil {
 		t.Fatal(err)
 	}
-	task, err := service.GetTask(made.ID)
+	task, err := service.GetTask(context.Background(), made.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func TestTaskToolsCanChangeNeitherTheStatusNorThePin(t *testing.T) {
 	if _, err := service.SetPinned(made.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	before, err := service.GetTask(made.ID)
+	before, err := service.GetTask(context.Background(), made.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func TestTaskToolsCanChangeNeitherTheStatusNorThePin(t *testing.T) {
 	if _, err := class.Edit(made.ID, TaskChange{Instruction: &instruction}); err != nil {
 		t.Fatal(err)
 	}
-	after, err := service.GetTask(made.ID)
+	after, err := service.GetTask(context.Background(), made.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

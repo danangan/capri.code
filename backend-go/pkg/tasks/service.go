@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"encoding/json"
 	"sort"
 	"time"
@@ -103,7 +104,7 @@ func (s *TaskService) resumeNextRun() (*RunDTO, error) {
 		if !resumed {
 			continue
 		}
-		task, err := s.TaskStore.GetTask(run.TaskID)
+		task, err := s.TaskStore.GetTask(context.Background(), run.TaskID)
 		if err != nil {
 			return nil, err
 		}
@@ -113,7 +114,7 @@ func (s *TaskService) resumeNextRun() (*RunDTO, error) {
 			}
 			continue
 		}
-		history, err := s.RunStore.GetHistory(runID)
+		history, err := s.RunStore.GetHistory(context.Background(), runID)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +136,7 @@ func (s *TaskService) startRun(taskID string) (*RunDTO, error) {
 		return nil, err
 	}
 	// The API can delete a task until its run exists, but not after
-	exists, err := s.TaskStore.GetTask(taskID)
+	exists, err := s.TaskStore.GetTask(context.Background(), taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +149,7 @@ func (s *TaskService) startRun(taskID string) (*RunDTO, error) {
 
 // FinishRun does nothing if the run has already ended.
 func (s *TaskService) FinishRun(runID string, status RunStatus, result *string) error {
-	run, err := s.RunStore.GetRun(runID)
+	run, err := s.RunStore.GetRun(context.Background(), runID)
 	if err != nil || run == nil {
 		return err
 	}
@@ -261,12 +262,12 @@ func (s *TaskService) SaveHistory(runID string, history []llm.ChatMessage) error
 }
 
 // GetRun is what the agent needs to do it.
-func (s *TaskService) GetRun(runID string) (*RunDTO, error) {
-	run, err := s.RunStore.GetRun(runID)
+func (s *TaskService) GetRun(ctx context.Context, runID string) (*RunDTO, error) {
+	run, err := s.RunStore.GetRun(ctx, runID)
 	if err != nil || run == nil {
 		return nil, err
 	}
-	task, err := s.TaskStore.GetTask(run.TaskID)
+	task, err := s.TaskStore.GetTask(ctx, run.TaskID)
 	if err != nil || task == nil {
 		return nil, err
 	}
@@ -274,17 +275,18 @@ func (s *TaskService) GetRun(runID string) (*RunDTO, error) {
 }
 
 // GetRunRow returns a run as it's stored, for the tools that read a run's context.
-func (s *TaskService) GetRunRow(runID string) (*Run, error) {
-	return s.RunStore.GetRun(runID)
+func (s *TaskService) GetRunRow(ctx context.Context, runID string) (*Run, error) {
+	return s.RunStore.GetRun(ctx, runID)
 }
 
 // ListEarlierRuns returns the task's runs other than currentID, newest first.
 func (s *TaskService) ListEarlierRuns(
+	ctx context.Context,
 	taskID, currentID string,
 	limit int,
 	status *RunStatus,
 ) ([]RunSummary, error) {
-	return s.RunStore.ListEarlierRuns(taskID, currentID, limit, status)
+	return s.RunStore.ListEarlierRuns(ctx, taskID, currentID, limit, status)
 }
 
 func (s *TaskService) IsCancelling(runID string) bool {
@@ -297,13 +299,14 @@ func (s *TaskService) AddLog(runID string, log map[string]any) error {
 }
 
 func (s *TaskService) ListTasks(
+	ctx context.Context,
 	limit, offset int,
 	search string,
 	statuses []TaskStatus,
 	scheduled *bool,
 	pinned *bool,
 ) (db.Page[TaskDTO], error) {
-	page, err := s.TaskStore.ListTasks(limit, offset, search, statuses, scheduled, pinned)
+	page, err := s.TaskStore.ListTasks(ctx, limit, offset, search, statuses, scheduled, pinned)
 	if err != nil {
 		return db.Page[TaskDTO]{}, err
 	}
@@ -327,8 +330,8 @@ func (s *TaskService) invalidateTaskTokens(taskID string) {
 	_ = s.Cache.Delete(taskTokenCacheKey(taskID))
 }
 
-func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
-	task, err := s.TaskStore.GetTask(taskID)
+func (s *TaskService) GetTask(ctx context.Context, taskID string) (*TaskWithStatus, error) {
+	task, err := s.TaskStore.GetTask(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -339,8 +342,8 @@ func (s *TaskService) GetTask(taskID string) (*TaskWithStatus, error) {
 }
 
 // GetTaskTokens returns the summed tokens of all runs for the task, cached for an hour.
-func (s *TaskService) GetTaskTokens(taskID string) (TokenTotals, error) {
-	task, err := s.TaskStore.GetTask(taskID)
+func (s *TaskService) GetTaskTokens(ctx context.Context, taskID string) (TokenTotals, error) {
+	task, err := s.TaskStore.GetTask(ctx, taskID)
 	if err != nil {
 		return TokenTotals{}, err
 	}
@@ -361,7 +364,7 @@ func (s *TaskService) GetTaskTokens(taskID string) (TokenTotals, error) {
 			// damaged entry: recompute
 		}
 	}
-	totals, err := s.TaskStore.TokenTotals(taskID)
+	totals, err := s.TaskStore.TokenTotals(ctx, taskID)
 	if err != nil {
 		return TokenTotals{}, err
 	}
@@ -384,7 +387,7 @@ func (s *TaskService) UpdateTask(taskID string, fields TaskDTO) (*TaskWithStatus
 	if !changed {
 		return nil, &TaskNotFoundError{}
 	}
-	return s.GetTask(taskID)
+	return s.GetTask(context.Background(), taskID)
 }
 
 func (s *TaskService) SetPinned(taskID string, pinned bool) (*TaskWithStatus, error) {
@@ -395,19 +398,20 @@ func (s *TaskService) SetPinned(taskID string, pinned bool) (*TaskWithStatus, er
 	if !changed {
 		return nil, &TaskNotFoundError{}
 	}
-	return s.GetTask(taskID)
+	return s.GetTask(context.Background(), taskID)
 }
 
 func (s *TaskService) ListRuns(
+	ctx context.Context,
 	taskID string,
 	limit, offset int,
 	status *RunStatus,
 	order string,
 ) (db.Page[RunSummary], error) {
-	if _, err := s.GetTask(taskID); err != nil {
+	if _, err := s.GetTask(ctx, taskID); err != nil {
 		return db.Page[RunSummary]{}, err
 	}
-	page, err := s.RunStore.ListRuns(taskID, limit, offset, status, order)
+	page, err := s.RunStore.ListRuns(ctx, taskID, limit, offset, status, order)
 	if err == nil && s.ContextWindow != nil {
 		for i := range page.Items {
 			if page.Items[i].Model != nil {
@@ -427,7 +431,7 @@ func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextT
 	if s.Cache == nil {
 		return nil
 	}
-	run, err := s.RunStore.GetRun(runID)
+	run, err := s.RunStore.GetRun(context.Background(), runID)
 	if err != nil || run == nil {
 		return err
 	}
@@ -439,18 +443,19 @@ func (s *TaskService) AddUsage(runID string, inputTokens, outputTokens, contextT
 // page holds the run too, so the logs page can say which one they belong to. It doesn't
 // set the run's ContextWindow, which the logs page doesn't show.
 func (s *TaskService) GetRunLogs(
+	ctx context.Context,
 	runID string,
 	limit, offset int,
 	order, search string,
 ) (RunLogsPage, error) {
-	summary, err := s.RunStore.GetRunSummary(runID)
+	summary, err := s.RunStore.GetRunSummary(ctx, runID)
 	if err != nil {
 		return RunLogsPage{}, err
 	}
 	if summary == nil {
 		return RunLogsPage{}, &RunNotFoundError{}
 	}
-	page, err := s.RunStore.GetLogPage(runID, limit, offset, order, search)
+	page, err := s.RunStore.GetLogPage(ctx, runID, limit, offset, order, search)
 	if err != nil {
 		return RunLogsPage{}, err
 	}
@@ -458,15 +463,15 @@ func (s *TaskService) GetRunLogs(
 }
 
 // SearchRunLogs returns logs matching text, oldest first. The page holds the run too.
-func (s *TaskService) SearchRunLogs(runID string, text string, limit, offset int) (RunLogsPage, error) {
-	summary, err := s.RunStore.GetRunSummary(runID)
+func (s *TaskService) SearchRunLogs(ctx context.Context, runID string, text string, limit, offset int) (RunLogsPage, error) {
+	summary, err := s.RunStore.GetRunSummary(ctx, runID)
 	if err != nil {
 		return RunLogsPage{}, err
 	}
 	if summary == nil {
 		return RunLogsPage{}, &RunNotFoundError{}
 	}
-	page, err := s.RunStore.SearchLogs(runID, text, limit, offset)
+	page, err := s.RunStore.SearchLogs(ctx, runID, text, limit, offset)
 	if err != nil {
 		return RunLogsPage{}, err
 	}
@@ -475,15 +480,15 @@ func (s *TaskService) SearchRunLogs(runID string, text string, limit, offset int
 
 // GetRunDetail returns a run as its own page shows it, with the task it belongs to. The
 // page is reached by the run's id alone, so the task's id comes from the run.
-func (s *TaskService) GetRunDetail(runID string) (*RunDetail, error) {
-	run, err := s.RunStore.GetRun(runID)
+func (s *TaskService) GetRunDetail(ctx context.Context, runID string) (*RunDetail, error) {
+	run, err := s.RunStore.GetRun(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 	if run == nil {
 		return nil, &RunNotFoundError{}
 	}
-	task, err := s.GetTask(run.TaskID)
+	task, err := s.GetTask(ctx, run.TaskID)
 	if err != nil {
 		return nil, err
 	}
@@ -503,15 +508,15 @@ func (s *TaskService) GetRunDetail(runID string) (*RunDetail, error) {
 }
 
 // GetLatestRunLog returns the run's newest log, or nil if it has none.
-func (s *TaskService) GetLatestRunLog(runID string) (map[string]any, error) {
-	run, err := s.RunStore.GetRun(runID)
+func (s *TaskService) GetLatestRunLog(ctx context.Context, runID string) (map[string]any, error) {
+	run, err := s.RunStore.GetRun(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 	if run == nil {
 		return nil, &RunNotFoundError{}
 	}
-	return s.RunStore.GetLatestLog(runID)
+	return s.RunStore.GetLatestLog(ctx, runID)
 }
 
 func (s *TaskService) RetryTask(taskID string) error {
@@ -522,7 +527,7 @@ func (s *TaskService) RetryTask(taskID string) error {
 	if changed {
 		return nil
 	}
-	task, err := s.GetTask(taskID)
+	task, err := s.GetTask(context.Background(), taskID)
 	if err != nil {
 		return err
 	}
@@ -575,7 +580,7 @@ func (s *TaskService) DeleteTasks(taskIDs []string) ([]string, error) {
 		if deleted {
 			continue
 		}
-		exists, err := s.TaskStore.GetTask(taskID)
+		exists, err := s.TaskStore.GetTask(context.Background(), taskID)
 		if err != nil {
 			return nil, err
 		}
@@ -594,7 +599,7 @@ func (s *TaskService) setDisabled(taskID string, disabled bool) error {
 	if changed {
 		return nil
 	}
-	task, err := s.GetTask(taskID)
+	task, err := s.GetTask(context.Background(), taskID)
 	if err != nil {
 		return err
 	}
@@ -609,7 +614,7 @@ func (s *TaskService) checkChanged(changed bool, taskID, conflict string) error 
 	if changed {
 		return nil
 	}
-	if _, err := s.GetTask(taskID); err != nil {
+	if _, err := s.GetTask(context.Background(), taskID); err != nil {
 		return err
 	}
 	return &TaskConflictError{Message: conflict}
