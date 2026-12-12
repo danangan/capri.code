@@ -66,3 +66,38 @@ func TestSetSecretEnvSortsThemAndKeepsACopy(t *testing.T) {
 		t.Fatalf("they aren't sorted:\n%s", got)
 	}
 }
+
+// Defense in depth: the only caller (agent_secret.Environment) already filters names
+// with agent_secret.ShellName, but prelude must not emit a broken export line if an
+// unchecked name reaches it (e.g. from a future caller or a direct test).
+func TestPreludeSkipsInvalidSecretNames(t *testing.T) {
+	secrets := []agent.SecretEnv{
+		{Name: "GOOD_NAME", Value: "ok"},
+		{Name: "BAD-NAME", Value: "nope"},
+		{Name: "9BAD", Value: "nope"},
+		{Name: "ALSO BAD", Value: "nope"},
+		{Name: "$(evil)", Value: "nope"},
+		{Name: "", Value: "nope"},
+		{Name: "ALSO_GOOD_2", Value: "yes"},
+	}
+	got := prelude(secrets)
+	if strings.Contains(got, "BAD-NAME") || strings.Contains(got, "9BAD") || strings.Contains(got, "ALSO BAD") || strings.Contains(got, "evil") {
+		t.Fatalf("prelude emitted an invalid name:\n%s", got)
+	}
+	if !strings.Contains(got, "export GOOD_NAME='ok'") || !strings.Contains(got, "export ALSO_GOOD_2='yes'") {
+		t.Fatalf("prelude dropped a valid name:\n%s", got)
+	}
+	// Make sure no broken "export =" / empty-name lines were emitted.
+	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
+		if strings.HasPrefix(line, "export =") || strings.HasPrefix(line, "export '") {
+			t.Fatalf("prelude emitted a broken export line: %q\n%s", line, got)
+		}
+	}
+}
+
+func TestPreludeSkipsAllInvalidNames(t *testing.T) {
+	secrets := []agent.SecretEnv{{Name: "bad-name", Value: "x"}, {Name: "1bad", Value: "y"}}
+	if got := prelude(secrets); got != "" {
+		t.Fatalf("expected empty prelude, got:\n%s", got)
+	}
+}
