@@ -93,24 +93,42 @@ function RunLogPages({
   onPausedChange: (paused: boolean) => void
 }) {
   const { logs, run, error, page, pages, setPage, total } = useRunLogPages(runId, order, search, paused)
+  // `count` changes each time, which also resets entries the user opened or closed.
+  const [all, setAll] = useState<{ expanded?: boolean; count: number }>({ count: 0 })
+  const setExpanded = (expanded: boolean) => setAll(({ count }) => ({ expanded, count: count + 1 }))
+  const showControls = (run && isUnfinished(run.status)) || (logs && logs.length > 0)
 
   return (
     <>
       {run && <RunSummary run={run} />}
-      {run && isUnfinished(run.status) && (
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label={paused ? 'Resume log updates' : 'Pause log updates'}
-            aria-pressed={paused}
-            onClick={() => onPausedChange(!paused)}
-          >
-            {paused ? <Play /> : <Pause />}
-            {paused ? 'Resume' : 'Pause'}
-          </Button>
-          <span className="text-muted-foreground text-xs">{paused ? 'Updates paused' : 'Updating live'}</span>
+      {showControls && (
+        <div className="flex flex-wrap items-center gap-2">
+          {run && isUnfinished(run.status) && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={paused ? 'Resume log updates' : 'Pause log updates'}
+                aria-pressed={paused}
+                onClick={() => onPausedChange(!paused)}
+              >
+                {paused ? <Play /> : <Pause />}
+                {paused ? 'Resume' : 'Pause'}
+              </Button>
+              <span className="text-muted-foreground text-xs">{paused ? 'Updates paused' : 'Updating live'}</span>
+            </>
+          )}
+          {logs && logs.length > 0 && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setExpanded(true)}>
+                Expand all
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setExpanded(false)}>
+                Collapse all
+              </Button>
+            </>
+          )}
         </div>
       )}
       {error && <ErrorAlert>Could not load logs: {error}</ErrorAlert>}
@@ -124,7 +142,7 @@ function RunLogPages({
               : 'This run has no logs'}
         </p>
       )}
-      {logs && logs.length > 0 && <RunLogList logs={logs} />}
+      {logs && logs.length > 0 && <RunLogList logs={logs} expanded={all.expanded} resetKey={all.count} />}
       {total > 0 && (
         <p className="text-muted-foreground text-xs tabular-nums">
           {total} {total === 1 ? 'log' : 'logs'}
