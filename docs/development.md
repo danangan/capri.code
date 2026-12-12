@@ -21,6 +21,10 @@ uv run package   # drops a .dmg and a .pkg in build/dist
 
 Signing, notarization and GitHub releases live in [build/README.md](../build/README.md).
 
+## Checks
+
+From `ui/`, `pnpm run lint` and `pnpm test` run the same UI checks CI runs. Backend checks are `go vet ./...`, `go test ./...`, and `gofmt -l .` from `backend-go/`.
+
 ## Good to know
 
 - The worker runs as a launchd agent while the app is open. Quitting the app stops it, and a run in progress picks up where it left off next time you open Capri. It naps when your Mac sleeps.
