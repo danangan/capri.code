@@ -52,17 +52,20 @@ export function RunLogsPage({ taskId, runId }: Props) {
               <ArrowLeft /> Back
             </a>
           </Button>
-          <Label htmlFor="log-order" className="text-muted-foreground text-xs">
+          <Label htmlFor="log-sort-field" className="text-muted-foreground text-xs">
             Sort by
           </Label>
+          <NativeSelect id="log-sort-field" className="h-8 text-sm" defaultValue="date">
+            <option value="date">Date</option>
+          </NativeSelect>
           <NativeSelect
-            id="log-order"
+            aria-label="Sort direction"
             className="h-8 text-sm"
             value={order}
             onChange={(e) => setOrder(e.target.value === 'desc' ? 'desc' : 'asc')}
           >
-            <option value="asc">Time · oldest first</option>
-            <option value="desc">Time · newest first</option>
+            <option value="asc">Asc</option>
+            <option value="desc">Desc</option>
           </NativeSelect>
         </>
       }

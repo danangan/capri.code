@@ -46,17 +46,20 @@ export function RunList({ taskId, polling }: Props) {
           <option key={value} value={value}>{label}</option>
         ))}
       </NativeSelect>
-      <Label htmlFor="run-order" className="text-muted-foreground text-xs">
+      <Label htmlFor="run-sort-field" className="text-muted-foreground text-xs">
         Sort by
       </Label>
+      <NativeSelect id="run-sort-field" className="h-8 text-sm" defaultValue="date">
+        <option value="date">Date</option>
+      </NativeSelect>
       <NativeSelect
-        id="run-order"
+        aria-label="Sort direction"
         className="h-8 text-sm"
         value={order}
         onChange={(e) => setOrder(e.target.value === 'asc' ? 'asc' : 'desc')}
       >
-        <option value="desc">Started · newest first</option>
-        <option value="asc">Started · oldest first</option>
+        <option value="asc">Asc</option>
+        <option value="desc">Desc</option>
       </NativeSelect>
     </div>
   )
