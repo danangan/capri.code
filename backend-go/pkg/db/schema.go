@@ -74,7 +74,7 @@ var migrations = []migration{
 			started_at TEXT NOT NULL,
 			finished_at TEXT
 		)`,
-		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at DESC, rowid DESC)`,
+		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at DESC)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS runs_unfinished
 			ON runs (task_id) WHERE status IN ('running', 'cancelling')`,
 		`CREATE TABLE IF NOT EXISTS logs (
@@ -207,7 +207,7 @@ var migrations = []migration{
 	}},
 	{"0014_runs_task_started_at_rowid", []string{
 		`DROP INDEX IF EXISTS runs_task_id`,
-		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at DESC, rowid DESC)`,
+		`CREATE INDEX IF NOT EXISTS runs_task_id ON runs (task_id, started_at DESC)`,
 	}},
 }
 
