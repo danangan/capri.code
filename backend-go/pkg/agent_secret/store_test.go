@@ -2,10 +2,12 @@ package agent_secret
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/danangan/capri/backend-go/pkg/db"
 	"github.com/danangan/capri/backend-go/pkg/security"
 )
 
@@ -93,7 +95,7 @@ func TestUpdateKeepsTheValueUnlessGiven(t *testing.T) {
 	}
 
 	missing, err := store.Update("missing", AgentSecretUpdate{Name: "X", Description: "Y"})
-	if err != nil || missing != nil {
+	if !errors.Is(err, db.ErrNotFound) || missing != nil {
 		t.Fatalf("missing update = %+v, %v", missing, err)
 	}
 }
@@ -104,11 +106,11 @@ func TestDeleteRemovesTheSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deleted, err := store.Delete(created.ID); err != nil || !deleted {
-		t.Fatalf("delete = %v, %v", deleted, err)
+	if err := store.Delete(created.ID); err != nil {
+		t.Fatalf("delete = %v", err)
 	}
-	if deleted, err := store.Delete(created.ID); err != nil || deleted {
-		t.Fatalf("second delete = %v, %v", deleted, err)
+	if err := store.Delete(created.ID); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("second delete = %v", err)
 	}
 	list, err := store.ListSecrets()
 	if err != nil || len(list) != 0 {

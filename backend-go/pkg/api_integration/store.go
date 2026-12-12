@@ -2,7 +2,6 @@ package api_integration
 
 import (
 	"log/slog"
-	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/db"
 	"github.com/danangan/capri/backend-go/pkg/security"
@@ -75,7 +74,7 @@ func (s *ApiIntegrationStore) Create(integration NewApiIntegration) (*ApiIntegra
 		UpdatedAt:   time,
 	}
 	if err := s.DB.Create(&row).Error; err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if db.IsUniqueConstraint(err) {
 			return nil, &DuplicateNameError{}
 		}
 		return nil, err
@@ -83,7 +82,7 @@ func (s *ApiIntegrationStore) Create(integration NewApiIntegration) (*ApiIntegra
 	return &row, nil
 }
 
-func (s *ApiIntegrationStore) Delete(integrationID string) (bool, error) {
+func (s *ApiIntegrationStore) Delete(integrationID string) error {
 	result := s.DB.Delete(&ApiIntegrationRow{}, "id = ?", integrationID)
-	return result.RowsAffected > 0, result.Error
+	return db.NotFoundIfNone(result)
 }

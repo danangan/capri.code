@@ -2,7 +2,6 @@ package agent_secret
 
 import (
 	"log/slog"
-	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/db"
 	"github.com/danangan/capri/backend-go/pkg/security"
@@ -56,7 +55,7 @@ func (s *AgentSecretStore) Create(secret NewAgentSecret) (*AgentSecretRow, error
 		UpdatedAt:   time,
 	}
 	if err := s.DB.Create(&row).Error; err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if db.IsUniqueConstraint(err) {
 			return nil, &DuplicateNameError{}
 		}
 		return nil, err
@@ -64,8 +63,7 @@ func (s *AgentSecretStore) Create(secret NewAgentSecret) (*AgentSecretRow, error
 	return &row, nil
 }
 
-// Update changes the name, the description, and the value if it has one. It returns nil
-// if the secret doesn't exist.
+// Update changes the name, the description, and the value if it has one.
 func (s *AgentSecretStore) Update(secretID string, update AgentSecretUpdate) (*AgentSecretRow, error) {
 	values := map[string]any{
 		"name":        update.Name,
@@ -81,21 +79,21 @@ func (s *AgentSecretStore) Update(secretID string, update AgentSecretUpdate) (*A
 	}
 	result := s.DB.Model(&AgentSecretRow{}).Where("id = ?", secretID).Updates(values)
 	if result.Error != nil {
-		if strings.Contains(result.Error.Error(), "UNIQUE constraint failed") {
+		if db.IsUniqueConstraint(result.Error) {
 			return nil, &DuplicateNameError{}
 		}
 		return nil, result.Error
 	}
 	if result.RowsAffected == 0 {
-		return nil, nil
+		return nil, db.ErrNotFound
 	}
 	return s.GetSecret(secretID)
 }
 
-// Delete returns false if the secret doesn't exist.
-func (s *AgentSecretStore) Delete(secretID string) (bool, error) {
+// Delete removes the secret.
+func (s *AgentSecretStore) Delete(secretID string) error {
 	result := s.DB.Delete(&AgentSecretRow{}, "id = ?", secretID)
-	return result.RowsAffected > 0, result.Error
+	return db.NotFoundIfNone(result)
 }
 
 // ListWithValues has the decrypted values, for what the sandbox gets. It leaves out
