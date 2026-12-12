@@ -73,13 +73,17 @@ func (s *RunStore) ListEarlierRuns(
 	status *RunStatus,
 ) ([]RunSummary, error) {
 	query := s.DB.Model(&Run{}).
-		Select("id", "model", "status", "result", "started_at", "finished_at").
+		Select("id", "status", "result", "started_at", "finished_at",
+			"model", "input_tokens", "output_tokens", "context_tokens").
 		Where("task_id = ? AND id <> ?", taskID, currentID)
 	if status != nil {
 		query = query.Where("status = ?", *status)
 	}
 	runs := []RunSummary{}
 	err := query.Order("started_at DESC, rowid DESC").Limit(limit).Find(&runs).Error
+	for i, run := range runs {
+		runs[i] = withResultSummary(run)
+	}
 	return runs, err
 }
 
