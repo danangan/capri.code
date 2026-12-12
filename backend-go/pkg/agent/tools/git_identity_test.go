@@ -270,3 +270,140 @@ func TestRunCommandRunsGitAndGh(t *testing.T) {
 		}
 	}
 }
+
+func TestRunGithubCommandRunGuards(t *testing.T) {
+	// fakeGit reports "main" as the default branch, so a push to main is refused.
+	toolContext := func(sandbox agent.SandboxProvider) *agent.AgentContext {
+		return &agent.AgentContext{TaskID: "task", GitHelper: fakeGit{}, SandboxProvider: sandbox, Repo: "o/r"}
+	}
+
+	type testCase struct {
+		name    string
+		command string
+		// wantRefusal is the exact refusal text. Empty means the command must run.
+		wantRefusal string
+		// wantRan is whether the command should reach the sandbox. For refused
+		// commands this must be false; for accepted ones it must be true.
+		wantRan bool
+	}
+
+	cases := []testCase{
+		// Today's behavior recorded deliberately: empty/whitespace-only commands
+		// and a malformed (unterminated-quote) non-push command are not refused by
+		// the tool; they are passed to the sandbox as written.
+		{name: "empty command passes through", command: "", wantRan: true},
+		{name: "whitespace-only command passes through", command: "   ", wantRan: true},
+		{name: "unterminated quoting non-push passes through", command: "git log \"unterminated", wantRan: true},
+
+		// Accepted: env-assignment-prefixed and plain non-push git commands run.
+		{name: "env-assignment-prefixed non-push runs", command: "CI=1 git status", wantRan: true},
+		{name: "allowed non-push git command runs", command: "git status", wantRan: true},
+		{name: "push to named non-protected branch runs", command: "git push origin HEAD:capri/fix", wantRan: true},
+
+		// Guarded push cases (refused at the tool level, never reach sandbox).
+		{
+			name:        "force push is refused",
+			command:     "git push --force origin feature",
+			wantRefusal: "Refused: force-pushing isn't allowed. Push your work to a new branch, such as `git push origin HEAD:capri/<short-name>`.",
+		},
+		{
+			name:        "push to default branch is refused",
+			command:     "git push origin main",
+			wantRefusal: "Refused: a push to main, the base or default branch isn't allowed. Push your work to a new branch, such as `git push origin HEAD:capri/<short-name>`.",
+		},
+		{
+			name:        "delete refspec push is refused",
+			command:     "git push origin :feature",
+			wantRefusal: "Refused: deleting remote branches or tags isn't allowed. Push your work to a new branch, such as `git push origin HEAD:capri/<short-name>`.",
+		},
+		{
+			name:        "push --delete is refused",
+			command:     "git push --delete origin feature",
+			wantRefusal: "Refused: `git push --delete`, which can delete or overwrite remote branches isn't allowed. Push your work to a new branch, such as `git push origin HEAD:capri/<short-name>`.",
+		},
+		{
+			name:        "branchless push is refused",
+			command:     "git push x",
+			wantRefusal: "Refused: a push without a branch, since it could go to the base branch isn't allowed. Push your work to a new branch, such as `git push origin HEAD:capri/<short-name>`.",
+		},
+		{
+			name:        "branchless push with unterminated quoting is refused",
+			command:     "git push \"unterminated",
+			wantRefusal: "Refused: a push without a branch, since it could go to the base branch isn't allowed. Push your work to a new branch, such as `git push origin HEAD:capri/<short-name>`.",
+		},
+
+		// Identity/indirection guards (refused at the tool level).
+		{
+			name:        "author flag is refused",
+			command:     "git commit --author='Agent <agent@example.com>' -m fix",
+			wantRefusal: "Refused: commits are authored as Capri, so don't pass --author",
+		},
+		{
+			name:        "git behind sudo is refused",
+			command:     "sudo git commit -m fix",
+			wantRefusal: "Refused: start each git command with git, not through another command or path",
+		},
+		{
+			name:        "git behind bash -c is refused",
+			command:     "git add . && bash -c \"git commit -m fix\"",
+			wantRefusal: "Refused: start each git command with git, not through another command or path",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sandbox := &recordingSandbox{}
+			out, err := RunGithubCommand().Run(context.Background(), toolContext(sandbox), map[string]any{"command": tc.command})
+			if err != nil {
+				t.Fatalf("Run returned error: %v", err)
+			}
+			if tc.wantRefusal != "" {
+				if out != tc.wantRefusal {
+					t.Fatalf("refusal = %q, want %q", out, tc.wantRefusal)
+				}
+				if len(sandbox.commands) != 0 {
+					t.Fatalf("refused command reached sandbox: %q", sandbox.commands)
+				}
+				return
+			}
+			if !tc.wantRan {
+				t.Fatalf("test case must set wantRefusal or wantRan")
+			}
+			if strings.HasPrefix(out, "Refused:") {
+				t.Fatalf("command was refused: %q", out)
+			}
+			if len(sandbox.commands) != 1 {
+				t.Fatalf("command did not reach sandbox once, got %q", sandbox.commands)
+			}
+		})
+	}
+}
+
+func TestRunCommandRunPassesThroughCommands(t *testing.T) {
+	// RunCommand does not apply git push/identity guards (those belong to
+	// run_github_command); it passes commands through to the sandbox. This test
+	// records that boundary at the Run() level so a refactor changes it deliberately.
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", SandboxProvider: sandbox}
+
+	for _, command := range []string{
+		"echo hello",
+		"git status",
+		"cd repo && git status",
+		"git push origin HEAD:capri/fix",
+		"gh pr list -R owner/name",
+		`bash -c "git log"`,
+	} {
+		sandbox.commands = nil
+		out, err := RunCommand().Run(context.Background(), toolContext, map[string]any{"command": command})
+		if err != nil {
+			t.Fatalf("%q: Run returned error: %v", command, err)
+		}
+		if strings.HasPrefix(out, "Refused:") {
+			t.Fatalf("%q was refused by run_command: %q", command, out)
+		}
+		if len(sandbox.commands) != 1 || sandbox.commands[0] != command {
+			t.Fatalf("%q reached sandbox as %q", command, sandbox.commands)
+		}
+	}
+}
