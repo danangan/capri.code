@@ -250,6 +250,8 @@ func NextRun(cron, timezone string, after *time.Time) (time.Time, error) {
 			if !schedule.hours[hour] {
 				continue
 			}
+			var repeatedFallback time.Time
+			hasRepeatedFallback := false
 			for minute := 0; minute < 60; minute++ {
 				if !schedule.minutes[minute] {
 					continue
@@ -265,6 +267,32 @@ func NextRun(cron, timezone string, after *time.Time) (time.Time, error) {
 				if !candidate.Before(start) {
 					return candidate.UTC(), nil
 				}
+
+				// DST fall-back repeats a local wall-clock time. Go resolves an
+				// ambiguous local time to the first (DST) occurrence; if that is
+				// already past, the repeated (standard-time) occurrence may still be
+				// in the future. Only consider it after all first-occurrence minutes
+				// in this hour, so a later first-occurrence minute is not skipped.
+				_, off1 := candidate.Zone()
+				for _, probe := range []time.Duration{15 * time.Minute, 30 * time.Minute, 45 * time.Minute, 60 * time.Minute, 90 * time.Minute, 120 * time.Minute} {
+					_, off2 := candidate.Add(probe).Zone()
+					if off2 == off1 {
+						continue
+					}
+					delta := time.Duration(off1-off2) * time.Second
+					cand2 := candidate.Add(delta)
+					local2 := cand2.In(location)
+					if local2.Hour() == hour && local2.Minute() == minute && local2.Day() == day.Day() && local2.Month() == day.Month() && local2.Year() == day.Year() && cand2.After(candidate) && !cand2.Before(start) {
+						if !hasRepeatedFallback || cand2.Before(repeatedFallback) {
+							repeatedFallback = cand2
+							hasRepeatedFallback = true
+						}
+					}
+					break
+				}
+			}
+			if hasRepeatedFallback {
+				return repeatedFallback.UTC(), nil
 			}
 		}
 	}
