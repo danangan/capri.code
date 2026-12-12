@@ -256,6 +256,27 @@ func TestGhCommandQuotesArgsAndKeepsTheTokenInGhsEnvironment(t *testing.T) {
 	}
 }
 
+// Some models wrap each argument in quotes even though arguments aren't run through a
+// shell, which used to make gh refuse "issue".
+func TestRunGhCommandDropsQuotesAroundArguments(t *testing.T) {
+	sandbox := &recordingSandbox{}
+	toolContext := &agent.AgentContext{TaskID: "task", GitHelper: capriHelper(), SandboxProvider: sandbox}
+	raw := []any{`"issue"`, `"list"`, `"-R"`, `"o/r"`, `"--json"`, `"number,title"`}
+	out, err := RunGhCommand().Run(context.Background(), toolContext, map[string]any{"args": raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(out, "Refused:") || strings.HasPrefix(out, "Error:") {
+		t.Fatalf("refused: %s", out)
+	}
+	if len(sandbox.commands) != 1 {
+		t.Fatalf("ran %q, want one command", sandbox.commands)
+	}
+	if !strings.Contains(sandbox.commands[0], "gh issue list -R o/r --json number,title") {
+		t.Errorf("arguments still quoted: %s", sandbox.commands[0])
+	}
+}
+
 type recordingSandbox struct{ commands []string }
 
 func (*recordingSandbox) Instructions() string { return "" }
