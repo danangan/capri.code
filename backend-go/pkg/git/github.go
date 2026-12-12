@@ -17,6 +17,8 @@ import (
 
 const BaseURL = "https://api.github.com"
 
+var apiBaseURL = BaseURL
+
 type GitHubUnavailableError struct{ Message string }
 
 func (e *GitHubUnavailableError) Error() string { return e.Message }
@@ -30,11 +32,11 @@ func (e *ForeignURLError) Error() string { return e.Message }
 func CheckAPIURL(rawURL string) error {
 	parts, err := url.Parse(rawURL)
 	if err != nil {
-		return &ForeignURLError{fmt.Sprintf("Only %s URLs are allowed, not %s", BaseURL, rawURL)}
+		return &ForeignURLError{fmt.Sprintf("Only %s URLs are allowed, not %s", apiBaseURL, rawURL)}
 	}
-	base, _ := url.Parse(BaseURL)
+	base, _ := url.Parse(apiBaseURL)
 	if parts.Scheme != base.Scheme || parts.Host != base.Host || parts.User != nil {
-		return &ForeignURLError{fmt.Sprintf("Only %s URLs are allowed, not %s", BaseURL, rawURL)}
+		return &ForeignURLError{fmt.Sprintf("Only %s URLs are allowed, not %s", apiBaseURL, rawURL)}
 	}
 	return nil
 }
@@ -63,10 +65,18 @@ func (h *GitHubHelper) getPages(rawURL string) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := CheckAPIURL(rawURL); err != nil {
+		return nil, err
+	}
 	var pages []any
 	next := rawURL + "?per_page=100"
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
 	for next != "" {
+		if err := CheckAPIURL(next); err != nil {
+			return nil, err
+		}
 		request, err := http.NewRequest(http.MethodGet, next, nil)
 		if err != nil {
 			return nil, err
@@ -78,9 +88,18 @@ func (h *GitHubHelper) getPages(rawURL string) ([]any, error) {
 			return nil, err
 		}
 		body, err := io.ReadAll(io.LimitReader(response.Body, 50<<20))
+		location := response.Header.Get("Location")
+		link := response.Header.Get("Link")
 		response.Body.Close()
 		if err != nil {
 			return nil, err
+		}
+		if response.StatusCode >= 300 && response.StatusCode < 400 {
+			if location == "" {
+				return nil, fmt.Errorf("redirect with no Location header")
+			}
+			next = location
+			continue
 		}
 		if response.StatusCode >= 400 {
 			return nil, fmt.Errorf("HTTP %d: %s", response.StatusCode, string(body))
@@ -90,7 +109,7 @@ func (h *GitHubHelper) getPages(rawURL string) ([]any, error) {
 			return nil, err
 		}
 		pages = append(pages, page)
-		next = nextLink(response.Header.Get("Link"))
+		next = nextLink(link)
 	}
 	return pages, nil
 }
@@ -112,7 +131,7 @@ func nextLink(header string) string {
 // ListRepositories lists the repos the token's user can access, including organization
 // repos.
 func (h *GitHubHelper) ListRepositories() ([]Repository, error) {
-	pages, err := h.getPages(BaseURL + "/user/repos")
+	pages, err := h.getPages(apiBaseURL + "/user/repos")
 	if err != nil {
 		return nil, &GitHubUnavailableError{Message: err.Error()}
 	}
@@ -206,7 +225,7 @@ func (h *GitHubHelper) Request(method, rawURL string, payload any) (any, error) 
 }
 
 func (h *GitHubHelper) DefaultBranch(repo string) (string, error) {
-	result, err := h.Request(http.MethodGet, BaseURL+"/repos/"+repo, nil)
+	result, err := h.Request(http.MethodGet, apiBaseURL+"/repos/"+repo, nil)
 	if err != nil {
 		return "", err
 	}
