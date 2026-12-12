@@ -58,6 +58,10 @@ jobs:
         working-directory: ui
         run: pnpm run lint
 
+      - name: UI tests
+        working-directory: ui
+        run: pnpm test
+
       - name: Build landing page
         working-directory: ui
         run: pnpm run landing:build
