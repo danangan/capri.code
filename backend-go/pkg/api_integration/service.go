@@ -1,5 +1,11 @@
 package api_integration
 
+import (
+	"errors"
+
+	"github.com/danangan/capri/backend-go/pkg/db"
+)
+
 type ApiIntegrationNotFoundError struct{}
 
 func (e *ApiIntegrationNotFoundError) Error() string { return "API integration not found" }
@@ -27,12 +33,9 @@ func (s *ApiIntegrationService) Create(integration NewApiIntegration) (*ApiInteg
 }
 
 func (s *ApiIntegrationService) Delete(integrationID string) error {
-	deleted, err := s.Store.Delete(integrationID)
-	if err != nil {
-		return err
-	}
-	if !deleted {
+	err := s.Store.Delete(integrationID)
+	if errors.Is(err, db.ErrNotFound) {
 		return &ApiIntegrationNotFoundError{}
 	}
-	return nil
+	return err
 }

@@ -1,10 +1,12 @@
 package agent_secret
 
 import (
+	"errors"
 	"log/slog"
 	"regexp"
 
 	"github.com/danangan/capri/backend-go/pkg/agent"
+	"github.com/danangan/capri/backend-go/pkg/db"
 )
 
 // ShellName is a name a shell sets: a letter or an underscore, then letters, digits and
@@ -56,21 +58,18 @@ func (s *AgentSecretService) Create(secret NewAgentSecret) (*AgentSecretRow, err
 func (s *AgentSecretService) Update(secretID string, update AgentSecretUpdate) (*AgentSecretRow, error) {
 	updated, err := s.Store.Update(secretID, update)
 	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return nil, &AgentSecretNotFoundError{}
+		}
 		return nil, err
-	}
-	if updated == nil {
-		return nil, &AgentSecretNotFoundError{}
 	}
 	return updated, nil
 }
 
 func (s *AgentSecretService) Delete(secretID string) error {
-	deleted, err := s.Store.Delete(secretID)
-	if err != nil {
-		return err
-	}
-	if !deleted {
+	err := s.Store.Delete(secretID)
+	if errors.Is(err, db.ErrNotFound) {
 		return &AgentSecretNotFoundError{}
 	}
-	return nil
+	return err
 }

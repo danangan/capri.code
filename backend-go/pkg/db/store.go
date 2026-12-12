@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -100,6 +101,22 @@ func Found[T any](record *T, err error) (*T, error) {
 		return nil, err
 	}
 	return record, nil
+}
+
+// IsUniqueConstraint reports a unique-name/index violation.
+func IsUniqueConstraint(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+// NotFoundIfNone returns ErrNotFound when a write affected no rows.
+func NotFoundIfNone(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // WithTx runs fn in a transaction on a single connection, for the schema's raw SQL.
