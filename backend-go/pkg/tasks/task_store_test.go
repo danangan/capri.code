@@ -65,7 +65,7 @@ func TestReadPathsRespectCanceledContext(t *testing.T) {
 		t.Fatal("GetLatestLog: want error for canceled context")
 	}
 }
-func TestListTasksStatusFilterUsesJoinedLatestRunAndKeepsResults(t *testing.T) {
+func TestListTasksStatusFilterUsesTheLatestRunAndKeepsResults(t *testing.T) {
 	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
 	if err != nil {
 		t.Fatal(err)
