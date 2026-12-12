@@ -98,7 +98,11 @@ func (h *GitHubHelper) getPages(rawURL string) ([]any, error) {
 			if location == "" {
 				return nil, fmt.Errorf("redirect with no Location header")
 			}
-			next = location
+			resolved, err := resolveLocation(next, location)
+			if err != nil {
+				return nil, err
+			}
+			next = resolved
 			continue
 		}
 		if response.StatusCode >= 400 {
@@ -126,6 +130,18 @@ func nextLink(header string) string {
 		return strings.Trim(strings.TrimSpace(sections[0]), "<>")
 	}
 	return ""
+}
+
+func resolveLocation(baseURL, ref string) (string, error) {
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(ref)
+	if err != nil {
+		return "", err
+	}
+	return base.ResolveReference(parsed).String(), nil
 }
 
 // ListRepositories lists the repos the token's user can access, including organization
