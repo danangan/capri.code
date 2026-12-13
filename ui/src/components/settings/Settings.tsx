@@ -1,6 +1,5 @@
 import { PageLayout } from '@/components/page/PageLayout'
 import type { SettingsPage } from '@/hooks/useHashRoute'
-import { SETTINGS_LABELS } from '@/lib/settings'
 import { ApiIntegrationSettings } from './apiIntegrations/ApiIntegrationSettings'
 import { GeneralSettings } from './GeneralSettings'
 import { SecretSettings } from './secrets/SecretSettings'
@@ -15,7 +14,7 @@ interface Props {
 
 export function Settings({ page, adding, editing }: Props) {
   return (
-    <PageLayout title={SETTINGS_LABELS[page]}>
+    <PageLayout title="Settings">
       <SettingsNav page={page} />
       {page === 'general' && <GeneralSettings />}
       {page === 'api-integrations' && <ApiIntegrationSettings adding={adding} />}
