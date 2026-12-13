@@ -43,15 +43,16 @@ export function TaskHistory({ onDeleted }: { onDeleted: () => void }) {
       renderItem={(task) => (
         <>
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-sm font-medium">{taskTitle(task)}</span>
+            {/* With a title, the instruction shares its line, so every row is the same height */}
+            <span className="min-w-0 truncate text-sm">
+              <span className="font-medium">{taskTitle(task)}</span>
+              {task.title && <span className="text-muted-foreground"> · {task.instruction}</span>}
+            </span>
             <div className="flex shrink-0 items-center gap-1.5">
               {task.disabled && <DisabledBadge />}
               <StatusBadge status={task.status} />
             </div>
           </div>
-          {task.title && (
-            <p className="text-muted-foreground truncate text-sm">{task.instruction}</p>
-          )}
           <span className="text-muted-foreground truncate text-xs">
             {task.repos.length > 0 &&
               `${task.repos[0]}${task.repos.length > 1 ? ` +${task.repos.length - 1}` : ''} · `}
