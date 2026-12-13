@@ -145,9 +145,7 @@ func (a *TaskAgent) Start(
 ) (string, error) {
 	logger := NewMessageLogger()
 	if len(a.Logged) > 0 {
-		for _, log := range logger.NewLogs(a.Logged) {
-			onLog(log)
-		}
+		logger.Mark(a.Logged)
 	} else {
 		onLog(map[string]any{"type": "system", "content": a.SystemPrompt})
 	}

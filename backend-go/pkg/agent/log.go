@@ -68,6 +68,16 @@ func fingerprint(message llm.ChatMessage) string {
 	return fmt.Sprintf("%s|%s|%s|%s|%t", message.Role, message.Name, message.ToolCallID, strings.Join(calls, ","), message.Failed) + "|" + message.Content
 }
 
+// Mark records messages as already logged, without returning logs for them. A
+// resumed run uses it for the history it was saved with, which was logged before
+// the interruption.
+func (l *MessageLogger) Mark(messages []llm.ChatMessage) {
+	for _, message := range messages {
+		key := fingerprint(message)
+		l.seen[key]++
+	}
+}
+
 func (l *MessageLogger) NewLogs(messages []llm.ChatMessage) []map[string]any {
 	logs := []map[string]any{}
 	for _, message := range messages {
