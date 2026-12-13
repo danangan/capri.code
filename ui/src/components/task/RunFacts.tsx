@@ -11,9 +11,15 @@ function tokenUsage(run: Run): string | null {
   return `${used} · Context ${formatTokens(run.context_tokens)} of ${formatTokens(run.context_window)}${percent !== null ? ` (${percent}%)` : ''}`
 }
 
-/** The run's facts, one per line, so each can be read on its own. */
-export function RunFacts({ run }: { run: Run }) {
+/** The run's facts, one per line, so each can be read on its own. With `compact`, as in a
+ * task's run list, the ones that help compare runs share a line, and the rest are on the run's page. */
+export function RunFacts({ run, compact = false }: { run: Run; compact?: boolean }) {
   const tokens = tokenUsage(run)
+  if (compact) {
+    // The elapsed time is already in the run's row
+    const facts = [run.model ?? 'Model not recorded', tokens].filter(Boolean)
+    return <p className="text-muted-foreground text-xs tabular-nums break-words">{facts.join(' · ')}</p>
+  }
   return (
     <dl className="text-muted-foreground grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
       <dt>Model</dt>
