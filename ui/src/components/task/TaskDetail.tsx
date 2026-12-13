@@ -1,4 +1,4 @@
-import { CalendarClock, Coins, FolderGit2, Pencil, Pin, PinOff, Sparkles, Timer } from 'lucide-react'
+import { Coins, FolderGit2, Pencil, Pin, PinOff, Sparkles, Timer } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { getTask, getTaskTokens, isUnfinished, listModels, pinTask, unpinTask, type Task } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
@@ -81,7 +81,7 @@ function TaskTokens({ taskId, status }: { taskId: string; status: string }) {
 function Summary({ task }: { task: Task }) {
   return (
     <p className="text-muted-foreground text-sm">
-      {task.schedule ? describeCron(task.schedule) : 'One-time'}
+      {task.schedule ? `${describeCron(task.schedule)}${task.timezone ? ` (${task.timezone})` : ''}` : 'One-time'}
       {task.next_run_at && (
         <>
           {' · Next run '}
@@ -172,7 +172,10 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
         </div>
       </header>
 
-      <TaskInstruction key={task.id} instruction={task.instruction} />
+      {/* Without a title, a short instruction is already the heading */}
+      {(task.title || task.instruction.trim() !== taskTitle(task)) && (
+        <TaskInstruction key={task.id} instruction={task.instruction} />
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Fact icon={<FolderGit2 />} label={task.repos.length > 1 ? 'Repositories' : 'Repository'}>
@@ -195,12 +198,6 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
           {task.timeout_minutes} {task.timeout_minutes === 1 ? 'minute' : 'minutes'}
         </Fact>
         <TaskTokens taskId={task.id} status={task.status} />
-        {task.schedule && (
-          <Fact icon={<CalendarClock />} label="Schedule">
-            {describeCron(task.schedule)}
-            <span className="text-muted-foreground"> ({task.timezone})</span>
-          </Fact>
-        )}
       </div>
 
       {task.system_prompt && (
