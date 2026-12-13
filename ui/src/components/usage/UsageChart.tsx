@@ -71,6 +71,8 @@ export function UsageChart({ days }: Props) {
           const height =
             total === 0 || most === 0 ? ZERO_HEIGHT : `${Math.max(total / most, MIN_HEIGHT) * 100}%`
           const parts = SERIES.filter((series) => day[series.key] > 0)
+          // Without the split, as from an older backend, the bar is still drawn whole
+          const segments = parts.length > 0 ? parts : [SERIES[0]]
           return (
             <div key={day.date} className="group relative flex h-full flex-1 flex-col justify-end">
               {total === 0 ? (
@@ -78,15 +80,15 @@ export function UsageChart({ days }: Props) {
               ) : (
                 // Top segment first, so the column stacks bottom-up; a 2px gap keeps segments apart
                 <div aria-hidden className="flex w-full flex-col-reverse gap-0.5" style={{ height }}>
-                  {parts.map((series, i) => (
+                  {segments.map((series, i) => (
                     <div
                       key={series.key}
                       className={cn(
                         'w-full opacity-85 transition-opacity group-hover:opacity-100',
                         series.className,
-                        i === parts.length - 1 && 'rounded-t-sm',
+                        i === segments.length - 1 && 'rounded-t-sm',
                       )}
-                      style={{ flexGrow: day[series.key], flexBasis: 0 }}
+                      style={{ flexGrow: parts.length > 0 ? day[series.key] : 1, flexBasis: 0 }}
                     />
                   ))}
                 </div>
@@ -108,17 +110,21 @@ export function UsageChart({ days }: Props) {
           )
         })}
       </div>
-      <div className="text-muted-foreground flex gap-1 text-xs tabular-nums">
-        {days.map((day, index) => {
-          // The last day is today, and a month's labels would overlap
-          const labelled = everyDay || index === days.length - 1 || index === 0
-          return (
+      {everyDay ? (
+        <div className="text-muted-foreground flex gap-1 text-xs tabular-nums">
+          {days.map((day) => (
             <span key={day.date} className="flex-1 truncate text-center">
-              {labelled ? shortDate(day.date, week) : ''}
+              {shortDate(day.date, week)}
             </span>
-          )
-        })}
-      </div>
+          ))}
+        </div>
+      ) : (
+        // A month's labels would overlap, so only the range's ends are labelled; the last is today
+        <div className="text-muted-foreground flex justify-between text-xs tabular-nums">
+          <span>{shortDate(days[0].date, week)}</span>
+          <span>{shortDate(days[days.length - 1].date, week)}</span>
+        </div>
+      )}
       <figcaption className="text-muted-foreground text-center text-xs">
         Tokens per day, in UTC. Each day counts the runs and the chats that started on it.
       </figcaption>
