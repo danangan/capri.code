@@ -1,6 +1,7 @@
 import { checkHealth } from '@/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { usePolling } from '@/hooks/usePolling'
+import { settingsSectionId } from './SettingsSections'
 
 /** The backend's build version, which is empty when running from source. */
 export function AboutSettings() {
@@ -11,7 +12,7 @@ export function AboutSettings() {
   else if (error) version = 'Unavailable'
 
   return (
-    <Card>
+    <Card id={settingsSectionId('About')} className="scroll-mt-6">
       <CardHeader>
         <CardTitle>About</CardTitle>
       </CardHeader>

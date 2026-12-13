@@ -4,7 +4,8 @@ A user can set up the LLM server without its saved key being shown again, and is
 
 ## Sub-features
 
-- `settings-about` shows the running release version, or `Development build` for a source build, in the About section at the top.
+- `settings-about` shows the running release version, or `Development build` for a source build, in the About section at the bottom.
+- `settings-sections` lists the General page's sections at the top. Choosing one scrolls to it without changing the page.
 - `settings-updates` turns the daily update checks off and on.
 - `settings-blank` keeps the saved key when the key field is blank, and the API refuses a blank key or default model.
 - `settings-llm` saves an API key that the agent then uses.
@@ -30,7 +31,7 @@ Preconditions:
 
 Steps:
 
-- **Open the settings.** Choose `Settings`. Run `v click link "Settings"` and `v wait "LLM server"`. The About, LLM server, Agent, GitHub and Sandbox sections are shown, About first.
+- **Open the settings.** Choose `Settings`. Run `v click link "Settings"` and `v wait "LLM server"`. The LLM server, Agent, GitHub, Sandbox and About sections are shown, About last, under a row of section buttons. Run `v click button "About"`, `v wait "Development build"` and `v capture settings/about`. The page scrolls to About, and the address stays `#/settings`.
 - **Turn off update checks.** Run `v wait "Updates"`, `v click-text "Check for updates automatically"`, `v click button "Save Updates"`, `v wait "Saved"`, `v capture settings/updates-off`, `v api GET /config`, `v reload`, `v wait "Updates"` and `v snapshot`. The API has `"updater":{"enabled":false`, and after the reload the `Check for updates automatically` checkbox is still unchecked. Check it and save again to turn them back on.
 - **Check the version.** Run `v wait "Development build"`, `v capture settings/about` and `v api GET /healthz`. This source build has a null API version, which About shows as `Development build` instead of a blank label. A packaged build shows `v` followed by that API version.
 - **Save a new key.** Enter a key and press Enter. Run `v fill "API key" "verify-key-2"`, `v capture settings/before`, `v press Enter`, `v wait "Saved"` and `v capture settings/saved`. `Saved` appears and the key field shows the saved-key placeholder, not the key.

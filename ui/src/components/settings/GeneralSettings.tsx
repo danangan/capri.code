@@ -8,15 +8,19 @@ import { GitHubSettings } from './GitHubSettings'
 import { LLMSettings } from './LLMSettings'
 import { QuitWarningSettings } from './QuitWarningSettings'
 import { SandboxSettings } from './SandboxSettings'
+import { SettingsSections } from './SettingsSections'
 import { UpdaterSettings } from './UpdaterSettings'
 import { WorkerSettings } from './WorkerSettings'
+
+/** In page order. Each is a card's title. */
+const SECTIONS = ['LLM server', 'Agent', 'GitHub', 'Updates', 'Quitting', 'Sandbox', 'Task runs', 'About']
 
 export function GeneralSettings() {
   const { data: config, error, refresh } = usePolling(getConfig, null)
 
   return (
     <>
-      <AboutSettings />
+      {config && <SettingsSections titles={SECTIONS} />}
       {error && (
         <ErrorAlert>{error}</ErrorAlert>
       )}
@@ -38,6 +42,8 @@ export function GeneralSettings() {
           <WorkerSettings saved={config.worker} onSaved={refresh} />
         </>
       )}
+      {/* Least often needed, so last */}
+      <AboutSettings />
     </>
   )
 }

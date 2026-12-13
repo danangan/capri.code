@@ -3,6 +3,7 @@ import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorMessage } from '@/lib/errors'
+import { settingsSectionId } from './SettingsSections'
 
 interface Props {
   title: string
@@ -41,7 +42,7 @@ export function SettingsCard({
   }
 
   return (
-    <Card>
+    <Card id={settingsSectionId(title)} className="scroll-mt-6">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
