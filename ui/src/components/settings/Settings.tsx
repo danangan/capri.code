@@ -4,6 +4,7 @@ import { SETTINGS_LABELS } from '@/lib/settings'
 import { ApiIntegrationSettings } from './apiIntegrations/ApiIntegrationSettings'
 import { GeneralSettings } from './GeneralSettings'
 import { SecretSettings } from './secrets/SecretSettings'
+import { SettingsNav } from './SettingsNav'
 
 interface Props {
   page: SettingsPage
@@ -15,6 +16,7 @@ interface Props {
 export function Settings({ page, adding, editing }: Props) {
   return (
     <PageLayout title={SETTINGS_LABELS[page]}>
+      <SettingsNav page={page} />
       {page === 'general' && <GeneralSettings />}
       {page === 'api-integrations' && <ApiIntegrationSettings adding={adding} />}
       {page === 'secrets' && <SecretSettings adding={adding} editing={editing} />}

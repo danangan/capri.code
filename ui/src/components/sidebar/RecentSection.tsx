@@ -1,10 +1,12 @@
-import { ChevronRight } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { ChevronRight, type LucideIcon } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import type { Route, Section } from '@/hooks/useHashRoute'
+import { historyHref, type Route, type Section } from '@/hooks/useHashRoute'
 import { cn } from '@/lib/utils'
 import type { RecentItemActions } from './RecentItemMenu'
 import { SidebarItem } from './SidebarItem'
+import { SidebarLink } from './SidebarLink'
+import { useSectionOpen } from './useSectionOpen'
 
 export interface RecentItem {
   id: string
@@ -16,21 +18,23 @@ export interface RecentItem {
 interface Props {
   section: Section
   label: string
+  /** Of the link to the whole history, which is always listed. */
+  allLabel: string
+  AllIcon: LucideIcon
   route: Route
   items: RecentItem[] | undefined
   error: string | null
 }
 
-export function RecentSection({ section, label, route, items = [], error }: Props) {
-  const [open, setOpen] = useState(true)
+export function RecentSection({ section, label, allLabel, AllIcon, route, items = [], error }: Props) {
+  const [open, setOpen] = useSectionOpen(section)
   const contentId = useId()
   // A run's page and its logs belong to a task, so they keep it selected
   const isOpen =
     route.section === section &&
     (route.view === 'detail' || route.view === 'edit' || route.view === 'run' || route.view === 'logs')
   const selectedId = isOpen ? route.id : null
-
-  if (items.length === 0 && !error) return null
+  const historyOpen = route.section === section && route.view === 'history'
 
   return (
     <section>
@@ -66,6 +70,13 @@ export function RecentSection({ section, label, route, items = [], error }: Prop
             ))}
           </ul>
         )}
+        <SidebarLink
+          href={historyHref(section)}
+          active={historyOpen}
+          className="text-muted-foreground mt-1"
+        >
+          <AllIcon /> {allLabel}
+        </SidebarLink>
       </div>
     </section>
   )
