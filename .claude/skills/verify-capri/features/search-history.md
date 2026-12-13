@@ -37,7 +37,7 @@ Steps:
 - **Set up chats.** Run `v api POST /chats '{"message":"Explain Docker","model":"verify-model"}'` and `v api POST /chats '{"message":"Fix the build","repo":"verify/docker","model":"verify-model"}'`. Each chat streams its first reply and returns 200.
 - **Search the chats.** Run `v click link "All chats"`, `v wait "verify/docker"`, `v fill "Search chats" "docker"`, `v wait "verify/docker"`, `v api GET "/chats?search=docker"` and `v capture search-history/chats`. Both chats are shown, one for its title and the other for its repository.
 - **Filter the chats.** Run `v select "Repository" "Without a repository"`, `v gone "verify/docker"`, `v wait "Explain Docker"`, `v capture search-history/chats-without`, `v select "Repository" "With a repository"`, `v wait "verify/docker"`, `v capture search-history/chats-with`, `v open "Fix the build"` and `v wait "Stub reply: ok" 30`. Each filter only shows its own chat, which can be opened.
-- **Use a small window.** Run `v resize 480 600`, `v click button "Menu"`, `v click link "All tasks"`, `v wait "Page 1 of 2"` and `v capture search-history/small`. The search and both filters are visible, and nothing is wider than the window.
+- **Use a small window.** Run `v resize 480 600`, `v click button "Menu"`, `v click link "All tasks"`, `v wait "Page 1 of 2"` and `v capture search-history/small`. The search fills its own row, both filters share the row under it evenly, and nothing is wider than the window.
 
 ## Gotchas
 
