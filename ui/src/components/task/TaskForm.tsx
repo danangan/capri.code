@@ -37,6 +37,8 @@ const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 const DEFAULT_TIMEOUT_MINUTES = 15
 const MAX_TIMEOUT_MINUTES = 12 * 60
+/** The app ships for macOS; Ctrl+Enter also works, for the browser in development. */
+const SUBMIT_SHORTCUT = '⌘↵'
 
 interface Values {
   title: string
@@ -226,6 +228,31 @@ export function TaskForm({ models, refreshModels, modelsError = null, task, onSa
         }
         panel={panel}
       >
+        {/* The one required field comes first */}
+        <div className="flex flex-1 flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <Label htmlFor="instruction">Instruction</Label>
+            <span className="text-muted-foreground text-xs" aria-hidden>
+              {SUBMIT_SHORTCUT} to {task ? 'save' : 'create'}
+            </span>
+          </div>
+          <Textarea
+            id="instruction"
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                e.currentTarget.form?.requestSubmit()
+              }
+            }}
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            placeholder="What should the agent do? For example: review the open pull requests, or fix the failing tests…"
+            className="bg-card min-h-48 flex-1 resize-none rounded-2xl p-4"
+            autoFocus={!task}
+            required
+          />
+        </div>
         <div className="grid gap-2">
           <Label htmlFor="title">Title (optional)</Label>
           <Input
@@ -234,17 +261,6 @@ export function TaskForm({ models, refreshModels, modelsError = null, task, onSa
             onChange={(e) => setTitle(e.target.value)}
             placeholder="A short name to find it by"
             maxLength={MAX_TITLE_CHARS}
-          />
-        </div>
-        <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="instruction">Instruction</Label>
-          <Textarea
-            id="instruction"
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-            placeholder="What should the agent do? For example: review the open pull requests, or fix the failing tests…"
-            className="bg-card min-h-48 flex-1 resize-none rounded-2xl p-4"
-            required
           />
         </div>
         <details
