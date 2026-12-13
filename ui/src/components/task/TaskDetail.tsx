@@ -80,7 +80,7 @@ function TaskTokens({ taskId, status }: { taskId: string; status: string }) {
 /** One line under the title: what kind of task it is and when it last changed or runs next. */
 function Summary({ task }: { task: Task }) {
   return (
-    <p className="text-muted-foreground text-sm">
+    <span>
       {task.schedule ? `${describeCron(task.schedule)}${task.timezone ? ` (${task.timezone})` : ''}` : 'One-time'}
       {task.next_run_at && (
         <>
@@ -90,19 +90,29 @@ function Summary({ task }: { task: Task }) {
       )}
       {' · Updated '}
       <RelativeTime value={task.updated_at} />
-    </p>
+    </span>
   )
 }
 
-interface DetailsProps {
+/** The heading: the task's title, status and whether it's disabled. */
+function TaskHeading({ task }: { task: Task }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="min-w-0 text-balance break-words">{taskTitle(task)}</span>
+      <StatusBadge status={task.status} />
+      {task.disabled && <DisabledBadge />}
+    </span>
+  )
+}
+
+interface ActionsProps {
   task: Task
-  error: string | null
   onChanged: () => Promise<void>
   onDeleted: () => void
 }
 
-/** Everything about the task, without its runs. */
-function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
+/** What can be done to the task, in the page's header. */
+function TaskActions({ task, onChanged, onDeleted }: ActionsProps) {
   const finished = task.status === 'failed' || task.status === 'cancelled' || task.status === 'success'
   // A schedule that hasn't run yet can be tried without waiting for its next run
   const waiting = task.status === 'scheduled'
@@ -117,74 +127,71 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
   }
 
   return (
-    <section className="grid min-w-0 gap-5" aria-label="Details">
-      <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <div className="grid min-w-0 flex-1 basis-72 gap-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 text-xl font-semibold text-balance break-words">{taskTitle(task)}</h1>
-            <StatusBadge status={task.status} />
-            {task.disabled && <DisabledBadge />}
-          </div>
-          <Summary task={task} />
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {finished && !task.disabled && (
-            <RetryTaskButton
-              key={`retry-${task.id}`}
-              id={task.id}
-              variant="default"
-              label={task.status === 'success' ? 'Run again' : 'Retry'}
-              pendingLabel={task.status === 'success' ? 'Starting…' : 'Retrying…'}
-              onRetried={onChanged}
-            />
-          )}
-          {waiting && !task.disabled && (
-            <RetryTaskButton
-              key={`run-now-${task.id}`}
-              id={task.id}
-              variant="default"
-              label="Run now"
-              pendingLabel="Starting…"
-              onRetried={onChanged}
-            />
-          )}
-          {running && (
-            <CancelTaskButton
-              key={`cancel-${task.id}`}
-              id={task.id}
-              scheduled={task.schedule !== null}
-              onCancelled={onChanged}
-            />
-          )}
-          {task.schedule && (
-            <DisableTaskButton
-              key={`disable-${task.id}`}
-              id={task.id}
-              disabled={task.disabled}
-              onChanged={onChanged}
-            />
-          )}
-          <Button asChild variant="outline" size="sm">
-            <a href={editTaskHref(task.id)}>
-              <Pencil /> Edit
-            </a>
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pinning}
-            aria-pressed={task.pinned}
-            aria-label={task.pinned ? 'Unpin task' : 'Pin task'}
-            title={task.pinned ? 'Unpin task' : 'Pin task'}
-            onClick={togglePin}
-          >
-            {task.pinned ? <PinOff /> : <Pin />} {task.pinned ? 'Pinned' : 'Pin'}
-          </Button>
-          <TaskOptions key={task.id} task={task} onDeleted={onDeleted} />
-        </div>
-      </header>
+    <div className="grid justify-items-end gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {finished && !task.disabled && (
+          <RetryTaskButton
+            key={`retry-${task.id}`}
+            id={task.id}
+            variant="default"
+            label={task.status === 'success' ? 'Run again' : 'Retry'}
+            pendingLabel={task.status === 'success' ? 'Starting…' : 'Retrying…'}
+            onRetried={onChanged}
+          />
+        )}
+        {waiting && !task.disabled && (
+          <RetryTaskButton
+            key={`run-now-${task.id}`}
+            id={task.id}
+            variant="default"
+            label="Run now"
+            pendingLabel="Starting…"
+            onRetried={onChanged}
+          />
+        )}
+        {running && (
+          <CancelTaskButton
+            key={`cancel-${task.id}`}
+            id={task.id}
+            scheduled={task.schedule !== null}
+            onCancelled={onChanged}
+          />
+        )}
+        {task.schedule && (
+          <DisableTaskButton
+            key={`disable-${task.id}`}
+            id={task.id}
+            disabled={task.disabled}
+            onChanged={onChanged}
+          />
+        )}
+        <Button asChild variant="outline" size="sm">
+          <a href={editTaskHref(task.id)}>
+            <Pencil /> Edit
+          </a>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pinning}
+          aria-pressed={task.pinned}
+          aria-label={task.pinned ? 'Unpin task' : 'Pin task'}
+          title={task.pinned ? 'Unpin task' : 'Pin task'}
+          onClick={togglePin}
+        >
+          {task.pinned ? <PinOff /> : <Pin />} {task.pinned ? 'Pinned' : 'Pin'}
+        </Button>
+        <TaskOptions key={task.id} task={task} onDeleted={onDeleted} />
+      </div>
+      {pinError && <ErrorAlert>{pinError}</ErrorAlert>}
+    </div>
+  )
+}
 
-      {/* Without a title, a short instruction is already the heading */}
+/** Everything about the task, without its title, actions or runs. */
+function Details({ task, error }: { task: Task; error: string | null }) {
+  return (
+    <section className="grid min-w-0 gap-5" aria-label="Details">
       {(task.title || task.instruction.trim() !== taskTitle(task)) && (
         <TaskInstruction key={task.id} instruction={task.instruction} />
       )}
@@ -222,7 +229,6 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
           </p>
         </details>
       )}
-      {pinError && <ErrorAlert>{pinError}</ErrorAlert>}
       {error && <ErrorAlert>Refresh failed: {error}</ErrorAlert>}
     </section>
   )
@@ -258,9 +264,13 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
   }, [onChanged, refresh])
 
   return (
-    <PageLayout>
+    <PageLayout
+      title={task ? <TaskHeading task={task} /> : undefined}
+      subtitle={task ? <Summary task={task} /> : undefined}
+      actions={task ? <TaskActions task={task} onChanged={handleChanged} onDeleted={onDeleted} /> : undefined}
+    >
       {task ? (
-        <Details task={task} error={error} onChanged={handleChanged} onDeleted={onDeleted} />
+        <Details task={task} error={error} />
       ) : error ? (
         <ErrorAlert>{error}</ErrorAlert>
       ) : (

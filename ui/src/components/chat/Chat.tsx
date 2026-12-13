@@ -135,6 +135,7 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
 
   return (
     <PageLayout
+      title={<span className="break-words">{chat.title}</span>}
       footer={
         <div className="mx-auto grid w-full max-w-2xl gap-2">
           {error && <ErrorAlert>Refresh failed: {error}</ErrorAlert>}
@@ -204,7 +205,6 @@ export function Chat({ id, onSent, onDeleted, onPinned }: Props) {
         </div>
       }
     >
-      <h1 className="sr-only">{chat.title}</h1>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" aria-live="polite">
         {messages.map((message) => (
           <ChatMessage
