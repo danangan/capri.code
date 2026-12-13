@@ -265,6 +265,7 @@ export function TaskDetail({ id, onChanged, onDeleted }: Props) {
             key={id}
             taskId={id}
             polling={!task || isUnfinished(task.status)}
+            nextRunAt={task?.next_run_at}
           />
         </section>
       )}

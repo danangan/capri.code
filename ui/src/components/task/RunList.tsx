@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { isUnfinished, listRuns, type RunStatus } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
+import { RelativeTime } from '@/components/common/RelativeTime'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePages } from '@/hooks/usePages'
 import { Pagination } from '@/components/common/Pagination'
@@ -24,10 +25,12 @@ interface Props {
   taskId: string
   /** Whether the runs can change. */
   polling: boolean
+  /** The task's next scheduled run, for the empty list. */
+  nextRunAt?: string | null
 }
 
 /** Filter by status, sort by start date, paginate by 10. */
-export function RunList({ taskId, polling }: Props) {
+export function RunList({ taskId, polling, nextRunAt }: Props) {
   const [status, setStatus] = useState('')
   const [order, setOrder] = useState<SortDirection>('desc')
 
@@ -59,7 +62,9 @@ export function RunList({ taskId, polling }: Props) {
       polling={polling}
       status={status}
       order={order}
+      filtered={status !== '' || order !== 'desc'}
       filters={filters}
+      nextRunAt={nextRunAt}
     />
   )
 }
@@ -69,13 +74,17 @@ function RunPages({
   polling,
   status,
   order,
+  filtered,
   filters,
+  nextRunAt,
 }: {
   taskId: string
   polling: boolean
   status: string
   order: SortDirection
+  filtered: boolean
   filters: ReactNode
+  nextRunAt?: string | null
 }) {
   const fetchPage = useCallback(
     (limit: number, offset: number) =>
@@ -93,11 +102,24 @@ function RunPages({
         <h2 id="runs-heading" className="text-base font-medium">
           Runs {runs && <span className="text-muted-foreground font-normal">{total}</span>}
         </h2>
-        {filters}
+        {/* Filtering or sorting fewer than 2 runs changes nothing */}
+        {(filtered || total > 1) && filters}
       </div>
       {error && <ErrorAlert>Could not load runs: {error}</ErrorAlert>}
       {!runs && !error && <Skeleton className="h-24" />}
-      {runs?.length === 0 && <p className="text-muted-foreground text-sm">No runs match</p>}
+      {runs?.length === 0 && (
+        <p className="text-muted-foreground text-sm">
+          {filtered ? (
+            'No runs match'
+          ) : nextRunAt ? (
+            <>
+              No runs yet. The first one starts <RelativeTime value={nextRunAt} />.
+            </>
+          ) : (
+            'No runs yet.'
+          )}
+        </p>
+      )}
       {runs && runs.length > 0 && (
         <ol className="grid min-w-0 gap-3">
           {runs.map((run, i) => (
