@@ -116,12 +116,20 @@ func (s *ChatStore) AddUsage(chatID string, inputTokens, outputTokens, contextTo
 	return s.DB.Model(&Chat{}).Where("id = ?", chatID).Updates(values).Error
 }
 
+// previewExpr is the start of a chat's latest message that isn't an error. Lists only
+// show one line of it.
+var previewExpr = `(SELECT substr(content, 1, 200) FROM chat_messages
+	WHERE chat_messages.chat_id = chats.id AND content != '' AND status = '` + string(ReplySuccess) + `'
+	ORDER BY chat_messages.id DESC LIMIT 1) AS preview`
+
 // ListChats returns a page of matching chats, latest activity first, and the total.
 func (s *ChatStore) ListChats(ctx context.Context, limit, offset int, search string, hasRepo *bool, pinned *bool) (db.Page[ChatSummary], error) {
 	// `repos` holds the whole list as JSON text, so a substring match finds the
 	// chat by any configured repository, not only by the first one (#168).
 	condition, args := db.Contains(search, "title", "repo", "repos")
-	query := s.DB.WithContext(ctx).Model(&Chat{}).Select("id", "title", "repo", "pinned", "pinned_at", "updated_at").Where(condition, args...)
+	query := s.DB.WithContext(ctx).Model(&Chat{}).
+		Select("id, title, repo, pinned, pinned_at, updated_at, "+previewExpr).
+		Where(condition, args...)
 	if hasRepo != nil {
 		if *hasRepo {
 			query = query.Where("repo IS NOT NULL")

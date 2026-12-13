@@ -19,6 +19,8 @@ export interface ChatSummary {
   updated_at: string
   pinned: boolean
   pinned_at: string | null
+  /** The start of its latest message. */
+  preview: string | null
 }
 
 export interface Chat extends ChatSummary {

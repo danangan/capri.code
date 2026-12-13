@@ -30,6 +30,9 @@ export function ChatHistory({ onDeleted }: { onDeleted: () => void }) {
       renderItem={(chat) => (
         <>
           <span className="truncate text-sm font-medium">{chat.title}</span>
+          {chat.preview && (
+            <p className="text-muted-foreground truncate text-sm">{chat.preview.replace(/\s+/g, ' ')}</p>
+          )}
           <span className="text-muted-foreground truncate text-xs">
             {chat.repo && `${chat.repo} · `}
             <RelativeTime value={chat.updated_at} />
