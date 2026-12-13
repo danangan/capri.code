@@ -6,6 +6,7 @@ A user can find any chat or task by searching and filtering its history, not onl
 
 - `search-task-title` shows a task's title in the history, sidebar and task page. Without one, they show the instruction's first line, shortened to 60 characters, or `Untitled task`.
 - `search-tasks` searches titles, instructions and repositories.
+- `search-task-times` shows, under each task, when its last run started, or when it was created if it hasn't run, and a schedule's next run.
 - `search-task-filters` filters tasks by type and status, along with the search.
 - `search-chats` searches chats' titles and repositories.
 - `search-chat-filter` filters chats by whether they have a repository.
@@ -26,7 +27,7 @@ Preconditions:
 Steps:
 
 - **Set up a finished task with a title.** Run `v api POST /tasks '{"title":"Login page","instruction":"Add things up [calc]","repos":["verify/web"],"model":"verify-model"}'`, `v click link "All tasks"`, `v open "Login page"`, `v wait "Stub reply: calculator returned 42" 90` and `v capture search-history/title`. The page's heading is the title, and `verify/web` is under `Repository`.
-- **Set up scheduled tasks.** They fill more than one page. Run `for i in 1 2 3 4 5 6 7 8 9 10 11; do v api POST /tasks '{"instruction":"Weekly report","repos":["verify/reports"],"schedule":"0 9 * * 1","timezone":"UTC","model":"verify-model"}'; done`, `v click link "All tasks"`, `v wait "Page 1 of 2"`, `v gone "verify/web"` and `v capture search-history/first-page`. `Login page` is on the second page.
+- **Set up scheduled tasks.** They fill more than one page. Run `for i in 1 2 3 4 5 6 7 8 9 10 11; do v api POST /tasks '{"instruction":"Weekly report","repos":["verify/reports"],"schedule":"0 9 * * 1","timezone":"UTC","model":"verify-model"}'; done`, `v click link "All tasks"`, `v wait "Page 1 of 2"`, `v gone "verify/web"`, `v wait "Next run in"` and `v capture search-history/first-page`. Each scheduled task shows its next run; none has run yet. On the second page, `Login page` shows `Last run`. `Login page` is on the second page.
 - **Search the titles.** Search for the title in capitals, from the second page. Run `v click button "Next"`, `v wait "Page 2 of 2"`, `v fill "Search tasks" "LOGIN"`, `v gone "verify/reports"`, `v wait "verify/web"` and `v capture search-history/by-title`. It's the only result.
 - **Search the instructions and repositories.** Run `v fill "Search tasks" "verify/rep"`, `v wait "Page 1 of 2"`, `v gone "verify/web"`, `v capture search-history/by-repository`, `v fill "Search tasks" "add things"`, `v gone "verify/reports"`, `v wait "verify/web"` and `v capture search-history/by-instruction`. The first search finds the 11 reports, and starts from their first page. The second finds `Login page`.
 - **Filter by type.** Clear the search, then choose a type. Run `v fill "Search tasks" ""`, `v wait "Page 1 of 2"`, `v select "Type" "One-time"`, `v gone "verify/reports"`, `v wait "verify/web"`, `v capture search-history/one-time`, `v select "Type" "Scheduled"`, `v wait "Page 1 of 2"`, `v gone "verify/web"` and `v capture search-history/scheduled`. `One-time` only shows `Login page`, and `Scheduled` only shows the reports.

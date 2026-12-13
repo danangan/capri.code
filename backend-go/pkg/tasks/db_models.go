@@ -40,6 +40,8 @@ type TaskWithStatus struct {
 	// Of all its runs
 	InputTokens  int `json:"input_tokens" gorm:"->"`
 	OutputTokens int `json:"output_tokens" gorm:"->"`
+	// When its latest run started. Only lists have it.
+	LastRunAt *string `json:"last_run_at,omitempty" gorm:"->"`
 }
 
 type Run struct {

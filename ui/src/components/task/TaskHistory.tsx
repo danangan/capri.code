@@ -56,8 +56,25 @@ export function TaskHistory({ onDeleted }: { onDeleted: () => void }) {
             {task.repos.length > 0 &&
               `${task.repos[0]}${task.repos.length > 1 ? ` +${task.repos.length - 1}` : ''} · `}
             {task.schedule ? describeCron(task.schedule) : 'One-time'}
-            {' · Created '}
-            <RelativeTime value={task.created_at} />
+            {task.last_run_at ? (
+              <>
+                {' · Last run '}
+                <RelativeTime value={task.last_run_at} />
+              </>
+            ) : (
+              !task.next_run_at && (
+                <>
+                  {' · Created '}
+                  <RelativeTime value={task.created_at} />
+                </>
+              )
+            )}
+            {task.next_run_at && (
+              <>
+                {' · Next run '}
+                <RelativeTime value={task.next_run_at} />
+              </>
+            )}
           </span>
         </>
       )}

@@ -33,6 +33,8 @@ export interface Task {
   /** Of all its runs */
   input_tokens: number
   output_tokens: number
+  /** When its latest run started. Only in lists. */
+  last_run_at?: string | null
 }
 
 export interface Run {
