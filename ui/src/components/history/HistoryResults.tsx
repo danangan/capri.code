@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAction } from '@/hooks/useAction'
 import { detailHref, type Section } from '@/hooks/useHashRoute'
 import { usePages } from '@/hooks/usePages'
+import { cn } from '@/lib/utils'
 import { BulkActions } from './BulkActions'
 
 const POLL_MS = 5000
@@ -113,9 +114,15 @@ export function HistoryResults<T extends { id: string }>({
       {items && items.length > 0 && (
         <ul className="grid gap-3" aria-label={title}>
           {items.map((item) => (
-            <li key={item.id} className="flex min-w-0 items-center gap-1">
-              {/* Not in the link, so that it doesn't open it */}
-              <label className="cursor-pointer p-2">
+            <li key={item.id} className="group flex min-w-0 items-center gap-1">
+              {/* Not in the link, so that it doesn't open it. Shown on hover or focus once the
+                  pointer can hover, and always while something is selected. */}
+              <label
+                className={cn(
+                  'cursor-pointer p-2 focus-within:opacity-100 md:group-hover:opacity-100',
+                  selected.size === 0 && 'md:opacity-0',
+                )}
+              >
                 <Checkbox
                   aria-label={`Select ${getName(item)}`}
                   checked={selected.has(item.id)}
