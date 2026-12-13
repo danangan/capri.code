@@ -26,7 +26,7 @@ Preconditions:
 
 Steps:
 
-- **Set up a successful task.** Run `v api POST /tasks '{"instruction":"Link job [calc]","repos":["verify/example"],"model":"verify-model"}'` and `v wait "Stub reply: calculator returned 42" 90`. The status is 202, and the run succeeds.
+- **Set up a successful task.** Run `v api POST /tasks '{"instruction":"Link job [calc]","repos":["verify/example"],"model":"verify-model"}'`, `v click link "Tasks"`, `v open "Link job [calc]"` and `v wait "Stub reply: calculator returned 42" 90`. The status is 202, and the run succeeds.
 - **Open a task's page by its ID.** Run `v db "SELECT id FROM tasks"` and `v goto "#/tasks/<the id>"`, `v wait "Link job [calc]"` and `v capture links/task`. The task's page opens, the same as from the history.
 - **Open a run's page by its ID alone.** Run `v db "SELECT id FROM runs"`, `v goto "#/runs/<the run id>"`, `v wait "Run ID"`, `v wait "Stub reply: calculator returned 42"` and `v capture links/run`. The run's page opens without a task in the link, with its result, and `Back to task` goes to `Link job [calc]`.
 - **Reload it.** Run `v reload`, `v wait "Run ID"` and `v capture links/run-reloaded`. The same run's page opens again, not the task's page or the list.
