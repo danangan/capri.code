@@ -83,3 +83,36 @@ func TestListChatsSearchStillMatchesTitleAndFirstRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestListChatsPreviewsTheLatestSuccessfulMessage(t *testing.T) {
+	store, err := NewChatStore(filepath.Join(t.TempDir(), "chats.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chatID, err := store.CreateChat("hello", nil, "", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := func() *string {
+		page, err := store.ListChats(context.Background(), 10, 0, "", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page.Items[0].Preview
+	}
+	if got := preview(); got != nil {
+		t.Fatalf("no messages: preview = %q, want nil", *got)
+	}
+	if err := store.AddReply(chatID, "hello", "the answer", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := preview(); got == nil || *got != "the answer" {
+		t.Fatalf("after a reply: preview = %v, want the answer", got)
+	}
+	if err := store.AddFailedReply(chatID, "again", "LLM down", nil, ReplyFailed); err != nil {
+		t.Fatal(err)
+	}
+	if got := preview(); got == nil || *got != "again" {
+		t.Fatalf("after a failed reply: preview = %v, want the user's message", got)
+	}
+}

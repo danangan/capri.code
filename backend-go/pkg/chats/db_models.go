@@ -50,6 +50,8 @@ type ChatSummary struct {
 	UpdatedAt string  `json:"updated_at"`
 	Pinned    bool    `json:"pinned"`
 	PinnedAt  *string `json:"pinned_at"`
+	// The start of its latest message, for lists.
+	Preview *string `json:"preview" gorm:"->"`
 }
 
 type ChatMessage struct {
