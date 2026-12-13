@@ -45,7 +45,14 @@ export function NewChat({ models, refreshModels, modelsError = null, onCreated }
         <div className="grid gap-2">
           <MessageInput onSend={send} disabled={!model} />
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <RepoMultiSelect compact label="Repositories (optional)" value={repos} onChange={setRepos} />
+            <RepoMultiSelect
+              compact
+              label="Repositories (optional)"
+              value={repos}
+              onChange={setRepos}
+              // One line under the controls: this, or what's needed before a repository can be chosen
+              hint="Choose a repository to let the agent work on it. It only pushes or opens pull requests when you ask."
+            />
             <ModelSelect
               compact
               models={models}
@@ -55,10 +62,6 @@ export function NewChat({ models, refreshModels, modelsError = null, onCreated }
               onRetry={refreshModels}
             />
           </div>
-          <p className="text-muted-foreground px-2.5 text-xs">
-            Choose a repository to let the agent work on it. It only pushes or opens pull requests when
-            you ask.
-          </p>
         </div>
       </div>
     </PageLayout>

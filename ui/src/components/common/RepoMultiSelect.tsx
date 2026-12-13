@@ -1,5 +1,5 @@
 import { ChevronDown, FolderGit2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { listRepos, type Repository } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -25,6 +25,8 @@ interface Props {
   compact?: boolean
   /** Disables the control while a change is being saved. */
   disabled?: boolean
+  /** Shown under it while repositories can be chosen, in place of the GitHub messages. */
+  hint?: ReactNode
 }
 
 // The API's message when GitHub isn't set up, which Retry can't fix
@@ -36,7 +38,14 @@ const matches = (value: string, search: string) =>
 /** Multi-select: picking a repository toggles it and keeps the list open. Selected
  * repositories are listed first, in the order from when the list opened, so rows don't
  * move while the user is picking. */
-export function RepoMultiSelect({ label = 'Repositories', value, onChange, compact = false, disabled = false }: Props) {
+export function RepoMultiSelect({
+  label = 'Repositories',
+  value,
+  onChange,
+  compact = false,
+  disabled = false,
+  hint,
+}: Props) {
   const { data: repos, error, refresh } = usePolling(listRepos, null)
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState<Set<string>>(new Set())
@@ -138,17 +147,19 @@ export function RepoMultiSelect({ label = 'Repositories', value, onChange, compa
         <p className={cn('text-muted-foreground', compact ? 'px-2.5 text-xs' : 'text-sm')}>
           No repositories found for this GitHub account. Check your token&apos;s repository access.
         </p>
+      ) : error ? (
+        <div
+          className={cn('text-destructive flex items-center justify-between gap-2', compact ? 'text-xs' : 'text-sm')}
+          role="alert"
+        >
+          <span className="min-w-0 break-words">{error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={refresh}>
+            Retry
+          </Button>
+        </div>
       ) : (
-        error && (
-          <div
-            className={cn('text-destructive flex items-center justify-between gap-2', compact ? 'text-xs' : 'text-sm')}
-            role="alert"
-          >
-            <span className="min-w-0 break-words">{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Retry
-            </Button>
-          </div>
+        hint && (
+          <p className={cn('text-muted-foreground', compact ? 'px-2.5 text-xs' : 'text-sm')}>{hint}</p>
         )
       )}
     </div>
