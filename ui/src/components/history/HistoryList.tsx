@@ -1,8 +1,11 @@
+import { MessageSquarePlus, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Filters } from '@/api'
 import { SearchInput } from '@/components/common/SearchInput'
 import { PageLayout } from '@/components/page/PageLayout'
+import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
+import { newHref } from '@/hooks/useHashRoute'
 import { useDebounced } from '@/hooks/useDebounced'
 import { HistoryResults, type ResultsProps } from './HistoryResults'
 
@@ -34,7 +37,24 @@ export function HistoryList<T extends { id: string }>({
   const filters = useMemo(() => ({ ...selected, search }), [selected, search])
 
   return (
-    <PageLayout title={props.title}>
+    <PageLayout
+      title={props.title}
+      actions={
+        <Button asChild size="sm">
+          <a href={newHref(props.section)}>
+            {props.section === 'chat' ? (
+              <>
+                <MessageSquarePlus /> Start chat
+              </>
+            ) : (
+              <>
+                <Plus /> Create task
+              </>
+            )}
+          </a>
+        </Button>
+      }
+    >
       <div className="flex flex-col gap-3">
         <div className="mb-3 flex flex-wrap gap-3" role="search">
           <SearchInput
