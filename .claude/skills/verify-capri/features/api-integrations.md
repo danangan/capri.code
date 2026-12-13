@@ -13,7 +13,7 @@ A user saves the APIs the agent may call: a name and description the agent reads
 
 ## How to get to it (user POV)
 
-- Choose `API integrations` in the `Settings` submenu.
+- Choose `Settings` at the bottom of the sidebar, then the `API integrations` tab.
 
 ## Driving it with verify.mjs
 

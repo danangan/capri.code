@@ -1,12 +1,14 @@
-import { Pin } from 'lucide-react'
+import { ChevronRight, Pin } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import { Button } from '@/components/ui/button'
 import type { Route } from '@/hooks/useHashRoute'
 import { reorderPinnedItems } from '@/api'
+import { cn } from '@/lib/utils'
 import type { PinnedItem } from './pinned'
 import type { RecentItemActions } from './RecentItemMenu'
 import { SidebarItem } from './SidebarItem'
+import { useSectionOpen } from './useSectionOpen'
 
 type Item = PinnedItem & { actions: RecentItemActions }
 
@@ -18,7 +20,7 @@ interface Props {
 }
 
 export function PinnedSection({ route, items, error, onReordered }: Props) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useSectionOpen('pinned')
   const [local, setLocal] = useState(items)
   const [dragging, setDragging] = useState<string | null>(null)
   const dragId = useRef<string | null>(null)
@@ -119,6 +121,7 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
         onClick={() => setOpen(!open)}
       >
         <Pin /> Pinned items
+        <ChevronRight className={cn('ml-auto', open && 'rotate-90')} />
       </Button>
       <div id={contentId} hidden={!open} className="mt-1">
         {error && (

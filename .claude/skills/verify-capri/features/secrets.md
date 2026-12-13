@@ -15,7 +15,7 @@ A user saves values under environment variable names, with what each is for, so 
 
 ## How to get to it (user POV)
 
-- Choose `Secrets` in the `Settings` submenu.
+- Choose `Settings` at the bottom of the sidebar, then the `Secrets` tab.
 
 ## Driving it with verify.mjs
 

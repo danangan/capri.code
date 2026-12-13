@@ -26,7 +26,7 @@ Preconditions:
 
 Steps:
 
-- **Set up a successful task.** Run `v api POST /tasks '{"instruction":"Link job [calc]","repos":["verify/example"],"model":"verify-model"}'`, `v click link "Tasks"`, `v open "Link job [calc]"` and `v wait "Stub reply: calculator returned 42" 90`. The status is 202, and the run succeeds.
+- **Set up a successful task.** Run `v api POST /tasks '{"instruction":"Link job [calc]","repos":["verify/example"],"model":"verify-model"}'`, `v click link "All tasks"`, `v open "Link job [calc]"` and `v wait "Stub reply: calculator returned 42" 90`. The status is 202, and the run succeeds.
 - **Open a task's page by its ID.** Run `v db "SELECT id FROM tasks"` and `v goto "#/tasks/<the id>"`, `v wait "Link job [calc]"` and `v capture links/task`. The task's page opens, the same as from the history.
 - **Open a run's page by its ID alone.** Run `v db "SELECT id FROM runs"`, `v goto "#/runs/<the run id>"`, `v wait "Run ID"`, `v wait "Stub reply: calculator returned 42"` and `v capture links/run`. The run's page opens without a task in the link, with its result, and `Back to task` goes to `Link job [calc]`.
 - **Reload it.** Run `v reload`, `v wait "Run ID"` and `v capture links/run-reloaded`. The same run's page opens again, not the task's page or the list.
@@ -34,7 +34,7 @@ Steps:
 - **Open a run that doesn't exist.** Run `v goto "#/runs/no-such-run"`, `v wait "Run not found"` and `v capture links/run-missing`. The page shows `Run not found` rather than an empty page or an error the user can't read.
 - **Open a chat by its ID.** Run `v api POST /chats '{"message":"Link chat [calc]","model":"verify-model"}'`, `v db "SELECT id FROM chats"`, `v goto "#/chats/<the chat id>"` and `v capture links/chat`. The chat's page opens with the reply, the same as from the history.
 - **Open a chat that doesn't exist.** Run `v goto "#/chats/no-such-chat"`, `v wait "Chat not found"` and `v capture links/chat-missing`. The page shows the API's `Chat not found` rather than an empty page or an error the user can't read.
-- **Go somewhere else.** Run `v click link "Tasks"` and `v wait "Link job [calc]"`. The history opens, so a missing link's page doesn't trap the app.
+- **Go somewhere else.** Run `v click link "All tasks"` and `v wait "Link job [calc]"`. The history opens, so a missing link's page doesn't trap the app.
 
 ## Gotchas
 

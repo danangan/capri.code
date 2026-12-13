@@ -22,8 +22,9 @@ import { isEnabled } from '@/lib/features'
 
 const RECENT_LIMIT = 5
 const RECENT_POLL_MS = 5000
-const fetchRecentChats = async () => (await listChats(RECENT_LIMIT, 0)).items
-const fetchRecentTasks = async () => (await listTasks(RECENT_LIMIT, 0)).items
+// Pinned items have their own section
+const fetchRecentChats = async () => (await listChats(RECENT_LIMIT, 0, { pinned: 'false' })).items
+const fetchRecentTasks = async () => (await listTasks(RECENT_LIMIT, 0, { pinned: 'false' })).items
 async function fetchPinned<T>(fetchPage: (limit: number, offset: number) => Promise<{ items: T[]; total: number }>) {
   const items: T[] = []
   let total = 0

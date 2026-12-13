@@ -19,7 +19,6 @@ import {
 } from '@/api'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import {
-  historyHref,
   newHref,
   settingsPageHref,
   skillsHref,
@@ -35,13 +34,11 @@ import {
   taskDeleteDisabledReason,
 } from '@/lib/deletion'
 import { isEnabled } from '@/lib/features'
-import { SETTINGS_LABELS, SETTINGS_PAGES } from '@/lib/settings'
 import { taskTitle } from '@/lib/utils'
 import { PinnedSection } from './PinnedSection'
 import { pinnedItems } from './pinned'
 import { RecentSection } from './RecentSection'
 import { SidebarLink } from './SidebarLink'
-import { SidebarMenu } from './SidebarMenu'
 import { ThemeSwitcher } from './ThemeSwitcher'
 
 interface Recent<T> {
@@ -60,7 +57,7 @@ export interface SidebarProps {
   onPinnedTasksChanged: () => void
 }
 
-/** The menu, recent chats and tasks, and theme. */
+/** The menu, pinned and recent chats and tasks, and, at the bottom, usage, settings and theme. */
 export function SidebarContent({
   route,
   chats,
@@ -72,8 +69,6 @@ export function SidebarContent({
   onNavigate,
 }: SidebarProps & { onNavigate?: () => void }) {
   const newSection = 'view' in route && route.view === 'new' ? route.section : null
-  const historySection = 'view' in route && route.view === 'history' ? route.section : null
-  const settingsPage = route.section === 'settings' ? route.page : null
 
   const pinnedWithActions = pinnedItems(pinnedChats.data ?? [], pinnedTasks.data ?? []).map((item) => {
     if (item.section === 'chat') {
@@ -133,29 +128,11 @@ export function SidebarContent({
           <SidebarLink href={newHref('task')} active={newSection === 'task'}>
             <ListPlus /> New task
           </SidebarLink>
-          <SidebarLink href={historyHref('chat')} active={historySection === 'chat'}>
-            <MessagesSquare /> Chats
-          </SidebarLink>
-          <SidebarLink href={historyHref('task')} active={historySection === 'task'}>
-            <ListChecks /> Tasks
-          </SidebarLink>
           {isEnabled('skills') && (
             <SidebarLink href={skillsHref} active={route.section === 'skills'}>
               <Sparkles /> Skills
             </SidebarLink>
           )}
-          <SidebarLink href={usageHref} active={route.section === 'usage'}>
-            <ChartColumn /> Usage
-          </SidebarLink>
-          <SidebarMenu
-            label="Settings"
-            Icon={Settings}
-            links={SETTINGS_PAGES.map((page) => ({
-              label: SETTINGS_LABELS[page],
-              href: settingsPageHref(page),
-              active: page === settingsPage,
-            }))}
-          />
         </div>
         <PinnedSection
           route={route}
@@ -169,6 +146,8 @@ export function SidebarContent({
         <RecentSection
           section="chat"
           label="Recent chats"
+          allLabel="All chats"
+          AllIcon={MessagesSquare}
           route={route}
           items={chats.data?.map((chat) => ({
             id: chat.id,
@@ -190,6 +169,8 @@ export function SidebarContent({
         <RecentSection
           section="task"
           label="Recent tasks"
+          allLabel="All tasks"
+          AllIcon={ListChecks}
           route={route}
           items={tasks.data?.map((task) => ({
             id: task.id,
@@ -211,8 +192,21 @@ export function SidebarContent({
           error={tasks.error}
         />
       </nav>
-      <div className="border-sidebar-border mx-5 border-t py-3">
-        <ThemeSwitcher />
+      <div
+        className="border-sidebar-border mx-3 grid gap-1 border-t py-3"
+        onClick={(e) => (e.target as Element).closest('a') && onNavigate?.()}
+      >
+        <nav className="grid gap-1" aria-label="App">
+          <SidebarLink href={usageHref} active={route.section === 'usage'}>
+            <ChartColumn /> Usage
+          </SidebarLink>
+          <SidebarLink href={settingsPageHref('general')} active={route.section === 'settings'}>
+            <Settings /> Settings
+          </SidebarLink>
+        </nav>
+        <div className="px-2 pt-1">
+          <ThemeSwitcher />
+        </div>
       </div>
     </div>
   )
