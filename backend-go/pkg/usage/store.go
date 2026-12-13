@@ -37,9 +37,12 @@ func (s *Store) DayTotals(last time.Time, days int) (map[string]DayUsage, error)
 	from, to := dayText(last.AddDate(0, 0, -(days-1))), dayText(last)
 	// A run's usage is saved while it runs, and a chat's is its replies' and its title's,
 	// saved as they go, so each one counts on the day it started.
-	for _, source := range []struct{ table, column string }{
-		{"runs", "started_at"},
-		{"chats", "created_at"},
+	for _, source := range []struct {
+		table, column string
+		tasks         bool
+	}{
+		{"runs", "started_at", true},
+		{"chats", "created_at", false},
 	} {
 		var found []DayUsage
 		err := s.DB.Table(source.table).
@@ -55,6 +58,11 @@ func (s *Store) DayTotals(last time.Time, days int) (map[string]DayUsage, error)
 			sum.Date = day.Date
 			sum.InputTokens += day.InputTokens
 			sum.OutputTokens += day.OutputTokens
+			if source.tasks {
+				sum.TaskTokens += day.TotalTokens()
+			} else {
+				sum.ChatTokens += day.TotalTokens()
+			}
 			totals[day.Date] = sum
 		}
 	}

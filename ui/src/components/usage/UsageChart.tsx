@@ -6,22 +6,34 @@ interface Props {
   days: DayUsage[]
 }
 
-/** The day as the chart's label: 7 for a week, then Dec 4. */
-function shortDate(date: string, withMonth: boolean) {
-  const day = new Date(`${date}T00:00:00Z`)
-  return withMonth
-    ? day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    : String(day.getUTCDate())
-}
+/** In stacking order, bottom first. Text stays in the text colours; the swatch carries the series. */
+const SERIES = [
+  { key: 'task_tokens', label: 'Tasks', className: 'bg-chart-tasks' },
+  { key: 'chat_tokens', label: 'Chats', className: 'bg-chart-chats' },
+] as const
+
+const utc = (date: string) => new Date(`${date}T00:00:00Z`)
+
+/** The day as the chart's label: Mon 8 for a week, Dec 8 for longer ranges. */
+const shortDate = (date: string, week: boolean) =>
+  utc(date).toLocaleDateString(
+    undefined,
+    week
+      ? { weekday: 'short', day: 'numeric', timeZone: 'UTC' }
+      : { month: 'short', day: 'numeric', timeZone: 'UTC' },
+  )
 
 /** The whole date, for the bar's tooltip. */
 const fullDate = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
+  utc(date).toLocaleDateString(undefined, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',
   })
+
+const describe = (day: DayUsage) =>
+  `${fullDate(day.date)}: ${formatTokens(dayTotal(day))} (tasks ${formatTokens(day.task_tokens)}, chats ${formatTokens(day.chat_tokens)}; ${formatTokens(day.input_tokens)} in, ${formatTokens(day.output_tokens)} out)`
 
 /** A day with a few tokens still gets a bar you can see. */
 const MIN_HEIGHT = 0.02
@@ -30,37 +42,67 @@ const ZERO_HEIGHT = '2px'
 
 /**
  * A bar for each day, oldest first, as tall as the tokens' share of the range's busiest
- * day. The days with no use sit on the axis rather than leaving a gap.
+ * day, split into tasks and chats. The days with no use sit on the axis rather than leaving a gap.
  */
 export function UsageChart({ days }: Props) {
   const totals = days.map(dayTotal)
   const most = Math.max(...totals, 0)
+  const week = days.length <= 7
   // A month of days needs room, so only a week or two labels each one
   const everyDay = days.length <= 14
 
   return (
-    <figure className="grid gap-2">
+    <figure className="grid gap-3">
+      <ul className="text-muted-foreground flex gap-4 text-xs" aria-label="Legend">
+        {SERIES.map((series) => (
+          <li key={series.key} className="flex items-center gap-1.5">
+            <span aria-hidden className={cn('size-2.5 rounded-sm', series.className)} />
+            {series.label}
+          </li>
+        ))}
+      </ul>
       <div
         className="flex h-48 items-end gap-1"
         role="img"
-        aria-label={`Tokens per day: ${days.map((day) => `${fullDate(day.date)} ${formatTokens(dayTotal(day))}`).join(', ')}`}
+        aria-label={`Tokens per day. ${days.map(describe).join('. ')}`}
       >
         {days.map((day, index) => {
           const total = totals[index]
           const height =
             total === 0 || most === 0 ? ZERO_HEIGHT : `${Math.max(total / most, MIN_HEIGHT) * 100}%`
+          const parts = SERIES.filter((series) => day[series.key] > 0)
           return (
             <div key={day.date} className="group relative flex h-full flex-1 flex-col justify-end">
-              <div
-                aria-hidden
-                className={cn(
-                  'w-full rounded-t-sm transition-colors',
-                  total === 0 ? 'bg-border' : 'bg-brand/80 group-hover:bg-brand',
-                )}
-                style={{ height }}
-              />
+              {total === 0 ? (
+                <div aria-hidden className="bg-border w-full" style={{ height }} />
+              ) : (
+                // Top segment first, so the column stacks bottom-up; a 2px gap keeps segments apart
+                <div aria-hidden className="flex w-full flex-col-reverse gap-0.5" style={{ height }}>
+                  {parts.map((series, i) => (
+                    <div
+                      key={series.key}
+                      className={cn(
+                        'w-full opacity-85 transition-opacity group-hover:opacity-100',
+                        series.className,
+                        i === parts.length - 1 && 'rounded-t-sm',
+                      )}
+                      style={{ flexGrow: day[series.key], flexBasis: 0 }}
+                    />
+                  ))}
+                </div>
+              )}
               <span className="bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 rounded-md px-2 py-1 text-xs whitespace-nowrap group-hover:block">
-                {fullDate(day.date)} · {formatTokens(total)}
+                <span className="font-medium">
+                  {fullDate(day.date)} · {formatTokens(total)}
+                </span>
+                {total > 0 && (
+                  <>
+                    <br />
+                    Tasks {formatTokens(day.task_tokens)} · Chats {formatTokens(day.chat_tokens)}
+                    <br />
+                    {formatTokens(day.input_tokens)} in · {formatTokens(day.output_tokens)} out
+                  </>
+                )}
               </span>
             </div>
           )
@@ -71,8 +113,8 @@ export function UsageChart({ days }: Props) {
           // The last day is today, and a month's labels would overlap
           const labelled = everyDay || index === days.length - 1 || index === 0
           return (
-            <span key={day.date} className="flex-1 text-center">
-              {labelled ? shortDate(day.date, days.length > 7) : ''}
+            <span key={day.date} className="flex-1 truncate text-center">
+              {labelled ? shortDate(day.date, week) : ''}
             </span>
           )
         })}

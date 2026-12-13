@@ -16,6 +16,9 @@ type DayUsage struct {
 	Date         string `json:"date"`
 	InputTokens  int    `json:"input_tokens"`
 	OutputTokens int    `json:"output_tokens"`
+	// The same tokens, split by where they were used.
+	TaskTokens int `json:"task_tokens" gorm:"-"`
+	ChatTokens int `json:"chat_tokens" gorm:"-"`
 }
 
 // TotalTokens is what the bar chart and the total count: the tokens that came in, plus

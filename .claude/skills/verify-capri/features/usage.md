@@ -20,9 +20,9 @@ Preconditions:
 
 Steps:
 
-- **See it empty.** Run `v click link "Usage"`, `v wait "Total tokens used" 15`, `v snapshot` and `v capture usage/empty`. The total is `0`, `7 days` is pressed in the `Range` group, and the `Tokens per day` chart has 7 days, each 0.
+- **See it empty.** Run `v click link "Usage"`, `v wait "Tokens used in the last 7 days" 15`, `v snapshot` and `v capture usage/empty`. The range's total and the all-time total are `0`, `7 days` is pressed in the `Range` group, and the `Tokens per day` chart has 7 days, each 0.
 - **Use some tokens.** Run `v click link "New chat"`, `v fill "Message" "Count my tokens"`, `v press Enter` and `v wait "Stub reply: ok" 30`.
-- **See the total.** Run `v click link "Usage"`, `v click button "14 days"`, `v wait "Per day"`, `v snapshot`, `v capture usage/used` and `v api GET "/usage?days=14"`. `14 days` is pressed, the chart has 14 days, the total is more than 0, and today's day in the API has input and output tokens.
+- **See the total.** Run `v click link "Usage"`, `v click button "14 days"`, `v wait "Tokens used in the last 14 days"`, `v snapshot`, `v capture usage/used` and `v api GET "/usage?days=14"`. `14 days` is pressed, the chart has 14 days split into `Tasks` and `Chats`, with a legend, the range's total is more than 0 and split into tasks, chats, in and out, and today's day in the API has `input_tokens`, `output_tokens`, `task_tokens` and `chat_tokens`, the last two adding up to the first two.
 
 ## Gotchas
 

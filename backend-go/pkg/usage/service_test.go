@@ -69,6 +69,9 @@ func TestGetFillsTheDaysWithNoUseAndSumsTheTokens(t *testing.T) {
 	if today.InputTokens != 150 || today.OutputTokens != 15 {
 		t.Errorf("today = %+v", today)
 	}
+	if today.TaskTokens != 110 || today.ChatTokens != 55 {
+		t.Errorf("today's split = %d from tasks, %d from chats", today.TaskTokens, today.ChatTokens)
+	}
 	yesterday := got.Days[5]
 	if yesterday.InputTokens != 200 || yesterday.OutputTokens != 20 {
 		t.Errorf("yesterday = %+v", yesterday)

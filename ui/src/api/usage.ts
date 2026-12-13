@@ -6,6 +6,9 @@ export interface DayUsage {
   date: string
   input_tokens: number
   output_tokens: number
+  /** The same tokens, split by where they were used. */
+  task_tokens: number
+  chat_tokens: number
 }
 
 /** The tokens a day used, which is what the chart's bars are. */

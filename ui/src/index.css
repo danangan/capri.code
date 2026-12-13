@@ -21,6 +21,8 @@
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
     --color-brand: var(--brand);
+    --color-chart-tasks: var(--chart-tasks);
+    --color-chart-chats: var(--chart-chats);
     --color-highlight: var(--highlight);
     --color-code: var(--code);
     --color-success: var(--success);
@@ -87,6 +89,9 @@
     --input: #d3cfdf;
     /* Magenta for brand text and links: 5.2:1 on the sidebar */
     --brand: #c0136f;
+    /* Usage chart series, checked for colour-blind separation and contrast on the card */
+    --chart-tasks: #c0136f;
+    --chart-chats: #4a5bd6;
     /* Second accent, for what's selected or focused: #76f282 darkened to 4.5:1 on
        white and 4:1 on fields and the sidebar. Focus is green, so it isn't mistaken
        for a magenta button. */
@@ -128,6 +133,8 @@
     --border: #262134;
     --input: #3b3550;
     --brand: #ff5fae;
+    --chart-tasks: #f0509f;
+    --chart-chats: #7b8cf5;
     /* Over 12:1 on every dark surface */
     --highlight: #76f282;
     --ring: var(--highlight);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getUsage, type Usage, type UsageDays, USAGE_DAYS } from '@/api'
+import { dayTotal, getUsage, type Usage, type UsageDays, USAGE_DAYS } from '@/api'
 import { LoadError } from '@/components/common/LoadError'
 import { LoadingDots } from '@/components/common/LoadingDots'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
@@ -58,6 +58,28 @@ function useUsage(days: UsageDays) {
   return { usage: data?.usage ?? null, loading, error, refresh }
 }
 
+/** The shown range's tokens, which follow the range control, and every token so far. */
+function RangeTotal({ usage }: { usage: Usage }) {
+  const sum = (pick: (day: Usage['days'][number]) => number) =>
+    usage.days.reduce((total, day) => total + pick(day), 0)
+  return (
+    <Card>
+      <CardHeader>
+        <CardDescription>Tokens used in the last {usage.days.length} days</CardDescription>
+        <CardTitle className="text-3xl tabular-nums">{formatTokens(sum(dayTotal))}</CardTitle>
+      </CardHeader>
+      <CardContent className="text-muted-foreground grid gap-1 text-sm tabular-nums">
+        <p>
+          Tasks {formatTokens(sum((day) => day.task_tokens))} · Chats{' '}
+          {formatTokens(sum((day) => day.chat_tokens))} · {formatTokens(sum((day) => day.input_tokens))}{' '}
+          in · {formatTokens(sum((day) => day.output_tokens))} out
+        </p>
+        <p>{formatTokens(usage.total_tokens)} since you started using Capri.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
 export function Usage() {
   const [days, setDays] = useState<UsageDays>(USAGE_DAYS[0].value)
   const { usage, loading, error, refresh } = useUsage(days)
@@ -91,18 +113,7 @@ export function Usage() {
           aria-busy={loading}
           className={cn('flex flex-col gap-6 transition-opacity', loading && 'opacity-60')}
         >
-          <Card>
-            <CardHeader>
-              <CardDescription>Total tokens used</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">
-                {formatTokens(usage.total_tokens)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-muted-foreground">
-              Over every task run and chat reply since you started using Capri: the tokens that came
-              in, and the ones that went out.
-            </CardContent>
-          </Card>
+          <RangeTotal usage={usage} />
           <Card>
             <CardHeader>
               <CardTitle>Per day</CardTitle>
