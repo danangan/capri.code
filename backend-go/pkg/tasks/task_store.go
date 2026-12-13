@@ -152,7 +152,9 @@ func (s *TaskStore) ListTasks(
 	// `repos` holds the whole list as JSON text, so a substring match finds the
 	// task by any configured repository, not only by the first one (#164).
 	condition, args := db.Contains(search, "title", "instruction", "repo", "repos")
-	query := withStatus(s.DB.WithContext(ctx)).Where(condition, args...)
+	query := withStatus(s.DB.WithContext(ctx)).
+		Select("tasks.*, ("+statusExpr+") AS status, (SELECT MAX(runs.started_at) FROM runs WHERE runs.task_id = tasks.id) AS last_run_at").
+		Where(condition, args...)
 	if len(statuses) > 0 {
 		query = query.Where("("+statusExpr+") IN ?", statuses)
 	}

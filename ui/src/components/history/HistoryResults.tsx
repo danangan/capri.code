@@ -2,13 +2,12 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { listAllIds, MAX_BATCH, type BulkDeleteResult, type Filters, type Page } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Pagination } from '@/components/common/Pagination'
-import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAction } from '@/hooks/useAction'
-import { detailHref, newHref, type Section } from '@/hooks/useHashRoute'
+import { detailHref, type Section } from '@/hooks/useHashRoute'
 import { usePages } from '@/hooks/usePages'
+import { cn } from '@/lib/utils'
 import { BulkActions } from './BulkActions'
 
 const POLL_MS = 5000
@@ -91,14 +90,9 @@ export function HistoryResults<T extends { id: string }>({
             No matches.
           </p>
         ) : (
-          <div className="grid justify-items-start gap-3 py-6" role="status">
-            <p className="text-muted-foreground text-sm">{emptyText}</p>
-            <Button asChild size="sm">
-              <a href={newHref(section)}>
-                <Plus /> {section === 'chat' ? 'New chat' : 'New task'}
-              </a>
-            </Button>
-          </div>
+          <p className="text-muted-foreground py-6 text-sm" role="status">
+            {emptyText}
+          </p>
         ))}
       {((items && items.length > 0) || selected.size > 0) && (
         <BulkActions
@@ -120,9 +114,15 @@ export function HistoryResults<T extends { id: string }>({
       {items && items.length > 0 && (
         <ul className="grid gap-3" aria-label={title}>
           {items.map((item) => (
-            <li key={item.id} className="flex min-w-0 items-center gap-1">
-              {/* Not in the link, so that it doesn't open it */}
-              <label className="cursor-pointer p-2">
+            <li key={item.id} className="group flex min-w-0 items-center gap-1">
+              {/* Not in the link, so that it doesn't open it. Shown on hover or focus once the
+                  pointer can hover, and always while something is selected. */}
+              <label
+                className={cn(
+                  'cursor-pointer p-2 focus-within:opacity-100 md:group-hover:opacity-100',
+                  selected.size === 0 && 'md:opacity-0',
+                )}
+              >
                 <Checkbox
                   aria-label={`Select ${getName(item)}`}
                   checked={selected.has(item.id)}

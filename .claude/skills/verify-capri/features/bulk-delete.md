@@ -4,7 +4,7 @@ A user can select several chats or tasks in the history, on one page or all of t
 
 ## Sub-features
 
-- `bulk-select` selects items one at a time, including on different pages, without opening them.
+- `bulk-select` selects items one at a time, including on different pages, without opening them. In a wide window, a row's checkbox shows on hover or focus, and every row's shows while anything is selected.
 - `bulk-select-page` selects everything on the page.
 - `bulk-select-all` selects every result, on all pages.
 - `bulk-clear` clears the selection.
@@ -29,7 +29,7 @@ Preconditions:
 Steps:
 
 - **Set up the tasks.** Run `for i in 1 2 3 4 5 6 7 8 9 10 11 12; do v api POST /tasks "{\"title\":\"Report $i\",\"instruction\":\"Make a report\",\"repos\":[\"verify/reports\"],\"schedule\":\"0 9 * * 1\",\"model\":\"verify-model\"}"; done` and `v api POST /tasks '{"title":"Keep me","instruction":"Something else","repos":["verify/keep"],"schedule":"0 9 * * 1","model":"verify-model"}'`. There are 13 scheduled tasks, which don't run.
-- **Select two, on different pages.** Run `v click link "All tasks"`, `v wait "Page 1 of 2"`, `v click checkbox "Select Report 12"`, `v wait "1 selected"`, `v click button "Next"`, `v wait "Page 2 of 2"`, `v click checkbox "Select Report 1"`, `v wait "2 selected"` and `v capture bulk-delete/two`. The history stays open, and the first one is still selected.
+- **Select two, on different pages.** Run `v click link "All tasks"`, `v wait "Page 1 of 2"`, `v capture bulk-delete/checkboxes-hidden` (no row checkboxes until hover), `v click checkbox "Select Report 12"`, `v wait "1 selected"`, `v click button "Next"`, `v wait "Page 2 of 2"`, `v click checkbox "Select Report 1"`, `v wait "2 selected"` and `v capture bulk-delete/two`. The history stays open, and the first one is still selected.
 - **Cancel.** Run `v click button "Delete 2 tasks"`, `v wait "Delete 2 tasks?"`, `v capture bulk-delete/confirm`, `v click button "Cancel"`, `v wait "2 selected"` and `v db "SELECT COUNT(*) AS tasks FROM tasks"`. There are still 13.
 - **Delete them.** Run `v click button "Delete 2 tasks"`, `v wait "Delete 2 tasks?"`, `v click button "Delete"`, `v gone "2 selected"` and `v db "SELECT COUNT(*) AS tasks, SUM(title IN ('Report 1', 'Report 12')) AS deleted_ones FROM tasks"`. There are 11, and `deleted_ones` is 0.
 - **Clear the selection by filtering.** Run `v click checkbox "Select all on this page"`, `v wait "selected"`, `v fill "Search tasks" "report"`, `v gone "selected"`, `v wait "verify/reports"` and `v capture bulk-delete/filtered`. Nothing is selected.

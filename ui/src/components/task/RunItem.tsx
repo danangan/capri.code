@@ -72,7 +72,7 @@ export function RunItem({ taskId, run, active, defaultOpen }: Props) {
       </button>
       {open && (
         <div id={detailsId} className="grid min-w-0 gap-4 border-t px-4 pt-3 pb-4">
-          <RunFacts run={run} />
+          <RunFacts run={run} compact />
           <div className="flex flex-wrap items-center gap-2">
             {tabs.length > 0 && (
               <SegmentedControl
