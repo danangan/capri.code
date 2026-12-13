@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/components/app/AutoUpdater', () => ({ AutoUpdater: () => null }))
+vi.mock('@/components/app/CommandPalette', () => ({ CommandPalette: () => null }))
 vi.mock('@/components/app/DeepLink', () => ({ DeepLink: () => null }))
 vi.mock('@/components/app/QuitWarning', () => ({ QuitWarning: () => null }))
 vi.mock('@/components/app/LlmGate', () => ({ LlmGate: () => null }))

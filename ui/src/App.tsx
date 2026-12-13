@@ -10,6 +10,13 @@ import { Settings } from '@/components/settings/Settings'
 import { Skills } from '@/components/skills/Skills'
 import { Usage } from '@/components/usage/Usage'
 import { Sidebar } from '@/components/sidebar/Sidebar'
+import { useSidebarLayout } from '@/components/sidebar/useSidebarLayout'
+import { CommandPalette } from '@/components/app/CommandPalette'
+import { Button } from '@/components/ui/button'
+import { useShortcuts } from '@/hooks/useShortcuts'
+import { PanelLeftOpen } from 'lucide-react'
+import { useState } from 'react'
+import { cn } from '@/lib/utils'
 import { TaskDetail } from '@/components/task/TaskDetail'
 import { TaskEdit } from '@/components/task/TaskEdit'
 import { TaskForm } from '@/components/task/TaskForm'
@@ -41,6 +48,14 @@ const fetchPinnedTasks = () => fetchPinned((limit, offset) => listTasks(limit, o
 
 function App() {
   const route = useHashRoute()
+  const sidebar = useSidebarLayout()
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  useShortcuts({
+    k: () => setPaletteOpen((open) => !open),
+    n: () => (window.location.hash = newHref('chat')),
+    'shift+n': () => (window.location.hash = newHref('task')),
+    b: () => sidebar.setHidden(!sidebar.hidden),
+  })
   const chats = usePolling(fetchRecentChats, RECENT_POLL_MS)
   const tasks = usePolling(fetchRecentTasks, RECENT_POLL_MS)
   const pinnedChats = usePolling(fetchPinnedChats, RECENT_POLL_MS)
@@ -162,8 +177,15 @@ function App() {
       >
         Skip to content
       </a>
-      <div className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1">
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <div
+        className="bg-sidebar grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] md:grid-rows-1"
+        style={{ '--sidebar-width': sidebar.hidden ? '0px' : `${sidebar.width}px` } as React.CSSProperties}
+      >
         <Sidebar
+          hidden={sidebar.hidden}
+          onResize={sidebar.setWidth}
+          onHide={() => sidebar.setHidden(true)}
           route={route}
           chats={chats}
           tasks={tasks}
@@ -175,8 +197,24 @@ function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl focus:outline-none md:ml-0"
+          className={cn(
+            'bg-background m-2 min-h-0 min-w-0 overflow-hidden rounded-2xl focus:outline-none',
+            // A hidden sidebar leaves a gutter for the button that shows it
+            sidebar.hidden ? 'md:ml-11' : 'md:ml-0',
+          )}
         >
+          {sidebar.hidden && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground fixed top-4 left-2 z-10 hidden md:inline-flex"
+              aria-label="Show sidebar"
+              title="Show sidebar (⌘B)"
+              onClick={() => sidebar.setHidden(false)}
+            >
+              <PanelLeftOpen />
+            </Button>
+          )}
           {renderPage()}
         </main>
       </div>
