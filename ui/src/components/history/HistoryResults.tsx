@@ -2,12 +2,10 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { listAllIds, MAX_BATCH, type BulkDeleteResult, type Filters, type Page } from '@/api'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Pagination } from '@/components/common/Pagination'
-import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAction } from '@/hooks/useAction'
-import { detailHref, newHref, type Section } from '@/hooks/useHashRoute'
+import { detailHref, type Section } from '@/hooks/useHashRoute'
 import { usePages } from '@/hooks/usePages'
 import { BulkActions } from './BulkActions'
 
@@ -91,14 +89,9 @@ export function HistoryResults<T extends { id: string }>({
             No matches.
           </p>
         ) : (
-          <div className="grid justify-items-start gap-3 py-6" role="status">
-            <p className="text-muted-foreground text-sm">{emptyText}</p>
-            <Button asChild size="sm">
-              <a href={newHref(section)}>
-                <Plus /> {section === 'chat' ? 'New chat' : 'New task'}
-              </a>
-            </Button>
-          </div>
+          <p className="text-muted-foreground py-6 text-sm" role="status">
+            {emptyText}
+          </p>
         ))}
       {((items && items.length > 0) || selected.size > 0) && (
         <BulkActions
