@@ -104,6 +104,8 @@ interface DetailsProps {
 /** Everything about the task, without its runs. */
 function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
   const finished = task.status === 'failed' || task.status === 'cancelled' || task.status === 'success'
+  // A schedule that hasn't run yet can be tried without waiting for its next run
+  const waiting = task.status === 'scheduled'
   const running = task.status === 'pending' || task.status === 'running' || task.status === 'interrupted'
   const { pending: pinning, error: pinError, run: runPin } = useAction()
 
@@ -133,6 +135,16 @@ function Details({ task, error, onChanged, onDeleted }: DetailsProps) {
               variant="default"
               label={task.status === 'success' ? 'Run again' : 'Retry'}
               pendingLabel={task.status === 'success' ? 'Starting…' : 'Retrying…'}
+              onRetried={onChanged}
+            />
+          )}
+          {waiting && !task.disabled && (
+            <RetryTaskButton
+              key={`run-now-${task.id}`}
+              id={task.id}
+              variant="default"
+              label="Run now"
+              pendingLabel="Starting…"
               onRetried={onChanged}
             />
           )}
