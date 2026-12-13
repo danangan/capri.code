@@ -559,3 +559,46 @@ func TestEmptyTimezoneIsStoredAsUTC(t *testing.T) {
 		t.Fatalf("updated task = %+v", task)
 	}
 }
+
+func TestListTasksHasTheLatestRunStart(t *testing.T) {
+	store, err := NewTaskStore(filepath.Join(t.TempDir(), "tasks.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran, err := store.CreateTask(TaskDTO{Title: strPtr("ran"), Instruction: "ran", TimeoutMinutes: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTask(TaskDTO{Title: strPtr("new"), Instruction: "new", TimeoutMinutes: 5}); err != nil {
+		t.Fatal(err)
+	}
+	runStore, err := NewRunStore(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID, err := runStore.CreateRun(ran, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var started string
+	if err := store.DB.Model(&Run{}).Select("started_at").Where("id = ?", runID).Scan(&started).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := store.ListTasks(context.Background(), 50, 0, "", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range page.Items {
+		switch task.ID {
+		case ran:
+			if task.LastRunAt == nil || *task.LastRunAt != started {
+				t.Fatalf("ran: last_run_at=%v, want %s", task.LastRunAt, started)
+			}
+		default:
+			if task.LastRunAt != nil {
+				t.Fatalf("new: last_run_at=%v, want nil", *task.LastRunAt)
+			}
+		}
+	}
+}
