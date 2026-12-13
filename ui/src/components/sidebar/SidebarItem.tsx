@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react'
+import { useState, type HTMLAttributes, type ReactNode } from 'react'
 import { detailHref, type Section } from '@/hooks/useHashRoute'
 import { cn } from '@/lib/utils'
 import { RecentItemMenu, type RecentItemActions } from './RecentItemMenu'
@@ -14,8 +14,21 @@ interface Props extends HTMLAttributes<HTMLLIElement> {
 }
 
 export function SidebarItem({ section, id, label, selected, icon, actions, className, ...liProps }: Props) {
+  const [menuOpen, setMenuOpen] = useState(false)
+
   return (
-    <li className={cn('group relative min-w-0', className)} {...liProps}>
+    <li
+      className={cn('group relative min-w-0', className)}
+      onContextMenu={
+        actions
+          ? (e) => {
+              e.preventDefault()
+              setMenuOpen(true)
+            }
+          : undefined
+      }
+      {...liProps}
+    >
       <SidebarLink
         href={detailHref(section, id)}
         active={selected}
@@ -27,7 +40,7 @@ export function SidebarItem({ section, id, label, selected, icon, actions, class
       </SidebarLink>
       {actions && (
         <div className="absolute top-1/2 right-1.5 -translate-y-1/2">
-          <RecentItemMenu label={label} {...actions} />
+          <RecentItemMenu label={label} open={menuOpen} onOpenChange={setMenuOpen} {...actions} />
         </div>
       )}
     </li>

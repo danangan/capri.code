@@ -1,4 +1,4 @@
-import { ChevronRight, Pin } from 'lucide-react'
+import { ChevronRight, MessageSquare, Pin } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import { Button } from '@/components/ui/button'
@@ -103,6 +103,30 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
     }, 0)
   }
 
+  /** Moves an item one place, as dragging would, from its menu or with ⌥↑ and ⌥↓. */
+  async function move(key: string, by: -1 | 1) {
+    const prev = localRef.current
+    const from = prev.findIndex((it) => keyOf(it) === key)
+    const to = from + by
+    if (from < 0 || to < 0 || to >= prev.length) return
+    const next = [...prev]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    setLocal(next)
+    localRef.current = next
+    // Keep the keyboard on the item that moved
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-testid="pinned-${key}"] a`)?.focus(),
+    )
+    try {
+      await reorderPinnedItems(next.map((it) => ({ kind: it.section, id: it.id })))
+      onReordered()
+    } catch {
+      setLocal(items)
+      localRef.current = items
+    }
+  }
+
   function onClickCapture(e: React.MouseEvent) {
     if (suppressClick.current) {
       e.preventDefault()
@@ -130,8 +154,9 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
           </p>
         )}
         {local.length > 0 && (
-          <ul className="grid gap-1" aria-label="Pinned items">
-            {local.map((item) => {
+          // A long list scrolls rather than pushing the recent lists out of sight
+          <ul className="grid max-h-80 gap-1 overflow-y-auto" aria-label="Pinned items">
+            {local.map((item, index) => {
               const key = keyOf(item)
               const selected =
                 route.section === item.section &&
@@ -150,9 +175,21 @@ export function PinnedSection({ route, items, error, onReordered }: Props) {
                   icon={
                     item.status ? (
                       <StatusIcon status={item.status} disabled={item.disabled} />
-                    ) : undefined
+                    ) : (
+                      <MessageSquare className="text-muted-foreground" />
+                    )
                   }
-                  actions={item.actions}
+                  actions={{
+                    ...item.actions,
+                    onMoveUp: index > 0 ? () => void move(key, -1) : undefined,
+                    onMoveDown: index < local.length - 1 ? () => void move(key, 1) : undefined,
+                  }}
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  onKeyDown={(e) => {
+                    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+                    e.preventDefault()
+                    void move(key, e.key === 'ArrowUp' ? -1 : 1)
+                  }}
                   draggable
                   onDragStart={(e) => onDragStart(e, key)}
                   onDragOver={(e) => onDragOver(e, key)}

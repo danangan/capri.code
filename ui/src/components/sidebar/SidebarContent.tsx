@@ -2,6 +2,7 @@ import {
   ChartColumn,
   ListChecks,
   ListPlus,
+  MessageSquare,
   MessagesSquare,
   Settings,
   Sparkles,
@@ -19,6 +20,7 @@ import {
 } from '@/api'
 import { StatusIcon } from '@/components/task/StatusIcon'
 import {
+  editTaskHref,
   newHref,
   settingsPageHref,
   skillsHref,
@@ -84,6 +86,7 @@ export function SidebarContent({
           deleteDescription: DELETE_CHAT_DESCRIPTION,
           onDelete: () => deleteChat(item.id),
           onDeleted: () => deleted('chat', item.id, pinnedChats, onPinnedChatsChanged),
+          rename: { id: item.id, onRenamed: async () => renamedChat() },
         },
       }
     }
@@ -99,11 +102,18 @@ export function SidebarContent({
         deleteTitle: DELETE_TASK_TITLE,
         deleteDescription: DELETE_TASK_DESCRIPTION,
         deleteDisabledReason: task ? taskDeleteDisabledReason(task) : undefined,
+        editHref: editTaskHref(item.id),
         onDelete: () => deleteTask(item.id),
         onDeleted: () => deleted('task', item.id, pinnedTasks, onPinnedTasksChanged),
       },
     }
   })
+
+  /** A rename shows in the recent and pinned lists, and on the chat's page at its next refresh. */
+  function renamedChat() {
+    chats.refresh()
+    onPinnedChatsChanged()
+  }
 
   /** Leaves the deleted item's page, if it's open. */
   function deleted(section: Section, id: string, recent: Recent<unknown>, refresh?: () => void) {
@@ -152,6 +162,7 @@ export function SidebarContent({
           items={chats.data?.map((chat) => ({
             id: chat.id,
             label: chat.title,
+            icon: <MessageSquare className="text-muted-foreground" />,
             actions: {
               pinned: chat.pinned,
               onPin: async () => {
@@ -162,6 +173,7 @@ export function SidebarContent({
               deleteDescription: DELETE_CHAT_DESCRIPTION,
               onDelete: () => deleteChat(chat.id),
               onDeleted: () => deleted('chat', chat.id, chats, onPinnedChatsChanged),
+              rename: { id: chat.id, onRenamed: async () => renamedChat() },
             },
           }))}
           error={chats.error}
@@ -185,6 +197,7 @@ export function SidebarContent({
               deleteTitle: DELETE_TASK_TITLE,
               deleteDescription: DELETE_TASK_DESCRIPTION,
               deleteDisabledReason: taskDeleteDisabledReason(task),
+              editHref: editTaskHref(task.id),
               onDelete: () => deleteTask(task.id),
               onDeleted: () => deleted('task', task.id, tasks, onPinnedTasksChanged),
             },
