@@ -56,27 +56,35 @@ export function HistoryList<T extends { id: string }>({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="mb-3 flex flex-wrap gap-3" role="search">
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row" role="search">
           <SearchInput
             label={searchLabel}
             value={text}
             maxLength={MAX_SEARCH_CHARS}
             onChange={setText}
           />
-          {selects.map(({ name, label, options }) => (
-            <NativeSelect
-              key={name}
-              aria-label={label}
-              value={selected[name] ?? ''}
-              onChange={(e) => setSelected({ ...selected, [name]: e.target.value })}
-            >
-              {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </NativeSelect>
-          ))}
+          {/* In a narrow window, the selects share the row under the search evenly,
+              rather than wrapping one at a time */}
+          <div
+            className="grid gap-3 sm:flex"
+            style={{ gridTemplateColumns: `repeat(${selects.length}, minmax(0, 1fr))` }}
+          >
+            {selects.map(({ name, label, options }) => (
+              <NativeSelect
+                key={name}
+                containerClassName="w-full sm:w-fit"
+                aria-label={label}
+                value={selected[name] ?? ''}
+                onChange={(e) => setSelected({ ...selected, [name]: e.target.value })}
+              >
+                {options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            ))}
+          </div>
         </div>
         <HistoryResults key={JSON.stringify(filters)} {...props} filters={filters} />
       </div>
