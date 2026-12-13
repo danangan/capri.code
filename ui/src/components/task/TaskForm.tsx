@@ -222,7 +222,7 @@ export function TaskForm({ models, refreshModels, modelsError = null, task, onSa
         subtitle={
           task
             ? 'Changes apply to the next run.'
-            : "The agent works from each repository's default branch, unless your instruction names another."
+            : "Give the agent a job to run once or on a schedule."
         }
         panel={panel}
       >
@@ -242,7 +242,7 @@ export function TaskForm({ models, refreshModels, modelsError = null, task, onSa
             id="instruction"
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder="Describe the task: a question, a review, a plan or a change…"
+            placeholder="What should the agent do? For example: review the open pull requests, or fix the failing tests…"
             className="bg-card min-h-48 flex-1 resize-none rounded-2xl p-4"
             required
           />
@@ -287,9 +287,9 @@ export function TaskForm({ models, refreshModels, modelsError = null, task, onSa
               className="bg-card max-h-96 min-h-32 rounded-2xl p-4"
             />
             <p id="system-prompt-help" className="text-muted-foreground text-sm">
-              Your own instructions replace the default ones for this task. The agent still follows
-              its base rules, such as keeping secrets out of its work, and still has the sandbox
-              and API integrations.
+              Replaces the default instructions for this task. The agent still keeps its base rules,
+              such as keeping secrets out of its work, and still has the sandbox and API
+              integrations.
             </p>
           </div>
         </details>
