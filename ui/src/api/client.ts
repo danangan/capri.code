@@ -77,7 +77,7 @@ export async function* streamEvents<T>(
 }
 
 /** Doesn't send the token. The version is null if the backend isn't packaged. */
-export async function checkHealth(): Promise<{ version: string | null }> {
+export async function checkHealth(): Promise<{ version: string | null; llm_gateway?: boolean }> {
   const res = await fetch(`${await getApiUrl()}/healthz`)
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return res.json()

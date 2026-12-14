@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -27,10 +27,6 @@ const SessionHeader = "X-Capri-Session"
 
 // GatewayNotRunningError means the gateway hasn't written its endpoint yet.
 type GatewayNotRunningError struct{ LLMUnavailableError }
-
-// GatewayUnreachableError means nothing listens at the gateway's endpoint, such as while
-// it starts.
-type GatewayUnreachableError struct{ LLMUnavailableError }
 
 // GatewayFile is next to the database, since the gateway reads that database's providers.
 func GatewayFile(databasePath string) string {
@@ -109,6 +105,26 @@ func (m GatewayModels) IDs() []string {
 	return ids
 }
 
+// GatewayReady is whether the gateway has written its endpoint and answers on it.
+func GatewayReady(endpoint Endpoint, timeout time.Duration) bool {
+	address, err := url.Parse(endpoint.URL)
+	if err != nil {
+		return false
+	}
+	address.Path = "/healthz"
+	request, err := http.NewRequest(http.MethodGet, address.String(), nil)
+	if err != nil {
+		return false
+	}
+	request.Header.Set("Authorization", "Bearer "+endpoint.Token)
+	response, err := (&http.Client{Timeout: timeout}).Do(request)
+	if err != nil {
+		return false
+	}
+	response.Body.Close()
+	return response.StatusCode < 300
+}
+
 // ListGatewayModels asks the gateway for every provider's models.
 func ListGatewayModels(endpoint Endpoint, timeout time.Duration) (GatewayModels, error) {
 	request, err := http.NewRequest(http.MethodGet, strings.TrimRight(endpoint.URL, "/")+"/models", nil)
@@ -117,9 +133,6 @@ func ListGatewayModels(endpoint Endpoint, timeout time.Duration) (GatewayModels,
 	}
 	request.Header.Set("Authorization", "Bearer "+endpoint.Token)
 	response, err := (&http.Client{Timeout: timeout}).Do(request)
-	if errors.Is(err, syscall.ECONNREFUSED) {
-		return GatewayModels{}, &GatewayUnreachableError{LLMUnavailableError{Message: "could not reach the LLM gateway: " + err.Error()}}
-	}
 	if err != nil {
 		return GatewayModels{}, &LLMUnavailableError{Message: "could not reach the LLM gateway: " + err.Error()}
 	}

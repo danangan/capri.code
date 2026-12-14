@@ -132,7 +132,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	protected.Add(router.CreatePinnedRouter(chatStore, taskStore))
 	protected.Add(router.CreateStatusRouter(chatService, taskService))
 
-	health := router.CreateHealthRouter()
+	health := router.CreateHealthRouter(getEndpoint)
 	withToken := BearerTokenCheck(apiToken, protected)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {

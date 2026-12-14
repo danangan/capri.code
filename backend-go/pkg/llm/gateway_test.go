@@ -57,49 +57,29 @@ func TestAnInvalidEndpointFileIsNotUsed(t *testing.T) {
 	}
 }
 
-func TestAClosedPortMeansTheGatewayIsUnreachable(t *testing.T) {
+func TestGatewayReadyAsksTheGatewaysHealthCheck(t *testing.T) {
+	var path, auth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, auth = r.URL.Path, r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	if !GatewayReady(Endpoint{URL: server.URL + "/v1", Token: "token"}, time.Second) {
+		t.Fatal("ready = false, want true")
+	}
+	if path != "/healthz" || auth != "Bearer token" {
+		t.Fatalf("path = %q, auth = %q", path, auth)
+	}
+}
+
+func TestAGatewayThatIsNotListeningIsNotReady(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	url := "http://" + listener.Addr().String() + "/v1"
 	listener.Close()
-	_, err = ListGatewayModels(Endpoint{URL: url, Token: "token"}, time.Second)
-	if _, ok := err.(*GatewayUnreachableError); !ok {
-		t.Fatalf("error = %T %v, want GatewayUnreachableError", err, err)
-	}
-}
-
-func TestListModelsWaitsForTheGatewayToStart(t *testing.T) {
-	gatewayRetryDelay = time.Millisecond
-	t.Cleanup(func() { gatewayRetryDelay = 250 * time.Millisecond })
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"object":"list","data":[{"id":"opencode/iceman"}]}`))
-	}))
-	defer server.Close()
-	attempts := 0
-	client := NewLLMClient(func() (Endpoint, error) {
-		attempts++
-		if attempts < 3 {
-			return Endpoint{}, &GatewayNotRunningError{LLMUnavailableError{Message: "not yet"}}
-		}
-		return Endpoint{URL: server.URL + "/v1", Token: "token"}, nil
-	}, func() bool { return true }, nil)
-
-	models, err := client.ListModels()
-	if err != nil || len(models.Data) != 1 || attempts != 3 {
-		t.Fatalf("models = %+v, err = %v, attempts = %d", models, err, attempts)
-	}
-}
-
-func TestListModelsGivesUpOnAGatewayThatNeverStarts(t *testing.T) {
-	gatewayStartupWait, gatewayRetryDelay = 20*time.Millisecond, time.Millisecond
-	t.Cleanup(func() { gatewayStartupWait, gatewayRetryDelay = 10*time.Second, 250*time.Millisecond })
-	client := NewLLMClient(func() (Endpoint, error) {
-		return Endpoint{}, &GatewayNotRunningError{LLMUnavailableError{Message: "not yet"}}
-	}, func() bool { return true }, nil)
-
-	if _, err := client.ListModels(); err == nil {
-		t.Fatal("err = nil, want the gateway's error")
+	if GatewayReady(Endpoint{URL: url, Token: "token"}, time.Second) {
+		t.Fatal("ready = true, want false")
 	}
 }

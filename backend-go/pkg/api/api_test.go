@@ -113,9 +113,12 @@ func TestAuthIsRequiredExceptForHealth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var health map[string]any
+	_ = json.NewDecoder(response.Body).Decode(&health)
 	response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("healthz = %d", response.StatusCode)
+	// No gateway runs in these tests
+	if response.StatusCode != http.StatusOK || health["llm_gateway"] != false {
+		t.Fatalf("healthz = %d %v", response.StatusCode, health)
 	}
 	response, err = http.Get(c.server.URL + "/config")
 	if err != nil {

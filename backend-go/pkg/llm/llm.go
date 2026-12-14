@@ -3,7 +3,6 @@
 package llm
 
 import (
-	"errors"
 	"time"
 )
 
@@ -46,34 +45,11 @@ func (c *LLMClient) ListModels() (GatewayModels, error) {
 	if !c.HasProviders() {
 		return GatewayModels{}, &LLMNotConfiguredError{LLMUnavailableError{Message: "Add an LLM provider in Settings"}}
 	}
-	deadline := time.Now().Add(gatewayStartupWait)
-	for {
-		models, err := c.listModels()
-		if err == nil || !gatewayStarting(err) || time.Now().After(deadline) {
-			return models, err
-		}
-		time.Sleep(gatewayRetryDelay)
-	}
-}
-
-// The gateway's launchd agent can still be starting when the app opens
-var (
-	gatewayStartupWait = 10 * time.Second
-	gatewayRetryDelay  = 250 * time.Millisecond
-)
-
-func (c *LLMClient) listModels() (GatewayModels, error) {
 	endpoint, err := c.GetEndpoint()
 	if err != nil {
 		return GatewayModels{}, err
 	}
 	return ListGatewayModels(endpoint, LLMTimeoutSeconds*time.Second)
-}
-
-func gatewayStarting(err error) bool {
-	var notRunning *GatewayNotRunningError
-	var unreachable *GatewayUnreachableError
-	return errors.As(err, &notRunning) || errors.As(err, &unreachable)
 }
 
 func (c *LLMClient) GetPreferredModelID() string {
