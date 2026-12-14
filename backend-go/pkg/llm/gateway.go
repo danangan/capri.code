@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -26,6 +27,10 @@ const SessionHeader = "X-Capri-Session"
 
 // GatewayNotRunningError means the gateway hasn't written its endpoint yet.
 type GatewayNotRunningError struct{ LLMUnavailableError }
+
+// GatewayUnreachableError means nothing listens at the gateway's endpoint, such as while
+// it starts.
+type GatewayUnreachableError struct{ LLMUnavailableError }
 
 // GatewayFile is next to the database, since the gateway reads that database's providers.
 func GatewayFile(databasePath string) string {
@@ -112,6 +117,9 @@ func ListGatewayModels(endpoint Endpoint, timeout time.Duration) (GatewayModels,
 	}
 	request.Header.Set("Authorization", "Bearer "+endpoint.Token)
 	response, err := (&http.Client{Timeout: timeout}).Do(request)
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return GatewayModels{}, &GatewayUnreachableError{LLMUnavailableError{Message: "could not reach the LLM gateway: " + err.Error()}}
+	}
 	if err != nil {
 		return GatewayModels{}, &LLMUnavailableError{Message: "could not reach the LLM gateway: " + err.Error()}
 	}

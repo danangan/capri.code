@@ -103,7 +103,6 @@ export function LlmGate({ title, children }: Props) {
             Capri couldn't connect to the LLM providers in Settings. Check that their URLs and
             API keys are correct and that the servers are running.
           </p>
-          {models.error && <p className="font-mono text-xs break-words">{models.error}</p>}
         </Blocked>
       </PageLayout>
     )
