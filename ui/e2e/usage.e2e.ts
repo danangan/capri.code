@@ -22,7 +22,8 @@ const shortDate = (date: string) =>
 test('shows no use before anything has run', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Usage', exact: true }).click()
   await expect(text(page, 'Tokens used in the last 7 days')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Range', { exact: true })).toHaveValue('7')
+  await expect(page.getByLabel('Tokens', { exact: true })).toHaveValue('all')
   expect(await aria(page)).toMatch(/Tokens per day\./)
 
   const { body } = await app.api('GET', '/usage?days=7')
@@ -40,7 +41,7 @@ test('counts a chat reply', async ({ page }) => {
 
 test('shows the range total, split by source', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Usage', exact: true }).click()
-  await page.getByRole('button', { name: '14 days', exact: true }).click()
+  await page.getByLabel('Range', { exact: true }).selectOption({ label: 'Last 14 days' })
   await expect(text(page, 'Tokens used in the last 14 days')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Legend' })).toBeVisible()
 
@@ -55,7 +56,7 @@ test('shows the range total, split by source', async ({ page, app }) => {
 })
 
 test('labels a month at its ends without cutting the dates short', async ({ page, app }) => {
-  await page.getByRole('button', { name: '30 days', exact: true }).click()
+  await page.getByLabel('Range', { exact: true }).selectOption({ label: 'Last 30 days' })
   await expect(text(page, 'Tokens used in the last 30 days')).toBeVisible()
   const cut = await page.locator('figure span').evaluateAll((spans) =>
     spans.filter((s) => s.textContent && s.scrollWidth > s.clientWidth).map((s) => s.textContent),
@@ -69,15 +70,14 @@ test('labels a month at its ends without cutting the dates short', async ({ page
 test('counts only input or output tokens', async ({ page, app }) => {
   const { body } = await app.api('GET', '/usage?days=30')
   const sum = (key: keyof Day) => body.days.reduce((total: number, day: Day) => total + (day[key] as number), 0)
-  for (const [button, key] of [['Input', 'input_tokens'], ['Output', 'output_tokens']] as const) {
-    await page.getByRole('button', { name: button, exact: true }).click()
-    await expect(text(page, `${button} tokens used in the last 30 days`)).toBeVisible()
-    await expect(page.getByRole('button', { name: button, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  for (const [kind, key] of [['Input', 'input_tokens'], ['Output', 'output_tokens']] as const) {
+    await page.getByLabel('Tokens', { exact: true }).selectOption({ label: `${kind} tokens` })
+    await expect(text(page, `${kind} tokens used in the last 30 days`)).toBeVisible()
     await expect(page.locator('[data-slot=card-title]').first()).toHaveText(compact(sum(key)))
   }
   const today: Day = body.days.at(-1)
   expect(today.chat_input_tokens + today.task_input_tokens).toBe(today.input_tokens)
   expect(today.chat_output_tokens + today.task_output_tokens).toBe(today.output_tokens)
-  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByLabel('Tokens', { exact: true }).selectOption({ label: 'All tokens' })
   await expect(text(page, 'Tokens used in the last 30 days')).toBeVisible()
 })

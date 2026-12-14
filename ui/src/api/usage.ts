@@ -19,9 +19,9 @@ export interface DayUsage {
 export type TokenKind = 'all' | 'input' | 'output'
 
 export const TOKEN_KINDS: { value: TokenKind; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'input', label: 'Input' },
-  { value: 'output', label: 'Output' },
+  { value: 'all', label: 'All tokens' },
+  { value: 'input', label: 'Input tokens' },
+  { value: 'output', label: 'Output tokens' },
 ]
 
 /** What the page counts, as its headings start. */
@@ -53,9 +53,9 @@ export interface Usage {
 export type UsageDays = 7 | 14 | 30
 
 export const USAGE_DAYS: { value: UsageDays; label: string }[] = [
-  { value: 7, label: '7 days' },
-  { value: 14, label: '14 days' },
-  { value: 30, label: '30 days' },
+  { value: 7, label: 'Last 7 days' },
+  { value: 14, label: 'Last 14 days' },
+  { value: 30, label: 'Last 30 days' },
 ]
 
 export const getUsage = (days: UsageDays) => request<Usage>(`/usage?days=${days}`)

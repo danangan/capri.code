@@ -11,9 +11,9 @@ import {
 } from '@/api'
 import { LoadError } from '@/components/common/LoadError'
 import { LoadingDots } from '@/components/common/LoadingDots'
-import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { PageLayout } from '@/components/page/PageLayout'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePolling } from '@/hooks/usePolling'
 import { errorMessage } from '@/lib/errors'
@@ -114,14 +114,25 @@ export function Usage() {
       }
       actions={
         <div className="flex flex-wrap gap-2">
-          <SegmentedControl label="Tokens" options={TOKEN_KINDS} value={kind} onChange={setKind} />
-          <SegmentedControl
-            label="Range"
-            options={USAGE_DAYS}
+          <NativeSelect aria-label="Tokens" value={kind} onChange={(e) => setKind(e.target.value as TokenKind)}>
+            {TOKEN_KINDS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="Range"
             value={days}
             // The last range's numbers stay on the page until the new range loads
-            onChange={setDays}
-          />
+            onChange={(e) => setDays(Number(e.target.value) as UsageDays)}
+          >
+            {USAGE_DAYS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
       }
     >
