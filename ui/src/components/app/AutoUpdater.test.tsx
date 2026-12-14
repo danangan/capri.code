@@ -5,21 +5,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AutoUpdater } from './AutoUpdater'
 import { resetLaunchCheckForTest, setUpdatesEnabled } from './updater'
 
-const { availableUpdate, checkHealth, claimUpdaterCheck, check, relaunch } = vi.hoisted(() => ({
-  availableUpdate: {
-    version: '1.2.3',
-    close: vi.fn(async () => {}),
-    downloadAndInstall: vi.fn(async () => {}),
-  },
-  checkHealth: vi.fn(),
-  claimUpdaterCheck: vi.fn(),
-  check: vi.fn(),
-  relaunch: vi.fn(async () => {}),
-}))
+const { availableUpdate, checkHealth, claimUpdaterCheck, check, relaunch, listen, listeners } =
+  vi.hoisted(() => {
+    const listeners: Record<string, () => void> = {}
+    return {
+      listeners,
+      listen: vi.fn(async (event: string, handler: () => void) => {
+        listeners[event] = handler
+        return () => {}
+      }),
+      availableUpdate: {
+        version: '1.2.3',
+        close: vi.fn(async () => {}),
+        downloadAndInstall: vi.fn(async () => {}),
+      },
+      checkHealth: vi.fn(),
+      claimUpdaterCheck: vi.fn(),
+      check: vi.fn(),
+      relaunch: vi.fn(async () => {}),
+    }
+  })
 
 vi.mock('@/api', () => ({ checkHealth, claimUpdaterCheck }))
 vi.mock('@tauri-apps/plugin-updater', () => ({ check }))
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch }))
+vi.mock('@tauri-apps/api/event', () => ({ listen }))
 
 describe('AutoUpdater', () => {
   afterEach(() => {
@@ -90,5 +100,35 @@ describe('AutoUpdater', () => {
 
     await waitFor(() => expect(claimUpdaterCheck).toHaveBeenCalledOnce())
     expect(check).not.toHaveBeenCalled()
+  })
+
+  it('checks when the menu asks, even after the daily check was claimed', async () => {
+    checkHealth.mockResolvedValue({ version: '1.0.0' })
+    claimUpdaterCheck.mockResolvedValue({ check: false })
+    check.mockResolvedValue(availableUpdate)
+    render(<AutoUpdater />)
+    await waitFor(() => expect(listeners['check-for-updates']).toBeDefined())
+
+    listeners['check-for-updates']()
+    expect(await screen.findByText('A newer version of Capri is available')).toBeVisible()
+    expect(check).toHaveBeenCalledOnce()
+  })
+
+  it('says so when the menu check finds nothing or fails', async () => {
+    checkHealth.mockResolvedValue({ version: '1.0.0' })
+    claimUpdaterCheck.mockResolvedValue({ check: false })
+    check.mockResolvedValue(null)
+    render(<AutoUpdater />)
+    await waitFor(() => expect(listeners['check-for-updates']).toBeDefined())
+
+    listeners['check-for-updates']()
+    expect(await screen.findByText('Capri is up to date')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(screen.queryByText('Capri is up to date')).toBeNull())
+
+    check.mockRejectedValue(new Error('offline'))
+    listeners['check-for-updates']()
+    expect(await screen.findByText('Could not check for updates')).toBeVisible()
+    expect(screen.getByText('offline')).toBeVisible()
   })
 })

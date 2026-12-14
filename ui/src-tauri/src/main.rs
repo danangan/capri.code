@@ -7,7 +7,10 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{
+    menu::{AboutMetadata, Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
+    AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent,
+};
 
 use sidecar::{
     api::{Api, ApiToken, ApiUrl},
@@ -31,6 +34,8 @@ static WARNING_SHOWN: AtomicBool = AtomicBool::new(false);
 /// Set by the UI once it shows the warning.
 static WARNING_ACKED: AtomicBool = AtomicBool::new(false);
 
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
@@ -43,6 +48,13 @@ fn main() {
         // Signed release checks, installation and relaunching after the user confirms
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .menu(app_menu)
+        .on_menu_event(|app, event| {
+            if event.id() == CHECK_FOR_UPDATES {
+                // The UI checks and shows what it found
+                let _ = app.emit(CHECK_FOR_UPDATES, ());
+            }
+        })
         .setup(|app| {
             let state = AppState {
                 sidecars: vec![
@@ -136,6 +148,39 @@ fn main() {
         }
         _ => {}
     });
+}
+
+/// Tauri's default menu, with Check for Updates in the app menu and an About panel that
+/// shows "Version X" instead of "X (X)".
+fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let menu = Menu::default(app)?;
+    #[cfg(target_os = "macos")]
+    if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
+        let about = PredefinedMenuItem::about(
+            app,
+            None,
+            Some(AboutMetadata {
+                name: Some(app.package_info().name.clone()),
+                // Shown as given. The empty build version keeps AppKit from adding
+                // CFBundleVersion in parentheses.
+                version: Some(format!("Version {}", app.package_info().version)),
+                short_version: Some(String::new()),
+                copyright: app.config().bundle.copyright.clone(),
+                ..Default::default()
+            }),
+        )?;
+        app_submenu.remove_at(0)?;
+        app_submenu.insert(&about, 0)?;
+        let check = MenuItem::with_id(
+            app,
+            CHECK_FOR_UPDATES,
+            "Check for Updates…",
+            true,
+            None::<&str>,
+        )?;
+        app_submenu.insert(&check, 1)?;
+    }
+    Ok(menu)
 }
 
 /// Warns before quitting if a task or a chat reply is running, and quits right away otherwise.

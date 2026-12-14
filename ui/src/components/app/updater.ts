@@ -31,6 +31,14 @@ export function findUpdate() {
   return launchCheck
 }
 
+/** The app menu's Check for Updates: checks now, even if checks are off, and reports failures. */
+export async function checkNow(): Promise<Update | null> {
+  if ((await checkHealth()).version === null) {
+    throw new Error('This copy of Capri was built from source, so it can’t update itself.')
+  }
+  return check({ timeout: CHECK_TIMEOUT_MS })
+}
+
 export function resetLaunchCheckForTest() {
   launchCheck = undefined
 }

@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event'
 import { relaunch } from '@tauri-apps/plugin-process'
 import type { Update } from '@tauri-apps/plugin-updater'
 import { useEffect, useState } from 'react'
@@ -13,12 +14,15 @@ import {
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errors'
 
-import { findUpdate } from './updater'
+import { checkNow, findUpdate } from './updater'
+
+type Notice = { title: string; description: string }
 
 export function AutoUpdater() {
   const [update, setUpdate] = useState<Update | null>(null)
   const [installing, setInstalling] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -27,6 +31,26 @@ export function AutoUpdater() {
     })
     return () => {
       cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    const unlisten = listen('check-for-updates', async () => {
+      try {
+        const available = await checkNow()
+        if (available) {
+          setNotice(null)
+          setUpdate(available)
+        } else {
+          setNotice({ title: 'Capri is up to date', description: 'You have the latest version.' })
+        }
+      } catch (error) {
+        setNotice({ title: 'Could not check for updates', description: errorMessage(error) })
+      }
+    })
+    unlisten.catch(() => {})
+    return () => {
+      void unlisten.then((stop) => stop()).catch(() => {})
     }
   }, [])
 
@@ -48,6 +72,22 @@ export function AutoUpdater() {
       setInstalling(false)
       setError(errorMessage(error))
     }
+  }
+
+  if (notice && !update) {
+    return (
+      <AlertDialog open onOpenChange={(open) => !open && setNotice(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{notice.title}</AlertDialogTitle>
+            <AlertDialogDescription>{notice.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button onClick={() => setNotice(null)}>OK</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )
   }
 
   return (
