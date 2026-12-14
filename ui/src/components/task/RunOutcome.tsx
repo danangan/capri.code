@@ -20,7 +20,7 @@ export function RunOutcome({ run }: { run: Run }) {
           </pre>
           {isLlmServerError(text) && (
             <p className="text-muted-foreground text-sm">
-              The LLM server refused or couldn't be reached. Check its URL and key, and the task's model.{' '}
+              The LLM provider refused or couldn't be reached. Check its URL and key, and the task's model.{' '}
               <SettingsLink />
             </p>
           )}

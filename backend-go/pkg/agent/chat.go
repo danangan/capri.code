@@ -24,8 +24,7 @@ type Done struct{ Messages []llm.ChatMessage }
 
 type ChatAgentConfig struct {
 	ContextWindow int
-	APIURL        string
-	APIKey        string
+	Endpoint      llm.Endpoint
 	Debug         bool
 }
 
@@ -99,12 +98,8 @@ func NewChatAgent(
 	end = append(end, SecretsPromptFor(sandboxProvider, secrets), ChatSignature(chatID, signatureIDs))
 	systemPrompt := JoinPrompts([]string{prompt}, sandboxProvider.Instructions(), integrations, skillList, end...)
 
-	headers := map[string]string{}
-	if strings.Contains(strings.ToLower(config.APIURL), "opencode") {
-		headers["x-opencode-session"] = chatID
-	}
-	chatModel := llm.NewOpenAIChat(config.APIURL, config.APIKey, model)
-	chatModel.Headers = headers
+	chatModel := llm.NewOpenAIChat(config.Endpoint.URL, config.Endpoint.Token, model)
+	chatModel.Headers = map[string]string{llm.SessionHeader: chatID}
 
 	context := AgentContextScope(chatID, repo, gitHelper, sandboxProvider, baseBranch)
 	context.Secrets = secrets
@@ -143,7 +138,7 @@ func (a *ChatAgent) Tokens() TokenUsage {
 
 // WriteTitle returns the model's raw answer, which may need cleaning up, and its usage.
 func (a *ChatAgent) WriteTitle(message, reply string) (string, llm.Usage, error) {
-	chatModel := llm.NewOpenAIChat(a.Config.APIURL, a.Config.APIKey, a.Model)
+	chatModel := llm.NewOpenAIChat(a.Config.Endpoint.URL, a.Config.Endpoint.Token, a.Model)
 	chatModel.Timeout = titleTimeoutSeconds * time.Second
 	transcript := fmt.Sprintf("<user>\n%s\n</user>\n\n<assistant>\n%s\n</assistant>", message, reply)
 	answer, usage, err := chatModel.Complete(context.Background(), []llm.ChatMessage{

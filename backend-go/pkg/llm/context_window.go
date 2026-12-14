@@ -8,21 +8,19 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
-// Used when neither Settings nor the LLM server gives a model's window.
+// Used when neither Settings nor the LLM provider gives a model's window.
 const DefaultContextWindow = 200000
 const probeTimeoutSeconds = 3
 
 // Servers load and unload models, which changes what they report.
 const cacheSeconds = 60
 
-// DetectContextWindows returns the windows the LLM server reports, by model ID, with
-// "*" for one that applies to every model.
-func DetectContextWindows(llm settings.LLMConfig) map[string]int {
-	base := strings.TrimRight(llm.APIURL, "/")
+// DetectContextWindows returns the windows an upstream server reports, by its own model
+// IDs, with "*" for one that applies to every model.
+func DetectContextWindows(apiURL, apiKey string) map[string]int {
+	base := strings.TrimRight(apiURL, "/")
 	root := strings.TrimSuffix(base, "/v1")
 	client := &http.Client{Timeout: probeTimeoutSeconds * time.Second}
 	windows := map[string]int{}
@@ -32,7 +30,7 @@ func DetectContextWindows(llm settings.LLMConfig) map[string]int {
 		if err != nil {
 			return nil
 		}
-		request.Header.Set("Authorization", "Bearer "+llm.APIKey)
+		request.Header.Set("Authorization", "Bearer "+apiKey)
 		response, err := client.Do(request)
 		if err != nil {
 			return nil
@@ -123,9 +121,9 @@ func positive(value any) int {
 }
 
 // ContextWindowResolver gives a model's window: the one set in Settings, else the one
-// the LLM server reports, else DefaultContextWindow.
+// its provider reports through the gateway, else DefaultContextWindow.
 type ContextWindowResolver struct {
-	GetLLMConfig func() (settings.LLMConfig, error)
+	GetEndpoint  func() (Endpoint, error)
 	GetOverrides func() map[string]int
 
 	lock  sync.Mutex
@@ -133,33 +131,40 @@ type ContextWindowResolver struct {
 }
 
 type windowCache struct {
-	apiURL  string
+	url     string
 	expires time.Time
 	windows map[string]int
 }
 
-func NewContextWindowResolver(getLLM func() (settings.LLMConfig, error), getOverrides func() map[string]int) *ContextWindowResolver {
-	return &ContextWindowResolver{GetLLMConfig: getLLM, GetOverrides: getOverrides}
+func NewContextWindowResolver(getEndpoint func() (Endpoint, error), getOverrides func() map[string]int) *ContextWindowResolver {
+	return &ContextWindowResolver{GetEndpoint: getEndpoint, GetOverrides: getOverrides}
 }
 
-// Detected is what the LLM server reports, cached for cacheSeconds. Empty if it can't
-// be reached. The key "*" applies to every model.
+// Detected is what the providers report, by "provider/model" id, cached for
+// cacheSeconds. Empty if the gateway can't be reached.
 func (r *ContextWindowResolver) Detected() map[string]int {
-	llm, err := r.GetLLMConfig()
+	endpoint, err := r.GetEndpoint()
 	if err != nil {
 		return map[string]int{}
 	}
 	r.lock.Lock()
 	cache := r.cache
-	if cache != nil && cache.apiURL == llm.APIURL && cache.expires.After(time.Now()) {
+	if cache != nil && cache.url == endpoint.URL && cache.expires.After(time.Now()) {
 		defer r.lock.Unlock()
 		return cache.windows
 	}
 	r.lock.Unlock()
 
-	windows := DetectContextWindows(llm)
+	windows := map[string]int{}
+	if models, err := ListGatewayModels(endpoint, probeTimeoutSeconds*2*time.Second); err == nil {
+		for _, model := range models.Data {
+			if model.ContextLength > 0 {
+				windows[model.ID] = model.ContextLength
+			}
+		}
+	}
 	r.lock.Lock()
-	r.cache = &windowCache{apiURL: llm.APIURL, expires: time.Now().Add(cacheSeconds * time.Second), windows: windows}
+	r.cache = &windowCache{url: endpoint.URL, expires: time.Now().Add(cacheSeconds * time.Second), windows: windows}
 	r.lock.Unlock()
 	return windows
 }
@@ -168,13 +173,9 @@ func (r *ContextWindowResolver) Get(model string) int {
 	if override := r.GetOverrides()[model]; override > 0 {
 		return override
 	}
-	detected := r.Detected()
-	if window := detected[model]; window > 0 {
+	if window := r.Detected()[model]; window > 0 {
 		return window
 	}
-	if window := detected["*"]; window > 0 {
-		return window
-	}
-	slog.Warn("The LLM server doesn't report the model's context window, so the default is used. Set it in Settings if that's wrong.", "model", model, "context_window", DefaultContextWindow)
+	slog.Warn("The LLM provider doesn't report the model's context window, so the default is used. Set it in Settings if that's wrong.", "model", model, "context_window", DefaultContextWindow)
 	return DefaultContextWindow
 }

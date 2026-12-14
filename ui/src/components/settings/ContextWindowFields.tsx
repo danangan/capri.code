@@ -28,8 +28,8 @@ function reported(model: string, windows: ContextWindows | null) {
   if (!windows) return null
   const detected = windows.detected[model] ?? windows.detected['*']
   return detected
-    ? `The LLM server reports ${format(detected)}.`
-    : `The LLM server doesn't report it. Without this, ${format(windows.default)} is used.`
+    ? `The LLM provider reports ${format(detected)}.`
+    : `The LLM provider doesn't report it. Without this, ${format(windows.default)} is used.`
 }
 
 export function ContextWindowFields({ rows, onChange, models, windows, error, onRetry }: Props) {
@@ -45,8 +45,8 @@ export function ContextWindowFields({ rows, onChange, models, windows, error, on
       <div className="grid gap-1">
         <h3 className="text-sm font-medium">Context windows</h3>
         <p className="text-muted-foreground text-sm">
-          How many tokens a model can take. Capri uses what the LLM server reports, so only set
-          one here if that's missing or wrong. It must not be more than the server runs with.
+          How many tokens a model can take. Capri uses what the LLM provider reports, so only set
+          one here if that's missing or wrong. It must not be more than the provider runs with.
         </p>
       </div>
 

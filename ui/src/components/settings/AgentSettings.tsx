@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { getContextWindows, listModels, updateAgentConfig, type AgentConfig } from '@/api'
 import { RemoteSelect } from '@/components/common/RemoteSelect'
 import { usePolling } from '@/hooks/usePolling'
+import { modelOptions } from '@/lib/models'
 import { validTokens } from '@/lib/settings'
 import { ContextWindowFields, type ContextWindowRow } from './ContextWindowFields'
 import { SettingsCard } from './SettingsCard'
 
 interface Props {
   saved: AgentConfig
-  llmConfigured: boolean
+  providersConfigured: boolean
   onSaved: () => Promise<void>
 }
 
-export function AgentSettings({ saved, llmConfigured, onSaved }: Props) {
+export function AgentSettings({ saved, providersConfigured, onSaved }: Props) {
   const [model, setModel] = useState(saved.default_model ?? '')
   const [windows, setWindows] = useState<ContextWindowRow[]>(() =>
     Object.entries(saved.context_windows).map(([name, tokens]) => ({
@@ -38,29 +39,28 @@ export function AgentSettings({ saved, llmConfigured, onSaved }: Props) {
   return (
     <SettingsCard
       title="Agent"
-      description="The model new chats and tasks start with. While the LLM server doesn't list it, they start with its first model."
+      description="The model new chats and tasks start with. While no provider lists it, they start with the first one."
       onSave={save}
       unsavedKey={JSON.stringify([model, windows])}
-      disabled={!llmConfigured}
+      disabled={!providersConfigured}
     >
-      {!llmConfigured && (
-        <p className="text-muted-foreground text-sm">Save the LLM server to choose a model.</p>
+      {!providersConfigured && (
+        <p className="text-muted-foreground text-sm">Add a provider to choose a model.</p>
       )}
       <RemoteSelect
         id="default-model"
         label="Default model"
         value={model}
         onChange={setModel}
-        options={names.map((name) => ({
-          value: name,
-          label: listed.includes(name) ? name : `${name} (not listed)`,
-        }))}
-        placeholder={models || !llmConfigured ? 'The first listed model' : 'Loading models…'}
+        options={modelOptions(names, (name) =>
+          listed.includes(name) ? '' : ' (not listed)',
+        )}
+        placeholder={models || !providersConfigured ? 'The first listed model' : 'Loading models…'}
         searchPlaceholder="Search models…"
-        error={llmConfigured ? (error ?? models?.error ?? null) : null}
+        error={providersConfigured ? (error ?? models?.error ?? null) : null}
         onRetry={refresh}
       />
-      {llmConfigured && (
+      {providersConfigured && (
         <ContextWindowFields
           rows={windows}
           onChange={setWindows}

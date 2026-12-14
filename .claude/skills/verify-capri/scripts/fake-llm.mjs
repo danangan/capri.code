@@ -66,7 +66,7 @@ function answer(messages, toolNames) {
       scenario: 'create-task',
       ...callTool('create_task', {
         instruction: 'Bump the patch versions of our npm dependencies',
-        model: 'verify-model',
+        model: 'verify/verify-model',
         repos: ['example/repo'],
         title: 'Patch versions [create-task]',
         timeout_minutes: 20,

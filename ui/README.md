@@ -1,6 +1,6 @@
 # Capri desktop app
 
-[Tauri](https://v2.tauri.app) app with a React frontend. The Go [backend](../backend-go) has one process for the API (on `127.0.0.1`, at a free port the app chooses each time it starts) and one for the worker, each restarted if it stops. The API runs with the app, and the worker as a [launchd agent](#sidecars) that keeps running after you quit. Only tested on Apple silicon Macs.
+[Tauri](https://v2.tauri.app) app with a React frontend. The Go [backend](../backend-go) has three processes: the API (on `127.0.0.1`, at a free port the app chooses each time it starts), the LLM gateway (also on `127.0.0.1`) and the worker, each restarted if it stops. The API runs with the app, and the gateway and worker as [launchd agents](#sidecars) that keep running after you quit. Only tested on Apple silicon Macs.
 
 ## Development
 
@@ -66,7 +66,7 @@ The agent lists (`list_all_skills`) and searches (`find_skills`) them by name an
 
 ## Usage
 
-The **Usage** page in the sidebar adds up the tokens your tasks and chats used, from the `input_tokens` and `output_tokens` the LLM server reports for each run and each reply. **Total tokens used** is the total so far, and **Per day** is a bar for each UTC day, with the one you point at in a tooltip. Counts are shortened to `k`, `M`, `B` or `T` (`ui/src/lib/tokens.ts`), with one decimal place below 100 and none above, so a billion and a bit reads `1.2B`.
+The **Usage** page in the sidebar adds up the tokens your tasks and chats used, from the `input_tokens` and `output_tokens` the LLM provider reports for each run and each reply. **Total tokens used** is the total so far, and **Per day** is a bar for each UTC day, with the one you point at in a tooltip. Counts are shortened to `k`, `M`, `B` or `T` (`ui/src/lib/tokens.ts`), with one decimal place below 100 and none above, so a billion and a bit reads `1.2B`.
 
 Choose the last **7 days**, **14 days** or **30 days**, and the chart follows. A day with no use is a zero bar rather than a gap, so a quiet day is easy to spot. The page asks the API ([api/router/usage.go](../backend-go/pkg/api/router/usage.go)) every 30 seconds, so a run that ends shows up without a reload. The total covers everything, whatever range you pick.
 
@@ -76,7 +76,9 @@ A task's runs count on the day each run started, not on the day the task was cre
 
 ## Settings
 
-Set up the LLM server, GitHub token, updates, the quit warning and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current LLM server and sandbox. The other settings are in `.env`.
+Set up the LLM providers, GitHub token, updates, the quit warning and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current provider and sandbox. The other settings are in `.env`.
+
+**LLM providers** lists the OpenAI-compatible servers the agent can use, each with a name, API URL and API key. Add as many as you like: a model is picked as `provider/model`, such as `anthropic/claude-opus`, and the dropdown groups them under each provider. The key is never shown again, and changing a provider's URL asks for it again, so a saved key can't be sent to another server. The API and worker reach the providers through the LLM gateway, so they never hold a key ([pkg/llm_gateway](../backend-go/pkg/llm_gateway)).
 
 **Quitting** is on by default: closing the window or choosing **Quit** while a task or a chat reply is running asks first, since quitting interrupts it. **Quit** goes ahead, **Cancel** keeps the app open with the work still running, and **Don't show me again** turns the warning off for later quits. Turn **Warn me before quitting** back on to get it again. The app asks the API's `GET /status`, which is `running` while a task run is `running` or `cancelling`, or a chat reply is in flight, and the answer is saved as `quit_warning` in the user config. The dialog is in the UI ([QuitWarning.tsx](src/components/app/QuitWarning.tsx)) because a native one has no checkbox; the shell asks for it, waits for the page to show it, and quits when the page says so ([main.rs](src-tauri/src/main.rs)).
 
@@ -84,11 +86,11 @@ Set up the LLM server, GitHub token, updates, the quit warning and sandbox on th
 
 ### Context windows
 
-Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM server reports for the window it runs with, else 200,000 tokens. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
+Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM provider reports for the window it runs with, else 200,000 tokens. Overrides are keyed by the full `provider/model` id. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
 
 ### Secrets
 
-These are for other features to use, such as integrations. A secret is saved under the name of an environment variable, encrypted like the [LLM API key](#data), and the API never returns it. Its name is in the environment of the agent's commands in the [sandbox](#sandbox), and the agent is told the name but never the value. With the sandbox off, the secrets aren't set, since those commands can still read the database and its key file.
+These are for other features to use, such as integrations. A secret is saved under the name of an environment variable, encrypted like the [providers' API keys](#data), and the API never returns it. Its name is in the environment of the agent's commands in the [sandbox](#sandbox), and the agent is told the name but never the value. With the sandbox off, the secrets aren't set, since those commands can still read the database and its key file.
 
 ### API integrations
 
@@ -108,7 +110,7 @@ Tasks, chats, their queues and the settings above are in one SQLite database, `~
 
 When an update changes how tasks, runs, logs or integrations are stored, the app upgrades the database (`db migrate`) before it starts the API and worker. It first backs up the whole database to `capri-go.db.before-<version>` in the same folder, which you can delete once everything works. If the upgrade fails, nothing changes. Older versions of the app can't open an upgraded database. To go back to one, quit the app and replace the database with the backup. This loses any changes made since the upgrade.
 
-The LLM API key, GitHub token and other saved secrets are encrypted (AES-GCM) with a key derived from a random salt in the database and `capri-go.key`, a random key file next to it. Both are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page. The database file itself is also encrypted; see [architecture.md](../docs/architecture.md#database-models).
+The providers' API keys, GitHub token and other saved secrets are encrypted (AES-GCM) with a key derived from a random salt in the database and `capri-go.key`, a random key file next to it. The gateway's URL and token are in `llm-gateway.json` next to the database, written by the gateway when it starts. The salt and the key file are created on first launch. Anyone with both files can decrypt the secrets, so back them up separately. If either the salt or the key file is lost, enter the secrets again on the Settings page. The database file itself is also encrypted; see [architecture.md](../docs/architecture.md#database-models).
 
 ## Tasks
 
@@ -133,14 +135,15 @@ The scheme is in [tauri.conf.json](src-tauri/tauri.conf.json)'s `plugins.deep-li
 Each process has a file in [sidecar](src-tauri/src/sidecar/).
 
 - **API:** starts when the app opens, in its own process group. When the app quits, it gets SIGTERM (in development, the whole group, since `go run` doesn't pass it on), and the group gets SIGKILL if it hasn't exited after 10 seconds. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
+- **LLM gateway:** a launchd agent, `com.capri.desktop.llm-gateway` in `~/Library/LaunchAgents` (`com.capri.desktop.llm-gateway-dev` in development), with the worker's lifecycle. It starts first, since the API's replies and the worker's runs go through it, and it writes `llm-gateway.json` before the API reads it. It reuses its previous port and token when it can, so a run in progress reconnects after a restart.
 - **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents` (`com.capri.desktop.worker-dev` in development), so launchd restarts it if it stops. When the app quits, it removes the agent, which sends the worker SIGTERM, and kills its process group if it hasn't exited after 5 seconds. Scheduled tasks don't run while the app is closed, and a task that was due runs once when it opens. It pauses while the Mac is asleep.
 
-When the app opens, it installs or updates the worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `go run` and is reinstalled each time the dev app opens; the built app's worker is left alone.
+When the app opens, it installs or updates the gateway and worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old gateway and worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `go run` and is reinstalled each time the dev app opens; the built app's worker is left alone.
 
 Before deleting the app, remove the worker. Earlier versions also installed an `api` agent:
 
 ```sh
-for role in api worker worker-dev; do
+for role in api llm-gateway llm-gateway-dev worker worker-dev; do
   launchctl bootout "gui/$(id -u)/com.capri.desktop.$role"
   rm ~/Library/LaunchAgents/com.capri.desktop.$role.plist
 done
@@ -148,13 +151,13 @@ done
 
 ## Stopping and logs
 
-Quitting the app stops the API and the worker, and waits for them to exit. If it asks first because something is running, the sidecars keep running until you choose **Quit**. A reply or run in progress is saved as interrupted; the worker continues the run when the app opens again.
+Quitting the app stops the API, the gateway and the worker, and waits for them to exit. If it asks first because something is running, the sidecars keep running until you choose **Quit**. A reply or run in progress is saved as interrupted; the worker continues the run when the app opens again.
 
 When the worker starts again, it deletes the VMs of unfinished runs. An interrupted run continues from its last saved step, a cancelling one is marked cancelled, and one interrupted `CAPRI_MAX_INTERRUPTIONS` times (6 by default; 0 disables the limit) fails. See [lifecycle.md](../docs/lifecycle.md).
 
 Runs can be cancelled. The run stops after the command or LLM call it's waiting for, and its VM is stopped. Branches and pull requests stay on GitHub, and the run's files are kept.
 
-Logs are in `~/.capri/logs/` (`~/.capri-dev/logs/` in development): `api.log`, `worker.log` and `migrate.log`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
+Logs are in `~/.capri/logs/` (`~/.capri-dev/logs/` in development): `api.log`, `llm-gateway.log`, `worker.log` and `migrate.log`. Each launch moves the previous log to `*.old.log`. In development, logs are also shown in the terminal. If the app can't reach the backend, check them for missing settings or database errors.
 
 ## Network access
 

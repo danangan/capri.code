@@ -81,7 +81,7 @@ impl Sidecar for CleanupWorker {
 }
 
 /// Installs the agent for `name`, which runs the backend with `command`, and loads it.
-fn start_agent(
+pub(crate) fn start_agent(
     app: &AppHandle,
     name: &'static str,
     command: &[&str],
@@ -146,13 +146,13 @@ fn start_agent(
 }
 
 /// Removes the agent, so it stops and launchd doesn't start it again.
-fn stop_agent(app: &AppHandle, name: &str) {
+pub(crate) fn stop_agent(app: &AppHandle, name: &str) {
     if let Err(e) = kill(&label(app, name)) {
         eprintln!("could not stop the {name}: {e}");
     }
 }
 
-fn label(app: &AppHandle, name: &str) -> String {
+pub(crate) fn label(app: &AppHandle, name: &str) -> String {
     // Its own label, so the dev agent can't replace the installed app's worker
     let suffix = if tauri::is_dev() { "-dev" } else { "" };
     format!("{}.{name}{suffix}", app.config().identifier)
@@ -176,7 +176,7 @@ fn binary_path(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
 
 /// Whether the agent runs this app's backend. Never in development, since the checkout
 /// may have changed.
-fn is_current(app: &AppHandle, name: &str) -> Result<bool, Box<dyn Error>> {
+pub(crate) fn is_current(app: &AppHandle, name: &str) -> Result<bool, Box<dyn Error>> {
     if tauri::is_dev() {
         return Ok(false);
     }

@@ -12,7 +12,6 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/agent/tools"
 	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/sandbox"
-	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 var (
@@ -69,10 +68,11 @@ func TestTaskAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	forEachGolden(t, func(ctx context.Context, repo, instruction string) ([]llm.ChatMessage, error) {
-		llmConfig := settings.LLMConfig{APIURL: agentSettings.BaseURL, APIKey: agentSettings.APIKey}
-		model := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, agentSettings.Model)
+		// Straight to the provider, without the gateway
+		endpoint := llm.Endpoint{URL: agentSettings.BaseURL, Token: agentSettings.APIKey}
+		model := llm.NewOpenAIChat(endpoint.URL, endpoint.Token, agentSettings.Model)
 		taskAgent := agent.NewTaskAgent(
-			NewID(), NewID(), agentSettings.Model, []string{repo}, instruction, llmConfig, agentSettings.ContextWindow,
+			NewID(), NewID(), agentSettings.Model, []string{repo}, instruction, endpoint, agentSettings.ContextWindow,
 			GiteaHelper{gitea}, limaProvider(t), nil, false, gitea.LimaURL(), gitea.APIURL(),
 			nil, nil, nil, tools.CreateTools(model, agentSettings.ContextWindow, nil, nil, nil), nil, nil,
 			true,
@@ -94,7 +94,7 @@ func TestChatAgent(t *testing.T) {
 			NewID(), []string{repo}, &baseBranch, agentSettings.Model,
 			agent.ChatAgentConfig{
 				ContextWindow: agentSettings.ContextWindow,
-				APIURL:        agentSettings.BaseURL, APIKey: agentSettings.APIKey,
+				Endpoint:      llm.Endpoint{URL: agentSettings.BaseURL, Token: agentSettings.APIKey},
 			},
 			GiteaHelper{gitea}, limaProvider(t),
 			tools.CreateTools(model, agentSettings.ContextWindow, nil, nil, nil), nil, nil,

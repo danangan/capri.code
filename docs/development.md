@@ -27,7 +27,7 @@ From `ui/`, `pnpm run lint` and `pnpm test` run the same UI checks CI runs. Back
 
 ## Good to know
 
-- The worker runs as a launchd agent while the app is open. Quitting the app stops it, and a run in progress picks up where it left off next time you open Capri. It naps when your Mac sleeps.
+- The LLM gateway and worker run as launchd agents while the app is open. Quitting the app stops them, and a run in progress picks up where it left off next time you open Capri. The worker naps when your Mac sleeps. The gateway is the only process that reads provider keys; the API and worker call it through `llm-gateway.json` next to the database.
 - The cleanup worker is its own launchd agent, started and stopped with the worker's. Every hour it deletes the VMs and folders of task runs and chats unused for 24 hours.
 - Schedules run at most once a minute. If your Mac was asleep when a run was due, it runs once when it wakes up, with no pile of catch-up runs.
 - Runs at once, if you want them: `Settings → General`'s **Tasks at once** sets how many, up to 10.
@@ -37,7 +37,7 @@ From `ui/`, `pnpm run lint` and `pnpm test` run the same UI checks CI runs. Back
 - `AddCreds` in `backend-go/pkg/agent/tools/git.go` only rewrites the git invocations in a `run_github_command` command, so keep the rest of the command as the user wrote it. The `Words` scanner in `backend-go/pkg/git/shell.go` does the quoting, redirections, variables, `$(...)` and heredocs; `Tokenize` and `Segments` in `backend-go/pkg/git/command.go` build on it, so a new shell feature belongs there once. A command that runs in tests goes through `sh`, as in `backend-go/pkg/agent/tools/git_creds_test.go`.
 - The chat agent's `list_tasks`, `get_task`, `list_task_runs`, `get_task_run`, `get_task_run_logs` and `search_task_run_logs` tools are the read-only ones a task run has (`tasks.TaskDiscoveryTools` in `backend-go/pkg/tasks/task_discovery.go`), so a change there reaches both. They go through `TaskService`, so a chat sees only the tasks in this workspace's database.
 - Tasks, chats and settings live in an encrypted SQLite database ([SQLCipher](https://github.com/sqlcipher/sqlcipher)) under `~/.capri/data`, with its key right next to it (`capri-go.db` and `capri-go.key`). Running from source uses `~/.capri-dev` instead, so dev never touches the installed app's data — and both can run at once.
-- Logs are in `~/.capri/logs` (`api.log`, `worker.log`, `cleanup-worker.log`, `migrate.log`), or `~/.capri-dev/logs` from source. From source they also stream to your terminal.
-- The dev worker and cleanup worker are their own launchd agents, so opening the dev app doesn't replace the installed app's.
+- Logs are in `~/.capri/logs` (`api.log`, `llm-gateway.log`, `worker.log`, `cleanup-worker.log`, `migrate.log`), or `~/.capri-dev/logs` from source. From source they also stream to your terminal.
+- The dev gateway, worker and cleanup worker are their own launchd agents, so opening the dev app doesn't replace the installed app's.
 
 Want the deep dive? Try [architecture.md](architecture.md), [ui/README.md](../ui/README.md), and [backend-go/README.md](../backend-go/README.md).

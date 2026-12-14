@@ -9,7 +9,7 @@ import { usePolling } from '@/hooks/usePolling'
 import { useAction } from '@/hooks/useAction'
 
 interface Props {
-  /** The page's title, shown when the LLM server can't be used. */
+  /** The page's title, shown when the LLM providers can't be used. */
   title: string
   /** `models` is null until the health check answers. `modelsError` is set when a refresh fails. */
   children: (models: ModelList | null, refreshModels: () => Promise<void>, modelsError: string | null) => ReactNode
@@ -38,8 +38,8 @@ function Blocked({
   )
 }
 
-/** Renders the page once an LLM server is saved in Settings. Meanwhile, the model list is
- *  fetched once as the health check, and replaces the page if the server can't be reached. */
+/** Renders the page once an LLM provider is saved in Settings. Meanwhile, the model list is
+ *  fetched once as the health check, and replaces the page if no provider can be reached. */
 export function LlmGate({ title, children }: Props) {
   const { data: config, error: configError } = usePolling(getConfig, null)
   const { data: models, error: modelsError, refresh } = usePolling(listModels, null)
@@ -50,7 +50,7 @@ export function LlmGate({ title, children }: Props) {
     </Button>
   )
 
-  // The API itself failed, not the LLM server
+  // The API itself failed, not the LLM provider
   const error = configError ?? (models ? null : modelsError)
   if (error) {
     return (
@@ -63,12 +63,12 @@ export function LlmGate({ title, children }: Props) {
   // Settings come from the local API, so this blank page shows only briefly
   if (!config) return <PageLayout title={title}>{null}</PageLayout>
 
-  if (config.llm === null || models?.problem === 'not_configured') {
+  if (config.providers.length === 0 || models?.problem === 'not_configured') {
     return (
       <PageLayout title={title}>
         <Blocked
           icon={<PlugZap />}
-          heading="Connect an LLM server to get started"
+          heading="Connect an LLM provider to get started"
           actions={
             <Button asChild>
               <a href={settingsPageHref('general')}>Open settings</a>
@@ -76,8 +76,8 @@ export function LlmGate({ title, children }: Props) {
           }
         >
           <p>
-            Capri runs chats and tasks on an OpenAI-compatible LLM server. Add its URL and API
-            key in Settings.
+            Capri runs chats and tasks on OpenAI-compatible LLM providers. Add a provider's URL
+            and API key in Settings.
           </p>
         </Blocked>
       </PageLayout>
@@ -89,7 +89,7 @@ export function LlmGate({ title, children }: Props) {
       <PageLayout title={title}>
         <Blocked
           icon={<ServerCrash />}
-          heading="Can't reach your LLM server"
+          heading="Can't reach your LLM providers"
           actions={
             <>
               <Button disabled={retry.pending} onClick={() => retry.run(refresh)}>
@@ -100,8 +100,8 @@ export function LlmGate({ title, children }: Props) {
           }
         >
           <p>
-            Capri couldn't connect to the LLM server in Settings. Check that its URL and API key
-            are correct and that the server is running.
+            Capri couldn't connect to the LLM providers in Settings. Check that their URLs and
+            API keys are correct and that the servers are running.
           </p>
           {models.error && <p className="font-mono text-xs break-words">{models.error}</p>}
         </Blocked>

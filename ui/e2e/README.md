@@ -1,6 +1,6 @@
 # End-to-end tests
 
-[Playwright](https://playwright.dev/docs/intro) tests that drive the real UI, API, worker and SQLite database. From `ui/`:
+[Playwright](https://playwright.dev/docs/intro) tests that drive the real UI, API, LLM gateway, worker and SQLite database. From `ui/`:
 
 ```sh
 pnpm test:e2e                      # every spec, 4 at a time (E2E_WORKERS=n to change)
@@ -13,7 +13,7 @@ Needs Node 22.19+, Google Chrome, Go and [Lima](https://lima-vm.io/) (chats and 
 
 ## How it works
 
-Each `*.e2e.ts` file is one journey. `setUpApp()` gives it an isolated app from the [verify-capri](../../.claude/skills/verify-capri/SKILL.md) harness: its own home folder, database, API, worker, Vite server and [stub LLM server](../../.claude/skills/verify-capri/scripts/fake-llm.mjs), which never touch `~/.capri`. Files run in parallel; a file's tests run in order and share its app and page, so a failure skips the rest of the file.
+Each `*.e2e.ts` file is one journey. `setUpApp()` gives it an isolated app from the [verify-capri](../../.claude/skills/verify-capri/SKILL.md) harness: its own home folder, database, LLM gateway, API, worker, Vite server and [stub LLM provider](../../.claude/skills/verify-capri/scripts/fake-llm.mjs), which never touch `~/.capri`. The provider is saved as `verify`, so models are `verify/verify-model` and `verify/verify-model-2`. Files run in parallel; a file's tests run in order and share its app and page, so a failure skips the rest of the file.
 
 The page talks to the API through [bridge.mjs](../../.claude/skills/verify-capri/scripts/bridge.mjs), which stands in for the Tauri shell. The native window, Tauri plugins and packaged builds aren't covered.
 

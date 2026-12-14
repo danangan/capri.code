@@ -21,7 +21,7 @@ interface State {
 type Row = Record<string, any>
 
 /**
- * One isolated app: the verify-capri harness's API, worker, database and stub LLM server, and
+ * One isolated app: the verify-capri harness's API, LLM gateway, worker, database and stub LLM provider, and
  * a page that talks to them through the stand-in for the Tauri shell.
  */
 export class App {
@@ -94,7 +94,7 @@ export class App {
     return JSON.parse(out || '[]')
   }
 
-  /** The stub LLM server's requests, oldest first. */
+  /** The stub LLM provider's requests, oldest first. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   llmRequests(): any[] {
     const file = path.join(this.state.paths.logs, 'llm.log')

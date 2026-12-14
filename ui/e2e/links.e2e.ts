@@ -3,7 +3,7 @@ import { expect, goTo, openRow, setUpApp, test, text } from './support/test'
 setUpApp()
 
 test('runs a task to link to', async ({ page, app }) => {
-  const res = await app.api('POST', '/tasks', { instruction: 'Link job [calc]', repos: ['verify/example'], model: 'verify-model' })
+  const res = await app.api('POST', '/tasks', { instruction: 'Link job [calc]', repos: ['verify/example'], model: 'verify/verify-model' })
   expect(res.status).toBe(202)
   await page.getByRole('link', { name: 'All tasks', exact: true }).click()
   await openRow(page, 'Link job [calc]')
@@ -37,7 +37,7 @@ test("shows what's missing for unknown IDs", async ({ page }) => {
 })
 
 test("opens a chat's page by its ID", async ({ page, app }) => {
-  const res = await app.api('POST', '/chats', { message: 'Link chat [calc]', model: 'verify-model' })
+  const res = await app.api('POST', '/chats', { message: 'Link chat [calc]', model: 'verify/verify-model' })
   expect(res.status).toBe(200)
   await goTo(page, `#/chats/${app.db('SELECT id FROM chats')[0].id}`)
   await expect(text(page, 'Stub reply: calculator returned 42')).toBeVisible()

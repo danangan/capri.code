@@ -1,3 +1,3 @@
-/** Errors the backend's LLM client writes, in pkg/llm, which the LLM server settings can fix. */
+/** Errors the backend's LLM client writes, in pkg/llm, which the provider settings can fix. */
 export const isLlmServerError = (text: string) =>
-  /\bthe LLM server\b/i.test(text)
+  /\bthe LLM (provider|gateway)\b/i.test(text)

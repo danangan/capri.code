@@ -1,6 +1,6 @@
 # Capri backend
 
-The HTTP API and worker behind Capri, in Go. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to a `capri/` branch, with a pull request when asked. The desktop app bundles it as a sidecar; see [ui/README.md](../ui/README.md#sidecars).
+The HTTP API, LLM gateway and worker behind Capri, in Go. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to a `capri/` branch, with a pull request when asked. The desktop app bundles it as a sidecar; see [ui/README.md](../ui/README.md#sidecars).
 
 ## Run it
 
@@ -9,6 +9,7 @@ cd backend-go
 go build -o capri-go ./cmd/capri
 
 ./capri-go db migrate
+./capri-go llm-gateway start &
 CAPRI_API_TOKEN=$(openssl rand -hex 16) ./capri-go api start
 ./capri-go worker start
 ```
@@ -16,6 +17,7 @@ CAPRI_API_TOKEN=$(openssl rand -hex 16) ./capri-go api start
 | Command | What it does |
 | --- | --- |
 | `api start` | The HTTP API on `HOST`:`PORT`, which requires `Authorization: Bearer $CAPRI_API_TOKEN` |
+| `llm-gateway start` | The LLM gateway, the only process that reads provider keys. The API and worker reach it through `llm-gateway.json` next to the database |
 | `worker start` | Runs due tasks, as many at once as `Settings → General`'s **Tasks at once** (1 to 10) |
 | `cleanup-worker start` | Deletes the VMs and folders of finished chats and task runs once they've gone unused for 24 hours |
 | `db migrate` | Creates or upgrades the database |
@@ -25,7 +27,7 @@ Settings come from the environment, then the `.env` in the working directory (or
 
 ## Layout
 
-[cmd/capri](cmd/capri) is the binary the app runs, and [pkg/llm](pkg/llm) is the LLM client the other packages share, on [langchaingo](https://github.com/tmc/langchaingo)'s OpenAI client. Each domain package under [pkg](pkg) has its types in `dto.go`, its [GORM](https://gorm.io) models in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [pkg/api/router](pkg/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
+[cmd/capri](cmd/capri) is the binary the app runs, [pkg/llm](pkg/llm) is the LLM client the other packages share, on [langchaingo](https://github.com/tmc/langchaingo)'s OpenAI client, and [pkg/llm_gateway](pkg/llm_gateway) is the gateway between them and the providers. Models are `<provider>/<upstream id>`. Each domain package under [pkg](pkg) has its types in `dto.go`, its [GORM](https://gorm.io) models in `db_models.go`, its store in `store.go` and its service in `service.go`. A router in [pkg/api/router](pkg/api/router) only calls the service. [docs/architecture.md](../docs/architecture.md) describes how they fit together.
 
 Prompts are under [pkg/agent/prompts](pkg/agent/prompts), embedded at build time.
 
@@ -63,7 +65,7 @@ go test -tags evals -timeout 2h ./tests/evals                              # bot
 go test -tags evals -timeout 1h -run 'TestTaskAgent/ledger-0$' -v ./tests/evals   # one golden
 ```
 
-The evals read their models from `tests/.test.env` (or the environment), not `.env`: the agents' LLM servers from `TASK_AGENT_*` and `CHAT_AGENT_*`, and the judge from `EVAL_JUDGE_*`. Agents call OpenAI-compatible APIs only. `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. The steps and PR diff are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Set `EVAL_TRACE_DIR` to save the steps the judges saw. Without the `evals` tag, `go test` only runs the evals' unit tests.
+The evals read their models from `tests/.test.env` (or the environment), not `.env`: the agents' LLM providers from `TASK_AGENT_*` and `CHAT_AGENT_*`, and the judge from `EVAL_JUDGE_*`. Agents call OpenAI-compatible APIs only. `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. The steps and PR diff are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Set `EVAL_TRACE_DIR` to save the steps the judges saw. Without the `evals` tag, `go test` only runs the evals' unit tests.
 
 Their VMs are named after the data folder, `~/.capri` by default. To keep them apart from the app's, set `CAPRI_DATA_DIR` to another folder, and delete its `<folder>-sandbox-*` and `<folder>-base-*` VMs with `limactl delete` afterwards. Containers are labeled `capri-evals`; a killed run can leave some behind (`docker ps -a --filter label=capri-evals`).
 

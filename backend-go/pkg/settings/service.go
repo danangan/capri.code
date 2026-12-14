@@ -1,11 +1,18 @@
 package settings
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // SettingsError means the change is incomplete. The message says what's missing.
 type SettingsError struct{ Message string }
 
 func (e *SettingsError) Error() string { return e.Message }
+
+type NotFoundError struct{ Message string }
+
+func (e *NotFoundError) Error() string { return e.Message }
 
 // SettingsService reads and saves the user's settings.
 type SettingsService struct {
@@ -18,19 +25,6 @@ func NewSettingsService(store *UserConfigStore) *SettingsService {
 
 func (s *SettingsService) GetConfig() UserConfig {
 	return s.UserConfigStore.Get()
-}
-
-func (s *SettingsService) UpdateLLM(update LLMConfigUpdate) error {
-	if update.APIKey != nil {
-		return s.UserConfigStore.SaveLLM(LLMConfig{APIURL: update.APIURL, APIKey: *update.APIKey})
-	}
-	// Reusing the key for a new URL would let anyone who can reach the API send the key
-	// to their own server
-	saved := s.UserConfigStore.Get().LLM
-	if saved == nil || saved.APIURL != update.APIURL {
-		return &SettingsError{Message: "Enter the API key, which is required for a new URL"}
-	}
-	return nil
 }
 
 // UpdateGitHub saves the parts the update has and keeps the rest, so the signature setting
@@ -78,4 +72,59 @@ func (s *SettingsService) UpdateQuitWarning(qw QuitWarningConfig) error {
 
 func (s *SettingsService) UpdateAgent(agent AgentConfig) error {
 	return s.UserConfigStore.SaveAgent(agent)
+}
+
+func (s *SettingsService) AddProvider(provider LLMProvider) error {
+	if !ValidProviderName(provider.Name) {
+		return &SettingsError{Message: "The name can have letters, digits, '.', '_' and '-', up to 40"}
+	}
+	if !ValidAPIURL(provider.APIURL) {
+		return &SettingsError{Message: "The API URL must be an http or https URL"}
+	}
+	if provider.APIKey == "" {
+		return &SettingsError{Message: "Enter the API key"}
+	}
+	providers := s.UserConfigStore.GetProviders()
+	if _, exists := FindProvider(providers, provider.Name); exists {
+		return &SettingsError{Message: "A provider already has that name"}
+	}
+	return s.UserConfigStore.SaveProviders(append(providers, provider))
+}
+
+// UpdateProvider keeps the saved key when the update has none and the URL is the same.
+func (s *SettingsService) UpdateProvider(name string, update LLMProviderUpdate) error {
+	if !ValidAPIURL(update.APIURL) {
+		return &SettingsError{Message: "The API URL must be an http or https URL"}
+	}
+	providers := s.UserConfigStore.GetProviders()
+	for i, provider := range providers {
+		if !strings.EqualFold(provider.Name, name) {
+			continue
+		}
+		if update.APIKey != nil {
+			provider.APIKey = *update.APIKey
+		} else if provider.APIURL != update.APIURL {
+			// Reusing the key for a new URL would let anyone who can reach the API send
+			// the key to their own server
+			return &SettingsError{Message: "Enter the API key, which is required for a new URL"}
+		}
+		provider.APIURL = update.APIURL
+		providers[i] = provider
+		return s.UserConfigStore.SaveProviders(providers)
+	}
+	return &NotFoundError{Message: "No provider has that name"}
+}
+
+func (s *SettingsService) DeleteProvider(name string) error {
+	providers := s.UserConfigStore.GetProviders()
+	kept := make([]LLMProvider, 0, len(providers))
+	for _, provider := range providers {
+		if !strings.EqualFold(provider.Name, name) {
+			kept = append(kept, provider)
+		}
+	}
+	if len(kept) == len(providers) {
+		return &NotFoundError{Message: "No provider has that name"}
+	}
+	return s.UserConfigStore.SaveProviders(kept)
 }

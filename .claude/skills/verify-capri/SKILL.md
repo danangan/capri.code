@@ -1,6 +1,6 @@
 ---
 name: verify-capri
-description: Drives the Capri desktop app's real React UI, API, worker and SQLite database in an isolated headless run, and captures evidence. Use to prove that a change to chats, tasks, runs, schedules, settings, the UI or the Go backend works for a user. Doesn't cover the Tauri shell, Lima VMs, `cleanup-sandboxes` or GitHub.
+description: Drives the Capri desktop app's real React UI, API, LLM gateway, worker and SQLite database in an isolated headless run, and captures evidence. Use to prove that a change to chats, tasks, runs, schedules, settings, the UI or the Go backend works for a user. Doesn't cover the Tauri shell, Lima VMs, `cleanup-sandboxes` or GitHub.
 ---
 
 # Verify Capri
@@ -10,7 +10,7 @@ description: Drives the Capri desktop app's real React UI, API, worker and SQLit
 | Real | Replaced or blocked |
 | --- | --- |
 | React UI (Vite, headless Chrome) | Tauri shell and WebView: [tauri-shim.js](scripts/tauri-shim.js), which streams API responses as Tauri's HTTP plugin does |
-| API, token check, worker, chat replies and task runs (the Go backend, built from the checkout) | LLM server: [fake-llm.mjs](scripts/fake-llm.mjs) |
+| API, LLM gateway, token check, worker, chat replies and task runs (the Go backend, built from the checkout) | LLM provider: [fake-llm.mjs](scripts/fake-llm.mjs), seeded as the `verify` provider |
 | Agent loop, calculator tool and API integrations' discovery | GitHub: not set up<br>APIs the agent calls: not set up |
 | SQLite (SQLCipher) and secret encryption | Lima: the stub never asks for a sandbox |
 
@@ -36,9 +36,9 @@ v() { .claude/skills/verify-capri/scripts/verify.mjs --run my-run "$@"; }
 v up
 ```
 
-It builds `backend-go/cmd/capri` and `backend-go/cmd/dbquery` (for `v db`) once, runs `db migrate`, then starts the backend as the API and worker. Never copy the user's database.
+It builds `backend-go/cmd/capri` and `backend-go/cmd/dbquery` (for `v db`) once, runs `db migrate`, then starts the backend as the LLM gateway, API and worker. Never copy the user's database.
 
-It's ready when `v up` prints JSON, usually in under a minute. By then, the database has the stub LLM server's settings, the worker has logged `Worker ready`, and the UI's main navigation is visible. If it fails, it cleans up and prints where the logs are. If `logs/supervisor.log` says `browser has been closed`, Chrome failed to start: run `v down`, then `v up` again.
+It's ready when `v up` prints JSON, usually in under a minute. By then, the database has the stub provider `verify`, whose models are `verify/verify-model` and `verify/verify-model-2`, the worker has logged `Worker ready`, and the UI's main navigation is visible. If it fails, it cleans up and prints where the logs are. If `logs/supervisor.log` says `browser has been closed`, Chrome failed to start: run `v down`, then `v up` again.
 
 To stop it, see [Cleanup](#cleanup).
 
@@ -48,7 +48,7 @@ To stop it, see [Cleanup](#cleanup).
 v doctor
 ```
 
-Run it after launch, before capturing final evidence, and whenever something looks wrong. It only reads, and exits with 1 if a check fails. It checks the processes, API port, checkout or built Go binary, token and source.
+Run it after launch, before capturing final evidence, and whenever something looks wrong. It only reads, and exits with 1 if a check fails. It checks the processes, API port, checkout or built Go binary, token, source and the gateway's endpoint file.
 
 If `source is unchanged since launch` fails, someone edited `backend-go/cmd`, `backend-go/pkg` or `ui/src`. Run `v down`, then `v up`, and repeat the journey. The API and worker keep their old code.
 

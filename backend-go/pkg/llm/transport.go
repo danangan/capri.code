@@ -102,10 +102,10 @@ func isTransient(err error) bool {
 
 // transientError explains the failure that retries couldn't fix.
 func transientError(err error) error {
-	if !isTransient(err) || strings.HasPrefix(err.Error(), "the connection to the LLM server failed") {
+	if !isTransient(err) || strings.HasPrefix(err.Error(), "the connection to the LLM gateway failed") {
 		return err
 	}
-	return fmt.Errorf("the connection to the LLM server failed: %w", err)
+	return fmt.Errorf("the connection to the LLM gateway failed: %w", err)
 }
 
 // wait sleeps for delay, or returns the context's error if it ends first.

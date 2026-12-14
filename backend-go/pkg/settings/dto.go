@@ -10,16 +10,6 @@ const (
 	MaxMaxConcurrentRuns     = 10
 )
 
-type LLMConfig struct {
-	APIURL string `json:"api_url"`
-	APIKey string `json:"api_key"`
-}
-
-type LLMConfigUpdate struct {
-	APIURL string  `json:"api_url"`
-	APIKey *string `json:"api_key"`
-}
-
 type GitHubConfig struct {
 	APIToken string `json:"api_token"`
 	// SignatureIDs puts the task, run or chat id lines in a pull request signature. It is
@@ -56,7 +46,7 @@ type WorkerConfig struct {
 }
 
 type UserConfig struct {
-	LLM         *LLMConfig        `json:"llm"`
+	Providers   []LLMProvider     `json:"providers"`
 	GitHub      *GitHubConfig     `json:"github"`
 	Sandbox     SandboxConfig     `json:"sandbox"`
 	Agent       AgentConfig       `json:"agent"`
@@ -67,10 +57,11 @@ type UserConfig struct {
 
 func DefaultUserConfig() UserConfig {
 	return UserConfig{
-		Sandbox: SandboxConfig{Enabled: true},
-		Agent:   AgentConfig{ContextWindows: map[string]int{}},
-		Worker:  WorkerConfig{MaxConcurrentRuns: DefaultMaxConcurrentRuns},
-		Updater: UpdaterConfig{Enabled: true},
+		Providers: []LLMProvider{},
+		Sandbox:   SandboxConfig{Enabled: true},
+		Agent:     AgentConfig{ContextWindows: map[string]int{}},
+		Worker:    WorkerConfig{MaxConcurrentRuns: DefaultMaxConcurrentRuns},
+		Updater:   UpdaterConfig{Enabled: true},
 	}
 }
 

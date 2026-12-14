@@ -13,12 +13,22 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
+export interface SelectOption {
+  value: string
+  /** Shown when the option is selected */
+  label: string
+  /** Shown in the list, when it differs from the selected label */
+  itemLabel?: string
+  /** Options with the same group share a heading, in the order they first appear */
+  group?: string
+}
+
 interface Props {
   id: string
   label: string
   value: string
   onChange: (value: string) => void
-  options: { value: string; label: string }[]
+  options: SelectOption[]
   placeholder: string
   searchPlaceholder: string
   error: string | null
@@ -48,6 +58,12 @@ export function RemoteSelect({
 }: Props) {
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
+  const groups = new Map<string | undefined, SelectOption[]>()
+  for (const option of options) {
+    const group = groups.get(option.group)
+    if (group) group.push(option)
+    else groups.set(option.group, [option])
+  }
 
   return (
     <div className={cn('grid min-w-0', compact ? 'gap-1' : 'gap-2')}>
@@ -83,21 +99,23 @@ export function RemoteSelect({
             <CommandInput placeholder={searchPlaceholder} />
             <CommandList>
               <CommandEmpty>No matches.</CommandEmpty>
-              <CommandGroup>
-                {options.map((option) => (
-                  <CommandItem
-                    key={option.value}
-                    value={option.value}
-                    data-checked={option.value === value}
-                    onSelect={() => {
-                      onChange(option.value)
-                      setOpen(false)
-                    }}
-                  >
-                    <span className="min-w-0 break-all">{option.label}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+              {[...groups].map(([heading, items]) => (
+                <CommandGroup key={heading ?? ''} heading={heading}>
+                  {items.map((option) => (
+                    <CommandItem
+                      key={option.value}
+                      value={option.value}
+                      data-checked={option.value === value}
+                      onSelect={() => {
+                        onChange(option.value)
+                        setOpen(false)
+                      }}
+                    >
+                      <span className="min-w-0 break-all">{option.itemLabel ?? option.label}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
             </CommandList>
           </Command>
         </PopoverContent>

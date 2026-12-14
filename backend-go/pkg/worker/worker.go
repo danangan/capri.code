@@ -269,12 +269,12 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	if err != nil {
 		return nil, err
 	}
-	llmConfig, err := userConfigStore.GetLLM()
+	endpoint, err := llm.LoadEndpoint(path)
 	if err != nil {
 		return nil, err
 	}
 	contextWindow := llm.NewContextWindowResolver(
-		userConfigStore.GetLLM,
+		func() (llm.Endpoint, error) { return endpoint, nil },
 		func() map[string]int { return userConfigStore.Get().Agent.ContextWindows },
 	).Get(*run.Model)
 	sandboxProvider, err := sandbox.CreateSandboxProvider(userConfigStore)
@@ -310,7 +310,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	if err != nil {
 		return nil, err
 	}
-	chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, *run.Model)
+	chatModel := llm.NewOpenAIChat(endpoint.URL, endpoint.Token, *run.Model)
 	agentTools := tools.CreateTaskTools(
 		chatModel, contextWindow, integrations, skillList, secretMetas,
 		&tasks.RunContextTools{TaskService: w.TaskService, RunID: run.ID},
@@ -319,7 +319,7 @@ func (w *Worker) createAgent(run *tasks.RunDTO) (*agent.TaskAgent, error) {
 	gitHelper := git.NewGitHubHelper(userConfigStore.GetGitHub, w.Config.GitHubAuthorName, w.Config.GitHubAuthorEmail)
 	return agent.NewTaskAgent(
 		// The run's ID is the sandbox's, since each run needs an empty folder and its own VM
-		run.TaskID, run.ID, *run.Model, run.Repos, run.Instruction, llmConfig, contextWindow,
+		run.TaskID, run.ID, *run.Model, run.Repos, run.Instruction, endpoint, contextWindow,
 		gitHelper, sandboxProvider, run.SystemPrompt, w.Config.Debug,
 		"https://github.com", "https://api.github.com", integrations, skillList,
 		run.History, agentTools, secrets, secretMetas, userConfigStore.SignatureIDs(),

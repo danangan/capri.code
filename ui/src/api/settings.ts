@@ -1,9 +1,12 @@
 import { request } from './client'
 
 export interface ModelList {
-  /** null when the LLM server can't be used */
+  /** null when no provider can be used */
   default: string | null
+  /** "provider/model" ids, in the providers' order */
   models: string[]
+  /** Why a provider's models are missing, by its name */
+  provider_errors: Record<string, string>
   error: string | null
   problem: 'not_configured' | 'unreachable' | null
 }
@@ -14,8 +17,19 @@ export interface Repository {
 }
 
 // The API never returns the saved API key
-export interface LLMConfig {
+export interface Provider {
+  name: string
   api_url: string
+}
+
+export interface ProviderCreate extends Provider {
+  api_key: string
+}
+
+export interface ProviderUpdate {
+  api_url: string
+  /** Keeps the saved key when omitted and the URL is unchanged */
+  api_key?: string
 }
 
 // Present once a token is saved, which the API never returns
@@ -40,14 +54,14 @@ export interface UpdaterConfig {
 }
 
 export interface AgentConfig {
-  /** Preselected for new chats and tasks while the LLM server lists it */
+  /** Preselected for new chats and tasks while a provider lists it */
   default_model: string | null
-  /** Tokens, by model ID. Takes the place of what the LLM server reports. */
+  /** Tokens, by model ID. Takes the place of what the provider reports. */
   context_windows: Record<string, number>
 }
 
 export interface WorkerConfig {
-  /** How many task runs happen at once, from 1 to 5 */
+  /** How many task runs happen at once, from 1 to 10 */
   max_concurrent_runs: number
 }
 
@@ -57,14 +71,14 @@ export interface QuitWarningConfig {
 }
 
 export interface ContextWindows {
-  /** What the LLM server reports, in tokens. The key "*" applies to every model. */
+  /** What the providers report, in tokens. The key "*" applies to every model. */
   detected: Record<string, number>
   /** For a model with neither a setting nor a reported window */
   default: number
 }
 
 export interface UserConfig {
-  llm: LLMConfig | null
+  providers: Provider[]
   github: GitHubConfig | null
   sandbox: SandboxConfig
   agent: AgentConfig
@@ -75,8 +89,17 @@ export interface UserConfig {
 
 export const getConfig = () => request<UserConfig>('/config')
 
-export const updateLLMConfig = (config: LLMConfig & { api_key?: string }) =>
-  request<void>('/config/llm', { method: 'PUT', body: JSON.stringify(config) })
+export const createProvider = (provider: ProviderCreate) =>
+  request<void>('/config/providers', { method: 'POST', body: JSON.stringify(provider) })
+
+export const updateProvider = (name: string, provider: ProviderUpdate) =>
+  request<void>(`/config/providers/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    body: JSON.stringify(provider),
+  })
+
+export const deleteProvider = (name: string) =>
+  request<void>(`/config/providers/${encodeURIComponent(name)}`, { method: 'DELETE' })
 
 export const updateGitHubConfig = (config: GitHubConfigUpdate) =>
   request<void>('/config/github', { method: 'PUT', body: JSON.stringify(config) })

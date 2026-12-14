@@ -8,6 +8,7 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/api"
 	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/llm_gateway"
 	"github.com/danangan/capri/backend-go/pkg/logging"
 	"github.com/danangan/capri/backend-go/pkg/sandbox"
 	"github.com/danangan/capri/backend-go/pkg/worker"
@@ -24,6 +25,8 @@ func run() int {
 	switch command {
 	case "api start":
 		return api.Run()
+	case "llm-gateway start":
+		return llm_gateway.Run()
 	case "worker start":
 		return worker.Run()
 	case "cleanup-worker start":
@@ -34,7 +37,7 @@ func run() int {
 	if len(args) > 0 && args[0] == "cleanup-sandboxes" {
 		return cleanupSandboxes(args[1:])
 	}
-	fmt.Fprintln(os.Stderr, "usage: capri api start | worker start | cleanup-worker start | db migrate | cleanup-sandboxes [--hours N] [--delete]")
+	fmt.Fprintln(os.Stderr, "usage: capri api start | llm-gateway start | worker start | cleanup-worker start | db migrate | cleanup-sandboxes [--hours N] [--delete]")
 	return 2
 }
 

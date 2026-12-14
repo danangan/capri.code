@@ -363,16 +363,20 @@ async function main() {
   migrate(env)
   // As the app does. The worker doesn't get it.
   writeFileSync(paths.token, randomBytes(32).toString('hex'), { mode: 0o600 })
+  // The API and worker reach the providers through it, so it goes first
+  startBackend('llm-gateway', env)
+  const endpoint = path.join(path.dirname(paths.db), 'llm-gateway.json')
+  await waitFor('The LLM gateway', async () => existsSync(endpoint))
   startBackend('api', { ...env, CAPRI_API_TOKEN: readToken() })
   // Only this API can accept this run's new token
   await waitFor('The API', async () => (await callApi(apiUrl, 'GET', '/config')).status === 200)
   const seeded = await callApi(
     apiUrl,
-    'PUT',
-    '/config/llm',
-    JSON.stringify({ api_url: llmUrl, api_key: 'verify-key' }),
+    'POST',
+    '/config/providers',
+    JSON.stringify({ name: 'verify', api_url: llmUrl, api_key: 'verify-key' }),
   )
-  if (seeded.status !== 204) throw new Error(`Could not save the LLM server: ${seeded.body}`)
+  if (seeded.status !== 201) throw new Error(`Could not save the LLM provider: ${seeded.body}`)
 
   startBackend('worker', env)
   await waitFor('The worker', async () => workerReadyCount() > 0)

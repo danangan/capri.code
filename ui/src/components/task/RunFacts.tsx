@@ -2,7 +2,7 @@ import type { Run } from '@/api'
 import { formatDuration } from '@/lib/duration'
 import { formatTokens } from '@/lib/tokens'
 
-/** What the LLM server reported, if anything. A run it didn't report usage for has none. */
+/** What the LLM provider reported, if anything. A run it didn't report usage for has none. */
 function tokenUsage(run: Run): string | null {
   if (run.input_tokens === 0 && run.output_tokens === 0) return null
   const percent = run.context_window > 0 ? Math.round((run.context_tokens / run.context_window) * 100) : null

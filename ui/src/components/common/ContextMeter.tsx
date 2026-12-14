@@ -4,7 +4,7 @@ import { formatTokens, SUMMARIZE_AT } from '@/lib/tokens'
 import { cn } from '@/lib/utils'
 
 interface Props {
-  /** The conversation's size at the last model call. 0 if the LLM server didn't report it. */
+  /** The conversation's size at the last model call. 0 if the LLM provider didn't report it. */
   contextTokens: number
   contextWindow: number
   inputTokens: number
@@ -50,7 +50,7 @@ export function ContextMeter({ contextTokens, contextWindow, inputTokens, output
             {contextTokens.toLocaleString()} of {contextWindow.toLocaleString()} tokens ({percent}%)
           </p>
         ) : (
-          <p className="text-muted-foreground">Not known yet. It shows after the next reply, if the LLM server reports usage.</p>
+          <p className="text-muted-foreground">Not known yet. It shows after the next reply, if the LLM provider reports usage.</p>
         )}
         <p className="text-muted-foreground text-xs">
           Older messages are summarized once the conversation passes {SUMMARIZE_AT * 100}% of the window.

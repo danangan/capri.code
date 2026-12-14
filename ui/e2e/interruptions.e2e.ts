@@ -3,7 +3,7 @@ import { expect, openRow, setUpApp, test, text } from './support/test'
 setUpApp()
 
 test('starts a long run', async ({ page, app }) => {
-  const res = await app.api('POST', '/tasks', { title: 'Slow job', instruction: 'Do it [slow]', repos: [], model: 'verify-model' })
+  const res = await app.api('POST', '/tasks', { title: 'Slow job', instruction: 'Do it [slow]', repos: [], model: 'verify/verify-model' })
   expect(res.status, JSON.stringify(res.body)).toBeLessThan(300)
   await page.getByRole('link', { name: 'All tasks', exact: true }).click()
   await openRow(page, 'Slow job')

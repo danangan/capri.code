@@ -15,43 +15,47 @@ flowchart TB
   UI -->|"HTTP, bearer token"| API["Go API, free port"]
   Shell -->|"sidecar"| API
   Shell -->|"launchd agent"| Worker
+  Shell -->|"launchd agent"| Gateway["LLM gateway"]
 
   API --> DB[(SQLite)]
   Worker --> DB
+  API --> Gateway
+  Worker --> Gateway
   API -->|"chat replies"| Agent["Agent loop"]
   Worker -->|"task runs"| Agent
   Agent --> Sandbox["Sandbox provider"]
   Sandbox --> Lima["Lima VM"]
   Sandbox --> Folder["Workspace folder"]
-  Agent --> LLM["OpenAI-compatible LLM"]
+  Gateway -->|"provider key"| LLM["OpenAI-compatible providers"]
   Agent --> GitHub["GitHub REST API"]
 ```
 
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | React UI | [ui/src](../ui/src) | Tasks, chats, history, settings, skills, API integrations. Talks to the API through Tauri's HTTP plugin. Opens the task, run or chat a `capri://` link names, or the same page from a hash, treating both as untrusted text: a malformed percent-escape in either gets the unknown-link dialog or the fallback route rather than a throw ([deepLink.ts](../ui/src/lib/deepLink.ts), [useHashRoute.ts](../ui/src/hooks/useHashRoute.ts)). |
-| Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Registers the `capri` URL scheme, and passes the link the app was opened with, or is asked to open, to the UI. Runs `db migrate`, then the API as a sidecar while the app is open, and installs the worker and cleanup worker as launchd agents while the app is open. On quit, asks the UI to warn first while something is running, then sends them all SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
+| Tauri shell | [ui/src-tauri/src](../ui/src-tauri/src) | Registers the `capri` URL scheme, and passes the link the app was opened with, or is asked to open, to the UI. Runs `db migrate`, then the API as a sidecar while the app is open, and installs the LLM gateway, worker and cleanup worker as launchd agents while the app is open. On quit, asks the UI to warn first while something is running, then sends them all SIGTERM and waits for them to exit. Creates the API token and owns the log files. |
 | API | [pkg/api](../backend-go/pkg/api) | HTTP server on `127.0.0.1`, at a free port the Rust shell chooses each launch and gives the UI with `api_url`. Its routers, in [pkg/api/router](../backend-go/pkg/api/router), are token-authenticated CRUD for tasks, runs, chats, settings, API integrations, secrets and skills, plus the read-only token usage and `/status`, which says whether work is in progress, over the services each domain package exposes. Chat replies stream in the request ([chats/service.go](../backend-go/pkg/chats/service.go)). |
 | Worker | [pkg/worker](../backend-go/pkg/worker) | Does due or pending task runs, as many at once as the user sets (1 to 10). Continues interrupted runs first, after stopping their sandboxes. `CleanupWorker` deletes the VMs of finished work once it has gone unused for 24 hours. |
-| Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) run by [langchaingo](https://github.com/tmc/langchaingo)'s agent executor, with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. Both prompts end with the signature that goes on the pull requests they open ([pr_signature.go](../backend-go/pkg/agent/pr_signature.go)). It calls OpenAI-compatible APIs through langchaingo's OpenAI client, which keeps the app's headers, retries and error messages ([openai.go](../backend-go/pkg/llm/openai.go)). |
+| LLM gateway | [pkg/llm_gateway](../backend-go/pkg/llm_gateway) | The only process that reads provider keys. Serves OpenAI-compatible `/v1/*` on `127.0.0.1` for the API and worker: resolves the provider from `provider/model`, rewrites the model to the upstream id, adds the provider's key and proxies the reply unbuffered. Lists every provider's models with prefixed ids and context windows, and forwards `X-Capri-Session` as `x-opencode-session` to OpenCode providers. Reads `llm-gateway.json` on startup and writes it back with its URL and token ([llm/gateway.go](../backend-go/pkg/llm/gateway.go)). |
+| Agent | [pkg/agent](../backend-go/pkg/agent) | `ChatAgent` (fixed chat prompt) and `TaskAgent` (default or user instructions) on a shared tool-calling loop ([base.go](../backend-go/pkg/agent/base.go)) run by [langchaingo](https://github.com/tmc/langchaingo)'s agent executor, with tools, prompts, output limits, secret redaction, summarization and the sandbox lifecycle. Both prompts end with the signature that goes on the pull requests they open ([pr_signature.go](../backend-go/pkg/agent/pr_signature.go)). It calls OpenAI-compatible APIs through the LLM gateway, via langchaingo's OpenAI client, which keeps the app's headers, retries and error messages ([openai.go](../backend-go/pkg/llm/openai.go)). |
 | Database | [pkg/db](../backend-go/pkg/db) | Store base and engine, schema versions and upgrades, app-generated data (encryption salt). |
 | Sandbox | [pkg/sandbox](../backend-go/pkg/sandbox) | Chooses and implements command isolation: Lima VM or a bare workspace folder. |
 | Git/GitHub | [pkg/git](../backend-go/pkg/git) | Personal access token authentication, REST calls, git credential injection, and a push guard. |
-| Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM, GitHub, sandbox, agent, worker, updater, quit warning. Secrets encrypted at rest. |
+| Settings | [pkg/settings](../backend-go/pkg/settings) | Single-row user config: LLM providers, GitHub, sandbox, agent, worker, updater, quit warning. Secrets encrypted at rest. |
 | API integrations | [pkg/api_integration](../backend-go/pkg/api_integration) | APIs the agent calls with `curl` in the sandbox: name, description, base URL and an encrypted bearer token. Tools in [agent/tools/api_integration.go](../backend-go/pkg/agent/tools/api_integration.go). |
 | Secrets | [pkg/agent_secret](../backend-go/pkg/agent_secret) | Values saved under `Settings → Secrets`, each named like an environment variable, with an encrypted value. `Environment()` is what the sandbox's commands find, and the system prompt names each without its value. |
 | Usage | [pkg/usage](../backend-go/pkg/usage) | Sums the `input_tokens` and `output_tokens` of `runs` and `chats` per UTC day for the Usage page's chart, and over all of them for its total. A day with no use is zero. A run counts on the day it started and a chat on the day it was created; its tokens are added as its replies go. |
 | Skills | [pkg/skills](../backend-go/pkg/skills) | Indexes the `SKILL.md` files in folders the user picks. The agent lists, searches and reads them with `list_all_skills`, `find_skills` and `load_skills`. |
 | Security | [pkg/security](../backend-go/pkg/security) | AES-GCM secret encryption, secret redaction, private file permissions. |
-| Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `worker start`, `cleanup-worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent. |
+| Entry point | [main.go](../backend-go/cmd/capri/run.go) | `api start`, `llm-gateway start`, `worker start`, `cleanup-worker start`, `db migrate` and `cleanup-sandboxes`. The worker ([worker.go](../backend-go/pkg/worker/worker.go)) and `ChatService` build each agent against the gateway. |
 
 ### Data namespace
 
-Everything Capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API and the worker's and cleanup worker's launchd agents ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `worker.log`, `cleanup-worker.log` and `migrate.log` to `<root>/logs`, and the dev agents' launchd labels end in `-dev` so they can't replace the installed app's.
+Everything Capri stores lives under one root, `DataDir` in [config.go](../backend-go/pkg/config/config.go): `~/.capri` for the installed app, `~/.capri-dev` for `tauri dev`. The Rust shell passes it as `CAPRI_DATA_DIR` to `db migrate`, the API, and the gateway, worker and cleanup-worker launchd agents ([utils.rs](../ui/src-tauri/src/sidecar/utils.rs)). The database, sandbox workspaces, VM names and the base-VM lock derive from it, so dev and prod never share data or clean up each other's VMs. The shell writes `api.log`, `llm-gateway.log`, `worker.log`, `cleanup-worker.log` and `migrate.log` to `<root>/logs`, and the dev agents' launchd labels end in `-dev` so they can't replace the installed app's. The gateway's endpoint and token are in `llm-gateway.json` next to the database, written by the gateway and read by the API and worker ([llm/gateway.go](../backend-go/pkg/llm/gateway.go)).
 
 ### Process and concurrency model
 
-- The API and worker are separate processes sharing one SQLite file.
+- The API, LLM gateway and worker are separate processes sharing one SQLite file. The gateway reads the settings row on every request, so a provider change applies without a restart.
 - One worker at a time, enforced by an `flock` on `capri-go.worker.lock` next to the database ([process_lock.go](../backend-go/pkg/worker/process_lock.go)). The cleanup worker has its own lock, `capri-go.cleanup.lock`.
 - Task runs at once, up to `Settings → General`'s **Tasks at once**, from 1 to 10 (`worker.max_concurrent_runs`). Chat replies run at the same time as them and as each other, each with its own VM.
 - The worker starts another run as soon as one ends, until it reaches the limit, and scans every 60 seconds when there's nothing to start. Due scheduled tasks go before one-time tasks, and a run is never interrupted by another. The limit is read for each run, so a change applies to the next one.
@@ -69,13 +73,14 @@ All routes except `/healthz` require `Authorization: Bearer <token>`. The Rust s
 | `/tasks` | create, list, get, update, delete, bulk delete, retry, cancel, runs, and lazy token totals for one task |
 | `/runs` | a run for its own page, and a page of its logs for the logs page (with optional text search), and its newest log for the activity tab |
 | `/chats` | create, list, get, rename, change model, change repos, send message, cancel, bulk delete, delete |
-| `/config` | get, update LLM, GitHub, sandbox |
+| `/config` | get the public settings, update GitHub, sandbox, agent, worker, updater and quit warning |
+| `/config/providers` | add, change and delete an LLM provider. `GET /config` returns each provider's name and API URL, never its key |
 | `/api-integrations` | list, create, delete |
 | `/secrets` | list, create, change, delete |
 | `/skills` | list |
 | `/skill-folders` | list, add (and index), remove, rescan all |
 | `/usage` | the tokens each day for the last 7, 14 or 30 days, and the total used so far |
-| `/models`, `/repos` | LLM model list, GitHub repository list |
+| `/models`, `/repos` | `provider/model` ids for every provider, with `provider_errors` and a `problem` of `not_configured` or `unreachable`, and the GitHub repository list |
 
 Errors are `{"detail": "..."}`, as FastAPI wrote them. Validation, not-found and conflict failures keep their own status and message. An unexpected failure is answered by `WriteInternalError` ([router.go](../backend-go/pkg/api/router/router.go)) with a generic `Internal server error` and the error, method and path in the log, so a response never echoes a path, a query or a driver's message; a handler that maps a known error calls it only in its default case.
 
@@ -114,7 +119,7 @@ Standalone tables: `user_config`, `api_integrations`, `skill_folders`, `skills`,
 | `system_prompt` | Replaces the default task instructions; `NULL` keeps the default. |
 | `repo`, `repos` | `repos` is a JSON array; `repo` is the first one, kept for compatibility. |
 | `base_branch` | `NULL` without a repo. |
-| `model` | `NULL` means the LLM server's default at run time. |
+| `model` | `provider/model`. `NULL` means the first model `GET /models` lists at run time. |
 | `timeout_minutes` | Default 15, max 720. |
 | `queued` | 1 when a one-time or retry run is waiting. |
 | `schedule`, `timezone`, `next_run_at` | Cron, IANA zone, and the next due time. `NULL` schedule means one-time. A scheduled task always has a zone: a request that sends none, or an empty string, stores `UTC`. |
@@ -147,7 +152,7 @@ One row per log entry, `{id, run_id, log JSON}`. `id` is the `INTEGER PRIMARY KE
 
 ### user_config
 
-A single row (`id = 1`) holding JSON for `llm`, `github`, `sandbox`, and `agent` (the default model). Secret fields (`llm.api_key`, `github.api_token`) are encrypted with AES-GCM. If a secret can't be decrypted, or a section no longer validates (such as a saved GitHub App), that whole section is dropped from the returned config so the user can re-enter it.
+A single row (`id = 1`) holding JSON for `llm_providers` (a list of `{name, api_url, api_key}`), `github`, `sandbox`, `agent` (the default model and context windows), `worker`, `updater` and `quit_warning`. Secret fields (`llm_providers[].api_key`, `github.api_token`) are encrypted with AES-GCM. A provider whose key can't be decrypted, or whose name or URL is invalid, is dropped on read so the user can enter it again; the other sections follow the same rule when they no longer validate.
 
 The encryption key is derived from a random salt in `system_data` plus `capri-go.key` next to the database. Losing the salt makes existing secrets unrecoverable. Losing the key file makes the whole database unrecoverable.
 

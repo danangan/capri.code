@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 )
@@ -59,15 +60,16 @@ func slowLLM(hold time.Duration) (*httptest.Server, func() int) {
 // startWorker makes the app's database and the tasks a test runs, then starts the worker.
 func startWorker(t *testing.T, runs int, limit int) (*Worker, *tasks.TaskService, func() int) {
 	t.Helper()
-	llm, most := slowLLM(300 * time.Millisecond)
-	t.Cleanup(llm.Close)
+	server, most := slowLLM(300 * time.Millisecond)
+	t.Cleanup(server.Close)
 
 	path := filepath.Join(t.TempDir(), "worker", "test.db")
 	userConfigStore, err := settings.OpenUserConfigStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := userConfigStore.SaveLLM(settings.LLMConfig{APIURL: llm.URL + "/v1", APIKey: "sk-test"}); err != nil {
+	// The stub stands in for the gateway, which passes requests on unchanged
+	if err := llm.SaveEndpoint(path, llm.Endpoint{URL: server.URL + "/v1", Token: "sk-test"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := userConfigStore.SaveSandbox(settings.SandboxConfig{Enabled: false}); err != nil {

@@ -21,9 +21,15 @@ describe('LlmGate', () => {
   })
 
   it('passes model refresh errors to children while keeping loaded models', async () => {
-    getConfig.mockResolvedValue({ llm: { url: 'http://localhost:11434/v1', model: 'm1' } })
+    getConfig.mockResolvedValue({ providers: [{ name: 'local', api_url: 'http://localhost:11434/v1' }] })
     listModels
-      .mockResolvedValueOnce({ default: 'm1', models: ['m1', 'm2'], problem: null, error: null })
+      .mockResolvedValueOnce({
+        default: 'local/m1',
+        models: ['local/m1', 'local/m2'],
+        provider_errors: {},
+        problem: null,
+        error: null,
+      })
       .mockRejectedValueOnce(new Error('network down'))
 
     const child = vi.fn((models, refresh, modelsError) => (

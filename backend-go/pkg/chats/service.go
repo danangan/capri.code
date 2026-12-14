@@ -3,6 +3,7 @@ package chats
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -68,7 +69,9 @@ type ChatService struct {
 	// without it.
 	TaskService      *tasks.TaskService
 	GetContextWindow func(string) int
-	Debug            bool
+	// GetEndpoint is the LLM gateway the agents call
+	GetEndpoint func() (llm.Endpoint, error)
+	Debug       bool
 
 	lock    sync.Mutex
 	busy    map[string]bool
@@ -460,12 +463,15 @@ func (s *ChatService) cancelConfirmation(id string) {
 }
 
 func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, error) {
-	llmConfig, err := s.UserConfigStore.GetLLM()
+	if s.GetEndpoint == nil {
+		return nil, errors.New("the chat service has no LLM gateway")
+	}
+	endpoint, err := s.GetEndpoint()
 	if err != nil {
 		return nil, err
 	}
 	contextWindow := s.GetContextWindow(chatContext.Model)
-	checksum := checksum(chatContext, llmConfig, contextWindow, s.UserConfigStore.SignatureIDs())
+	checksum := checksum(chatContext, endpoint, contextWindow, s.UserConfigStore.SignatureIDs())
 
 	var expired []*agent.ChatAgent
 	var cached *CachedAgent
@@ -501,7 +507,7 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		if err != nil {
 			return nil, err
 		}
-		chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, chatContext.Model)
+		chatModel := llm.NewOpenAIChat(endpoint.URL, endpoint.Token, chatContext.Model)
 		repos := chatContext.Repos
 		if len(repos) == 0 && chatContext.Repo != nil {
 			repos = []string{*chatContext.Repo}
@@ -515,7 +521,7 @@ func (s *ChatService) getAgent(chatContext *ChatContext) (*agent.ChatAgent, erro
 		agentTools := tools.CreateChatTools(chatModel, contextWindow, integrations, skillList, secretMetas, taskTools, taskDiscovery)
 		chatAgent := agent.NewChatAgent(
 			chatContext.ChatID, repos, chatContext.BaseBranch, chatContext.Model,
-			agent.ChatAgentConfig{ContextWindow: contextWindow, APIURL: llmConfig.APIURL, APIKey: llmConfig.APIKey, Debug: s.Debug},
+			agent.ChatAgentConfig{ContextWindow: contextWindow, Endpoint: endpoint, Debug: s.Debug},
 			s.GitHelper, sandboxProvider, agentTools, integrations, skillList,
 			"https://github.com", "https://api.github.com", secrets, secretMetas,
 			s.UserConfigStore.SignatureIDs(),
@@ -693,9 +699,9 @@ func (s *ChatService) popAgentLocked(chatID string) []*agent.ChatAgent {
 	return nil
 }
 
-func checksum(chatContext *ChatContext, llmConfig settings.LLMConfig, contextWindow int, signatureIDs bool) string {
-	keyHash := fmt.Sprintf("%x", sha256.Sum256([]byte(llmConfig.APIKey)))
-	parts := []string{chatContext.ChatID, chatContext.Model, llmConfig.APIURL, keyHash}
+func checksum(chatContext *ChatContext, endpoint llm.Endpoint, contextWindow int, signatureIDs bool) string {
+	tokenHash := fmt.Sprintf("%x", sha256.Sum256([]byte(endpoint.Token)))
+	parts := []string{chatContext.ChatID, chatContext.Model, endpoint.URL, tokenHash}
 	parts = append(parts, chatContext.Repos...)
 	if chatContext.BaseBranch != nil {
 		parts = append(parts, *chatContext.BaseBranch)
