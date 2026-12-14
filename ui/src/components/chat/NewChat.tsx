@@ -50,7 +50,6 @@ export function NewChat({ models, refreshModels, modelsError = null, onCreated }
               label="Repositories (optional)"
               value={repos}
               onChange={setRepos}
-              // One line under the controls: this, or what's needed before a repository can be chosen
               hint="Choose a repository to let the agent work on it. It only pushes or opens pull requests when you ask."
             />
             <ModelSelect

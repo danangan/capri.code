@@ -1,6 +1,7 @@
 import { ChevronDown, FolderGit2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { listRepos, type Repository } from '@/api'
+import { InfoHint } from './InfoHint'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -25,7 +26,7 @@ interface Props {
   compact?: boolean
   /** Disables the control while a change is being saved. */
   disabled?: boolean
-  /** Shown under it while repositories can be chosen, in place of the GitHub messages. */
+  /** Behind an (i) beside it while repositories can be chosen, in place of the GitHub messages. */
   hint?: ReactNode
 }
 
@@ -87,58 +88,61 @@ export function RepoMultiSelect({
       <Label htmlFor="repos" className={cn(compact && 'sr-only')}>
         {label}
       </Label>
-      <Popover open={open} onOpenChange={changeOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id="repos"
-            type="button"
-            variant={compact ? 'ghost' : 'outline'}
-            size={compact ? 'sm' : 'default'}
-            role="combobox"
-            aria-expanded={open}
-            disabled={empty || disabled}
-            aria-busy={disabled || undefined}
-            title={value.length > 1 ? value.map((r) => r.full_name).join('\n') : undefined}
-            className={cn(
-              'min-w-0 justify-between font-normal',
-              compact ? 'text-muted-foreground max-w-64 justify-self-start' : 'border-control w-full',
-              value.length === 0 && 'text-muted-foreground',
-            )}
+      <div className="flex min-w-0 items-center gap-0.5">
+        <Popover open={open} onOpenChange={changeOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              id="repos"
+              type="button"
+              variant={compact ? 'ghost' : 'outline'}
+              size={compact ? 'sm' : 'default'}
+              role="combobox"
+              aria-expanded={open}
+              disabled={empty || disabled}
+              aria-busy={disabled || undefined}
+              title={value.length > 1 ? value.map((r) => r.full_name).join('\n') : undefined}
+              className={cn(
+                'min-w-0 justify-between font-normal',
+                compact ? 'text-muted-foreground max-w-64 justify-self-start' : 'border-control w-full',
+                value.length === 0 && 'text-muted-foreground',
+              )}
+            >
+              {compact && <FolderGit2 />}
+              <span className="truncate">{summary}</span>
+              <ChevronDown className="text-muted-foreground" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            className={cn('p-0', compact ? 'w-72' : 'w-(--radix-popover-trigger-width)')}
           >
-            {compact && <FolderGit2 />}
-            <span className="truncate">{summary}</span>
-            <ChevronDown className="text-muted-foreground" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className={cn('p-0', compact ? 'w-72' : 'w-(--radix-popover-trigger-width)')}
-        >
-          <Command filter={matches} label={label}>
-            <CommandInput placeholder="Search repositories…" />
-            <CommandList>
-              <CommandEmpty>No matches.</CommandEmpty>
-              <CommandGroup>
-                {ordered.map((repo) => (
-                  <CommandItem
-                    key={repo.full_name}
-                    value={repo.full_name}
-                    data-checked={selected.has(repo.full_name)}
-                    onSelect={() => toggle(repo)}
-                  >
-                    <Checkbox
-                      checked={selected.has(repo.full_name)}
-                      className="pointer-events-none"
-                      tabIndex={-1}
-                    />
-                    <span className="min-w-0 break-all">{repo.full_name}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+            <Command filter={matches} label={label}>
+              <CommandInput placeholder="Search repositories…" />
+              <CommandList>
+                <CommandEmpty>No matches.</CommandEmpty>
+                <CommandGroup>
+                  {ordered.map((repo) => (
+                    <CommandItem
+                      key={repo.full_name}
+                      value={repo.full_name}
+                      data-checked={selected.has(repo.full_name)}
+                      onSelect={() => toggle(repo)}
+                    >
+                      <Checkbox
+                        checked={selected.has(repo.full_name)}
+                        className="pointer-events-none"
+                        tabIndex={-1}
+                      />
+                      <span className="min-w-0 break-all">{repo.full_name}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+        {hint && !error && !empty && <InfoHint label="About repositories">{hint}</InfoHint>}
+      </div>
       {error && GITHUB_NOT_SET_UP.test(error) ? (
         <p className={cn('text-muted-foreground', compact ? 'px-2.5 text-xs' : 'text-sm')}>
           Connect GitHub to choose repositories. <SettingsLink />
@@ -157,11 +161,7 @@ export function RepoMultiSelect({
             Retry
           </Button>
         </div>
-      ) : (
-        hint && (
-          <p className={cn('text-muted-foreground', compact ? 'px-2.5 text-xs' : 'text-sm')}>{hint}</p>
-        )
-      )}
+      ) : null}
     </div>
   )
 }

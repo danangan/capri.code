@@ -9,10 +9,39 @@ export interface DayUsage {
   /** The same tokens, split by where they were used. */
   task_tokens: number
   chat_tokens: number
+  task_input_tokens: number
+  task_output_tokens: number
+  chat_input_tokens: number
+  chat_output_tokens: number
 }
 
-/** The tokens a day used, which is what the chart's bars are. */
-export const dayTotal = (day: DayUsage) => day.input_tokens + day.output_tokens
+/** Which tokens the page counts: both directions, or only those sent or received. */
+export type TokenKind = 'all' | 'input' | 'output'
+
+export const TOKEN_KINDS: { value: TokenKind; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'input', label: 'Input' },
+  { value: 'output', label: 'Output' },
+]
+
+/** What the page counts, as its headings start. */
+export const TOKEN_KIND_TITLES: Record<TokenKind, string> = {
+  all: 'Tokens',
+  input: 'Input tokens',
+  output: 'Output tokens',
+}
+
+/** A day's tokens of a kind, and how many of them tasks and chats used. */
+export function dayTokens(day: DayUsage, kind: TokenKind) {
+  switch (kind) {
+    case 'input':
+      return { total: day.input_tokens, tasks: day.task_input_tokens, chats: day.chat_input_tokens }
+    case 'output':
+      return { total: day.output_tokens, tasks: day.task_output_tokens, chats: day.chat_output_tokens }
+    default:
+      return { total: day.input_tokens + day.output_tokens, tasks: day.task_tokens, chats: day.chat_tokens }
+  }
+}
 
 export interface Usage {
   /** Oldest first, including the days with no use. */

@@ -60,8 +60,12 @@ func (s *Store) DayTotals(last time.Time, days int) (map[string]DayUsage, error)
 			sum.OutputTokens += day.OutputTokens
 			if source.tasks {
 				sum.TaskTokens += day.TotalTokens()
+				sum.TaskInputTokens += day.InputTokens
+				sum.TaskOutputTokens += day.OutputTokens
 			} else {
 				sum.ChatTokens += day.TotalTokens()
+				sum.ChatInputTokens += day.InputTokens
+				sum.ChatOutputTokens += day.OutputTokens
 			}
 			totals[day.Date] = sum
 		}

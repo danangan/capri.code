@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dayTotal, getUsage, type Usage, type UsageDays, USAGE_DAYS } from '@/api'
+import {
+  dayTokens,
+  getUsage,
+  TOKEN_KIND_TITLES as KIND_TITLES,
+  TOKEN_KINDS,
+  type TokenKind,
+  type Usage,
+  type UsageDays,
+  USAGE_DAYS,
+} from '@/api'
 import { LoadError } from '@/components/common/LoadError'
 import { LoadingDots } from '@/components/common/LoadingDots'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
@@ -59,22 +68,28 @@ function useUsage(days: UsageDays) {
 }
 
 /** The shown range's tokens, which follow the range control, and every token so far. */
-function RangeTotal({ usage }: { usage: Usage }) {
+function RangeTotal({ usage, kind }: { usage: Usage; kind: TokenKind }) {
   const sum = (pick: (day: Usage['days'][number]) => number) =>
     usage.days.reduce((total, day) => total + pick(day), 0)
+  const of = (key: 'total' | 'tasks' | 'chats') => sum((day) => dayTokens(day, kind)[key])
   return (
     <Card>
       <CardHeader>
-        <CardDescription>Tokens used in the last {usage.days.length} days</CardDescription>
-        <CardTitle className="text-3xl tabular-nums">{formatTokens(sum(dayTotal))}</CardTitle>
+        <CardDescription>
+          {KIND_TITLES[kind]} used in the last {usage.days.length} days
+        </CardDescription>
+        <CardTitle className="text-3xl tabular-nums">{formatTokens(of('total'))}</CardTitle>
       </CardHeader>
       <CardContent className="text-muted-foreground grid gap-1 text-sm tabular-nums">
         <p>
-          Tasks {formatTokens(sum((day) => day.task_tokens))} · Chats{' '}
-          {formatTokens(sum((day) => day.chat_tokens))} · {formatTokens(sum((day) => day.input_tokens))}{' '}
-          in · {formatTokens(sum((day) => day.output_tokens))} out
+          Tasks {formatTokens(of('tasks'))} · Chats {formatTokens(of('chats'))}
+          {kind === 'all' &&
+            ` · ${formatTokens(sum((day) => day.input_tokens))} in · ${formatTokens(sum((day) => day.output_tokens))} out`}
         </p>
-        <p>{formatTokens(usage.total_tokens)} since you started using Capri.</p>
+        <p>
+          {formatTokens(usage.total_tokens)} {kind === 'all' ? '' : 'tokens in and out '}since you started using
+          Capri.
+        </p>
       </CardContent>
     </Card>
   )
@@ -82,6 +97,7 @@ function RangeTotal({ usage }: { usage: Usage }) {
 
 export function Usage() {
   const [days, setDays] = useState<UsageDays>(USAGE_DAYS[0].value)
+  const [kind, setKind] = useState<TokenKind>('all')
   const { usage, loading, error, refresh } = useUsage(days)
 
   return (
@@ -97,13 +113,16 @@ export function Usage() {
         )
       }
       actions={
-        <SegmentedControl
-          label="Range"
-          options={USAGE_DAYS}
-          value={days}
-          // The last range's numbers stay on the page until the new range loads
-          onChange={setDays}
-        />
+        <div className="flex flex-wrap gap-2">
+          <SegmentedControl label="Tokens" options={TOKEN_KINDS} value={kind} onChange={setKind} />
+          <SegmentedControl
+            label="Range"
+            options={USAGE_DAYS}
+            value={days}
+            // The last range's numbers stay on the page until the new range loads
+            onChange={setDays}
+          />
+        </div>
       }
     >
       {error && <LoadError onRetry={refresh}>{error}</LoadError>}
@@ -113,13 +132,13 @@ export function Usage() {
           aria-busy={loading}
           className={cn('flex flex-col gap-6 transition-opacity', loading && 'opacity-60')}
         >
-          <RangeTotal usage={usage} />
+          <RangeTotal usage={usage} kind={kind} />
           <Card>
             <CardHeader>
               <CardTitle>Per day</CardTitle>
             </CardHeader>
             <CardContent>
-              <UsageChart days={usage.days} />
+              <UsageChart days={usage.days} kind={kind} />
             </CardContent>
           </Card>
         </div>

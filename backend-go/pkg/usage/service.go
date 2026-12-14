@@ -77,8 +77,8 @@ func (s *UsageService) compute(days int) (Usage, error) {
 }
 
 // cacheVersion changes with Usage's fields, so an update doesn't serve a cached result
-// that lacks them, such as one saved before the days had task_tokens and chat_tokens.
-const cacheVersion = "v2"
+// that lacks them, such as one saved before the days were split into tasks and chats.
+const cacheVersion = "v3"
 
 // key is the cache key for a range, so 7, 14 and 30 days each have their own entry.
 func (s *UsageService) key(days int) string {
