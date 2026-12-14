@@ -38,8 +38,13 @@ export function Steps() {
             <External href="https://lmstudio.ai">LM Studio</External>. Add as many as you like.
             <ul className="mt-3 grid gap-1.5">
               <li>
-                <Ui>Name</Ui>: prefixes its models, as in{' '}
-                <code className="font-mono text-xs">ollama/qwen3</code>.
+                <Ui>Provider</Ui>: <Ui>OpenCode Go</Ui>, <Ui>Anthropic</Ui> or{' '}
+                <Ui>OpenAI-compatible endpoint</Ui> for everything else. Picking one fills in its
+                label and URL for you.
+              </li>
+              <li>
+                <Ui>Label</Ui>: its models are listed under it when you pick a model. Handy if you
+                have two subscriptions from the same provider.
               </li>
               <li>
                 <Ui>API URL</Ui>: the server's base URL, such as{' '}

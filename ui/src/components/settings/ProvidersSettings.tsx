@@ -5,14 +5,19 @@ import {
   deleteProvider,
   updateProvider,
   type Provider,
+  type ProviderType,
 } from '@/api'
 import { DeleteButton } from '@/components/common/DeleteButton'
+import { InfoHint } from '@/components/common/InfoHint'
 import { ErrorAlert } from '@/components/common/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { errorMessage } from '@/lib/errors'
+import { byProviderName } from '@/lib/models'
+import { DEFAULT_PROVIDER_TYPE, PROVIDER_TYPES, providerType, switchProviderType } from '@/lib/providerTypes'
 import { SAVED_SECRET } from './savedSecret'
 import { settingsSectionId } from './SettingsSections'
 
@@ -24,6 +29,7 @@ interface Props {
 interface Draft {
   /** The provider being edited, or null when adding one */
   editing: string | null
+  type: ProviderType
   name: string
   apiUrl: string
   apiKey: string
@@ -38,13 +44,14 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
   function startAdd() {
     setError(null)
     setJustSaved(false)
-    setDraft({ editing: null, name: '', apiUrl: '', apiKey: '' })
+    const suggested = providerType(DEFAULT_PROVIDER_TYPE)
+    setDraft({ editing: null, type: suggested.value, name: suggested.name, apiUrl: suggested.apiUrl, apiKey: '' })
   }
 
   function startEdit(provider: Provider) {
     setError(null)
     setJustSaved(false)
-    setDraft({ editing: provider.name, name: provider.name, apiUrl: provider.api_url, apiKey: '' })
+    setDraft({ editing: provider.name, type: provider.type, name: provider.name, apiUrl: provider.api_url, apiKey: '' })
   }
 
   async function submit(e: FormEvent) {
@@ -57,9 +64,10 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
     setJustSaved(false)
     try {
       if (draft.editing === null) {
-        await createProvider({ name: draft.name.trim(), api_url: apiUrl, api_key: apiKey })
+        await createProvider({ name: draft.name.trim(), type: draft.type, api_url: apiUrl, api_key: apiKey })
       } else {
-        await updateProvider(draft.editing, apiKey ? { api_url: apiUrl, api_key: apiKey } : { api_url: apiUrl })
+        const update = { type: draft.type, api_url: apiUrl }
+        await updateProvider(draft.editing, apiKey ? { ...update, api_key: apiKey } : update)
       }
       setDraft(null)
       setJustSaved(true)
@@ -76,8 +84,8 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
       <CardHeader>
         <CardTitle>LLM providers</CardTitle>
         <CardDescription>
-          The OpenAI-compatible servers the agent can use. Each provider's name prefixes its
-          models, as in <code>anthropic/claude-opus</code>.
+          The LLM servers the agent can use. Their models are listed under each provider's
+          label when you choose a model.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
@@ -97,14 +105,17 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
 
         {providers.length > 0 && (
           <ul className="grid divide-y" aria-label="LLM providers">
-            {providers.map((provider) => (
+            {[...providers].sort((a, b) => byProviderName(a.name, b.name)).map((provider) => (
               <li
                 key={provider.name}
                 aria-label={provider.name}
                 className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
               >
                 <div className="grid min-w-40 flex-1 gap-0.5">
-                  <p className="text-sm font-medium break-words">{provider.name}</p>
+                  <p className="text-sm font-medium break-words">
+                    {provider.name}{' '}
+                    <span className="text-muted-foreground font-normal">· {providerType(provider.type).label}</span>
+                  </p>
                   <p className="text-muted-foreground font-mono text-xs break-all">{provider.api_url}</p>
                 </div>
                 <Button
@@ -131,6 +142,8 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
           </ul>
         )}
 
+        {providers.length > 0 && <hr className="border-border" />}
+
         {draft === null ? (
           <div className="flex items-center gap-3">
             <Button type="button" variant="outline" onClick={startAdd}>
@@ -152,9 +165,38 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
             <h3 className="text-sm font-medium">
               {draft.editing === null ? 'New provider' : `Edit ${draft.editing}`}
             </h3>
+            <div className="grid gap-2">
+              <Label htmlFor="provider-type">Provider</Label>
+              <NativeSelect
+                id="provider-type"
+                value={draft.type}
+                onChange={(e) => {
+                  const next = switchProviderType(draft, e.target.value as ProviderType)
+                  // A saved provider's name can't change, since its models carry it
+                  setDraft({ ...draft, ...next, name: draft.editing ?? next.name })
+                }}
+                containerClassName="w-full sm:w-72"
+                autoFocus
+              >
+                {PROVIDER_TYPES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
             {draft.editing === null && (
               <div className="grid gap-2">
-                <Label htmlFor="provider-name">Name</Label>
+                <div className="flex items-center gap-1">
+                  <Label htmlFor="provider-name">Label</Label>
+                  <InfoHint label="About labels">
+                    <p>
+                      May be useful if you have more than one subscription from the same provider,
+                      such as anthropic-work and anthropic-personal. Models are listed under it. Use
+                      letters, digits, '.', '_' and '-'. It can't be changed later.
+                    </p>
+                  </InfoHint>
+                </div>
                 <Input
                   id="provider-name"
                   value={draft.name}
@@ -162,7 +204,6 @@ export function ProvidersSettings({ providers, onSaved }: Props) {
                   placeholder="my-provider"
                   maxLength={40}
                   autoComplete="off"
-                  autoFocus
                   required
                 />
               </div>

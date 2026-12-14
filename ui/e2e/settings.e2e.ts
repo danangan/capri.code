@@ -5,7 +5,7 @@ import { aria, expect, setUpApp, test, text } from './support/test'
 setUpApp()
 
 interface Config {
-  providers: { name: string; api_url: string }[]
+  providers: { name: string; type: string; api_url: string }[]
   github: { signature_ids: boolean } | null
   sandbox: { enabled: boolean }
   worker: { max_concurrent_runs: number }
@@ -73,19 +73,66 @@ test('saves a new key without showing it', async ({ page, app }) => {
 
 test('adds a provider and deletes it', async ({ page, app }) => {
   await page.getByRole('button', { name: 'Add provider', exact: true }).click()
-  await page.getByLabel('Name', { exact: true }).fill('extra')
+  await page.getByLabel('Label', { exact: true }).fill('extra')
   await page.getByLabel('API URL', { exact: true }).fill(app.llmUrl)
   await page.getByLabel('API key', { exact: true }).fill('extra-key')
   await page.getByRole('button', { name: 'Add provider', exact: true }).click()
   // A 201 without a body shouldn't surface WebKit's json() error
   await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByLabel('Name', { exact: true })).toBeHidden()
+  await expect(page.getByLabel('Label', { exact: true })).toBeHidden()
   await expect.poll(async () => (await config(app)).providers.map((p) => p.name)).toEqual(['verify', 'extra'])
 
   await page.getByRole('button', { name: 'Delete extra', exact: true }).click()
   await expect(text(page, 'Delete extra?')).toBeVisible()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect.poll(async () => (await config(app)).providers.map((p) => p.name)).toEqual(['verify'])
+})
+
+test('suggests a name and URL for the provider type, and sends that type its headers', async ({ page, app }) => {
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'Anthropic' })
+  await expect(page.getByLabel('Label', { exact: true })).toHaveValue('anthropic')
+  await expect(page.getByLabel('API URL', { exact: true })).toHaveValue('https://api.anthropic.com/v1')
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'OpenCode Go' })
+  await expect(page.getByLabel('Label', { exact: true })).toHaveValue('opencode-go')
+  await expect(page.getByLabel('API URL', { exact: true })).toHaveValue('https://opencode.ai/inference/go/v1')
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'Anthropic' })
+
+  // The stub stands in for Anthropic
+  await page.getByLabel('API URL', { exact: true }).fill(app.llmUrl)
+  await page.getByLabel('API key', { exact: true }).fill('claude-key')
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+  await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('· Anthropic')).toBeVisible()
+  await expect
+    .poll(async () => (await config(app)).providers.map(({ name, type }) => ({ name, type })))
+    .toEqual([
+      { name: 'verify', type: 'openai' },
+      { name: 'anthropic', type: 'anthropic' },
+    ])
+
+  expect((await app.api('POST', '/chats', { message: 'Check the headers', model: 'anthropic/verify-model' })).status).toBe(200)
+  const reached = () =>
+    app.llmRequests().find((r) => r.path === '/v1/chat/completions' && r.headers?.['x-api-key'] === 'claude-key')
+  await expect.poll(reached, { timeout: 30_000 }).toBeTruthy()
+  expect(reached()).toMatchObject({ model: 'verify-model', headers: { 'anthropic-version': '2023-06-01' } })
+  expect(reached().auth).toBeUndefined()
+  expect(app.llmRequests().some((r) => r.path === '/v1/models?limit=1000' && r.headers?.['x-api-key'] === 'claude-key')).toBe(true)
+
+  // Changing the type keeps the key, and the gateway uses the new type's headers next time
+  await page.getByRole('button', { name: 'Edit anthropic', exact: true }).click()
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'OpenAI-compatible endpoint' })
+  await expect(page.getByLabel('API URL', { exact: true })).toHaveValue(app.llmUrl)
+  await page.getByRole('button', { name: 'Save provider', exact: true }).click()
+  await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(async () => (await config(app)).providers.find((p) => p.name === 'anthropic')?.type).toBe('openai')
+  expect((await app.api('POST', '/chats', { message: 'Check the new headers', model: 'anthropic/verify-model' })).status).toBe(200)
+  const bearer = () =>
+    app.llmRequests().find((r) => r.path === '/v1/chat/completions' && r.auth === 'Bearer claude-key')
+  await expect.poll(bearer, { timeout: 30_000 }).toBeTruthy()
+  expect(bearer().headers?.['x-api-key']).toBeUndefined()
+
+  expect((await app.api('DELETE', '/config/providers/anthropic')).status).toBe(204)
 })
 
 test('uses the new key', async ({ page, app }) => {

@@ -76,7 +76,10 @@ func (s *SettingsService) UpdateAgent(agent AgentConfig) error {
 
 func (s *SettingsService) AddProvider(provider LLMProvider) error {
 	if !ValidProviderName(provider.Name) {
-		return &SettingsError{Message: "The name can have letters, digits, '.', '_' and '-', up to 40"}
+		return &SettingsError{Message: "The label can have letters, digits, '.', '_' and '-', up to 40"}
+	}
+	if !ValidProviderType(provider.Type) {
+		return &SettingsError{Message: "The type must be openai, anthropic or opencode-go"}
 	}
 	if !ValidAPIURL(provider.APIURL) {
 		return &SettingsError{Message: "The API URL must be an http or https URL"}
@@ -86,13 +89,17 @@ func (s *SettingsService) AddProvider(provider LLMProvider) error {
 	}
 	providers := s.UserConfigStore.GetProviders()
 	if _, exists := FindProvider(providers, provider.Name); exists {
-		return &SettingsError{Message: "A provider already has that name"}
+		return &SettingsError{Message: "A provider already has that label"}
 	}
 	return s.UserConfigStore.SaveProviders(append(providers, provider))
 }
 
 // UpdateProvider keeps the saved key when the update has none and the URL is the same.
+// A new type keeps it too: the key still goes to the same server, in that type's header.
 func (s *SettingsService) UpdateProvider(name string, update LLMProviderUpdate) error {
+	if update.Type != "" && !ValidProviderType(update.Type) {
+		return &SettingsError{Message: "The type must be openai, anthropic or opencode-go"}
+	}
 	if !ValidAPIURL(update.APIURL) {
 		return &SettingsError{Message: "The API URL must be an http or https URL"}
 	}
@@ -109,10 +116,13 @@ func (s *SettingsService) UpdateProvider(name string, update LLMProviderUpdate) 
 			return &SettingsError{Message: "Enter the API key, which is required for a new URL"}
 		}
 		provider.APIURL = update.APIURL
+		if update.Type != "" {
+			provider.Type = update.Type
+		}
 		providers[i] = provider
 		return s.UserConfigStore.SaveProviders(providers)
 	}
-	return &NotFoundError{Message: "No provider has that name"}
+	return &NotFoundError{Message: "No provider has that label"}
 }
 
 func (s *SettingsService) DeleteProvider(name string) error {
@@ -124,7 +134,7 @@ func (s *SettingsService) DeleteProvider(name string) error {
 		}
 	}
 	if len(kept) == len(providers) {
-		return &NotFoundError{Message: "No provider has that name"}
+		return &NotFoundError{Message: "No provider has that label"}
 	}
 	return s.UserConfigStore.SaveProviders(kept)
 }

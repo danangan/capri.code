@@ -9,11 +9,13 @@ import (
 
 type providerCreate struct {
 	Name   string `json:"name"`
+	Type   string `json:"type"`
 	APIURL string `json:"api_url"`
 	APIKey string `json:"api_key"`
 }
 
 type providerUpdate struct {
+	Type   string  `json:"type"`
 	APIURL string  `json:"api_url"`
 	APIKey *string `json:"api_key"`
 }
@@ -28,8 +30,12 @@ func AddProviderRoutes(r *Router, service *settings.SettingsService) {
 		}
 		provider := settings.LLMProvider{
 			Name:   strings.TrimSpace(body.Name),
+			Type:   strings.TrimSpace(body.Type),
 			APIURL: strings.TrimSpace(body.APIURL),
 			APIKey: strings.TrimSpace(body.APIKey),
+		}
+		if provider.Type == "" {
+			provider.Type = settings.ProviderOpenAI
 		}
 		writeProviderResult(w, request, service.AddProvider(provider), http.StatusCreated)
 	})
@@ -39,7 +45,7 @@ func AddProviderRoutes(r *Router, service *settings.SettingsService) {
 		if !DecodeJSON(w, request, &body) {
 			return
 		}
-		update := settings.LLMProviderUpdate{APIURL: strings.TrimSpace(body.APIURL)}
+		update := settings.LLMProviderUpdate{Type: strings.TrimSpace(body.Type), APIURL: strings.TrimSpace(body.APIURL)}
 		if body.APIKey != nil {
 			key := strings.TrimSpace(*body.APIKey)
 			if key == "" {

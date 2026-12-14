@@ -17,8 +17,6 @@ export interface SelectOption {
   value: string
   /** Shown when the option is selected */
   label: string
-  /** Shown in the list, when it differs from the selected label */
-  itemLabel?: string
   /** Options with the same group share a heading, in the order they first appear */
   group?: string
 }
@@ -111,7 +109,7 @@ export function RemoteSelect({
                         setOpen(false)
                       }}
                     >
-                      <span className="min-w-0 break-all">{option.itemLabel ?? option.label}</span>
+                      <span className="min-w-0 break-all">{option.label}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>

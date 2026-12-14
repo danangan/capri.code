@@ -207,22 +207,76 @@ func TestGatewayProxiesWithTheUpstreamModelAndKey(t *testing.T) {
 	}
 }
 
-func TestGatewayPassesTheSessionToOpenCodeProviders(t *testing.T) {
-	session := ""
+func TestGatewaySendsOpenCodeGoItsSessionAndUserAgent(t *testing.T) {
+	var header http.Header
 	provider := modelsProvider(t, func(w http.ResponseWriter, request *http.Request) {
-		session = request.Header.Get("x-opencode-session")
+		header = request.Header.Clone()
 		_, _ = io.WriteString(w, `{}`)
 	})
-	// A URL that names OpenCode, while the request still reaches the test server
-	openCodeURL := strings.Replace(provider.URL, "http://", "http://opencode@", 1) + "/v1"
-	_, call := serve(t, settings.LLMProvider{Name: "oc", APIURL: openCodeURL, APIKey: "key"})
+	_, call := serve(t, settings.LLMProvider{
+		Name: "oc", Type: settings.ProviderOpenCodeGo, APIURL: provider.URL + "/v1", APIKey: "key",
+	})
 
 	response := call(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"oc/model"}`), map[string]string{
 		llm.SessionHeader: "session-2",
 	})
 	response.Body.Close()
-	if session != "session-2" {
-		t.Fatalf("x-opencode-session = %q", session)
+	if header.Get("x-opencode-session") != "session-2" || header.Get(llm.SessionHeader) != "" {
+		t.Fatalf("session headers = %q, %q", header.Get("x-opencode-session"), header.Get(llm.SessionHeader))
+	}
+	if header.Get("Authorization") != "Bearer key" || header.Get("User-Agent") != "capri" {
+		t.Fatalf("authorization = %q, user agent = %q", header.Get("Authorization"), header.Get("User-Agent"))
+	}
+}
+
+func TestGatewaySendsAnthropicItsKeyAndVersion(t *testing.T) {
+	var header http.Header
+	provider := modelsProvider(t, func(w http.ResponseWriter, request *http.Request) {
+		header = request.Header.Clone()
+		_, _ = io.WriteString(w, `{}`)
+	})
+	_, call := serve(t, settings.LLMProvider{
+		Name: "claude", Type: settings.ProviderAnthropic, APIURL: provider.URL + "/v1", APIKey: "sk-ant",
+	})
+
+	response := call(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"claude/claude-opus-5-5"}`), map[string]string{
+		llm.SessionHeader: "session-3",
+	})
+	response.Body.Close()
+	if header.Get("x-api-key") != "sk-ant" || header.Get("anthropic-version") != AnthropicVersion {
+		t.Fatalf("x-api-key = %q, anthropic-version = %q", header.Get("x-api-key"), header.Get("anthropic-version"))
+	}
+	// Neither the gateway's own token nor the session reaches Anthropic
+	if header.Get("Authorization") != "" || header.Get("x-opencode-session") != "" || header.Get(llm.SessionHeader) != "" {
+		t.Fatalf("headers = %v", header)
+	}
+}
+
+func TestGatewayListsEveryAnthropicModelWithItsWindow(t *testing.T) {
+	var query, key string
+	provider := modelsProvider(t, func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v1/models" {
+			http.NotFound(w, request)
+			return
+		}
+		query, key = request.URL.RawQuery, request.Header.Get("x-api-key")
+		_, _ = io.WriteString(w, `{"data":[{"id":"claude-opus-5-5","type":"model","max_input_tokens":1000000}],"has_more":false}`)
+	})
+	_, call := serve(t, settings.LLMProvider{
+		Name: "claude", Type: settings.ProviderAnthropic, APIURL: provider.URL + "/v1", APIKey: "sk-ant",
+	})
+
+	response := call(http.MethodGet, "/v1/models", nil, nil)
+	defer response.Body.Close()
+	var models llm.GatewayModels
+	if err := json.NewDecoder(response.Body).Decode(&models); err != nil {
+		t.Fatal(err)
+	}
+	if query != "limit=1000" || key != "sk-ant" {
+		t.Fatalf("query = %q, x-api-key = %q", query, key)
+	}
+	if len(models.Data) != 1 || models.Data[0].ID != "claude/claude-opus-5-5" || models.Data[0].ContextLength != 1000000 {
+		t.Fatalf("models = %+v", models)
 	}
 }
 

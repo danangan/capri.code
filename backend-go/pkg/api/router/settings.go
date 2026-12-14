@@ -12,6 +12,7 @@ import (
 // providerPublic never has the key.
 type providerPublic struct {
 	Name   string `json:"name"`
+	Type   string `json:"type"`
 	APIURL string `json:"api_url"`
 }
 
@@ -218,7 +219,7 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 	}
 	public.Providers = make([]providerPublic, 0, len(config.Providers))
 	for _, provider := range config.Providers {
-		public.Providers = append(public.Providers, providerPublic{Name: provider.Name, APIURL: provider.APIURL})
+		public.Providers = append(public.Providers, providerPublic{Name: provider.Name, Type: provider.Type, APIURL: provider.APIURL})
 	}
 	if config.GitHub != nil {
 		ids := config.GitHub.SignatureIDs == nil || *config.GitHub.SignatureIDs

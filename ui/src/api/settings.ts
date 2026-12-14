@@ -16,9 +16,13 @@ export interface Repository {
   default_branch: string
 }
 
+/** Which headers the LLM gateway sends the provider */
+export type ProviderType = 'openai' | 'anthropic' | 'opencode-go'
+
 // The API never returns the saved API key
 export interface Provider {
   name: string
+  type: ProviderType
   api_url: string
 }
 
@@ -27,6 +31,7 @@ export interface ProviderCreate extends Provider {
 }
 
 export interface ProviderUpdate {
+  type: ProviderType
   api_url: string
   /** Keeps the saved key when omitted and the URL is unchanged */
   api_key?: string

@@ -56,7 +56,7 @@ flowchart LR
 
 Every route requires `Authorization: Bearer <gateway token>`. Context windows are detected per provider with the existing probes (vLLM, OpenRouter, Ollama, LM Studio, llama.cpp), cached for 60 seconds per provider URL ([llm_gateway/models.go](../../backend-go/pkg/llm_gateway/models.go)).
 
-Provider-specific headers are handled by the gateway. Agents send `X-Capri-Session: <chat or run id>`. The gateway forwards it as `x-opencode-session` to providers whose URL contains `opencode`, and drops it for the others. This replaces the URL check that used to be in [agent/chat.go](../../backend-go/pkg/agent/chat.go) and [agent/task.go](../../backend-go/pkg/agent/task.go).
+Provider-specific headers are handled by the gateway. Agents send `X-Capri-Session: <chat or run id>`. The gateway forwards it as `x-opencode-session` to providers whose URL contains `opencode`, and drops it for the others. [ADR 0002](0002-llm-provider-types.md) replaces the URL check with a provider type. This replaces the URL check that used to be in [agent/chat.go](../../backend-go/pkg/agent/chat.go) and [agent/task.go](../../backend-go/pkg/agent/task.go).
 
 ### Discovery and authentication
 

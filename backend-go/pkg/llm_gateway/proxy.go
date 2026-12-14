@@ -56,6 +56,7 @@ func (g *Gateway) proxy(w http.ResponseWriter, request *http.Request) {
 	}
 
 	session := request.Header.Get(llm.SessionHeader)
+	flavor := flavorOf(provider)
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
 			out.Out.URL.Scheme = target.Scheme
@@ -66,10 +67,10 @@ func (g *Gateway) proxy(w http.ResponseWriter, request *http.Request) {
 			out.Out.Body = io.NopCloser(bytes.NewReader(body))
 			out.Out.ContentLength = int64(len(body))
 			out.Out.Header.Set("Content-Length", strconv.Itoa(len(body)))
-			out.Out.Header.Set("Authorization", "Bearer "+provider.APIKey)
 			out.Out.Header.Del(llm.SessionHeader)
-			if session != "" && strings.Contains(strings.ToLower(provider.APIURL), "opencode") {
-				out.Out.Header.Set("x-opencode-session", session)
+			flavor.authorize(out.Out.Header, provider.APIKey)
+			if session != "" && flavor.session != nil {
+				flavor.session(out.Out.Header, session)
 			}
 		},
 		// Streams each chunk as it arrives

@@ -47,20 +47,23 @@ func (g *Gateway) listModels(ctx context.Context) llm.GatewayModels {
 }
 
 func (g *Gateway) listProvider(ctx context.Context, provider settings.LLMProvider) ([]llm.GatewayModel, error) {
-	var windows map[string]int
+	flavor := flavorOf(provider)
+	windows := map[string]int{}
 	detected := make(chan struct{})
 	go func() {
 		defer close(detected)
-		windows = g.windows.get(provider)
+		if flavor.probeWindows {
+			windows = g.windows.get(provider)
+		}
 	}()
 
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(provider.APIURL, "/")+"/models", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(provider.APIURL, "/")+"/models"+flavor.modelsQuery, nil)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+provider.APIKey)
+	flavor.authorize(request.Header, provider.APIKey)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return nil, err
@@ -76,6 +79,12 @@ func (g *Gateway) listProvider(ctx context.Context, provider settings.LLMProvide
 	var payload struct {
 		Data []struct {
 			ID string `json:"id"`
+			// vLLM and SGLang
+			MaxModelLen int `json:"max_model_len"`
+			// OpenRouter and OpenCode
+			ContextLength int `json:"context_length"`
+			// Anthropic
+			MaxInputTokens int `json:"max_input_tokens"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -88,10 +97,7 @@ func (g *Gateway) listProvider(ctx context.Context, provider settings.LLMProvide
 		if entry.ID == "" {
 			continue
 		}
-		window := windows[entry.ID]
-		if window == 0 {
-			window = windows["*"]
-		}
+		window := firstPositive(entry.MaxModelLen, entry.ContextLength, entry.MaxInputTokens, windows[entry.ID], windows["*"])
 		models = append(models, llm.GatewayModel{
 			ID: provider.Name + settings.ModelSeparator + entry.ID, Object: "model",
 			OwnedBy: provider.Name, ContextLength: window,
@@ -127,6 +133,15 @@ func (c *windowCache) get(provider settings.LLMProvider) map[string]int {
 	c.entries[provider.APIURL] = windowEntry{expires: time.Now().Add(windowCacheTTL), windows: windows}
 	c.lock.Unlock()
 	return windows
+}
+
+func firstPositive(values ...int) int {
+	for _, value := range values {
+		if value > 0 {
+			return value
+		}
+	}
+	return 0
 }
 
 func truncate(text string, max int) string {

@@ -12,6 +12,7 @@ import { usePolling } from '@/hooks/usePolling'
 import { describeCron } from '@/lib/schedule'
 import { formatTokens } from '@/lib/tokens'
 import { taskTitle } from '@/lib/utils'
+import { modelName } from '@/lib/models'
 import { CancelTaskButton } from './CancelTaskButton'
 import { DisabledBadge } from './DisabledBadge'
 import { DisableTaskButton } from './DisableTaskButton'
@@ -39,8 +40,8 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
 
 function ModelName({ task }: { task: Task }) {
   const { data: models } = usePolling(listModels, null)
-  if (task.model) return <>{task.model}</>
-  return <>{models?.default ? `${models.default} (default)` : 'Default model'}</>
+  if (task.model) return <span title={task.model}>{modelName(task.model)}</span>
+  return <>{models?.default ? `${modelName(models.default)} (default)` : 'Default model'}</>
 }
 
 function TaskTokens({ taskId, status }: { taskId: string; status: string }) {

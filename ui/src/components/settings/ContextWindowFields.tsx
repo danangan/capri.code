@@ -5,6 +5,7 @@ import { RemoteSelect } from '@/components/common/RemoteSelect'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { modelName, modelOptions } from '@/lib/models'
 import { validTokens } from '@/lib/settings'
 
 /** A model's window as typed, so a half-typed number isn't lost. */
@@ -53,8 +54,8 @@ export function ContextWindowFields({ rows, onChange, models, windows, error, on
       {rows.map((row, index) => (
         <div key={row.model} className="grid gap-1">
           <div className="flex items-center gap-2">
-            <Label htmlFor={`context-window-${index}`} className="min-w-0 flex-1 truncate">
-              {row.model}
+            <Label htmlFor={`context-window-${index}`} className="min-w-0 flex-1 truncate" title={row.model}>
+              {modelName(row.model)}
             </Label>
             <Input
               id={`context-window-${index}`}
@@ -72,7 +73,7 @@ export function ContextWindowFields({ rows, onChange, models, windows, error, on
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Remove ${row.model}'s context window`}
+              aria-label={`Remove ${modelName(row.model)}'s context window`}
               title="Remove"
               onClick={() => onChange(rows.filter((_, i) => i !== index))}
             >
@@ -92,7 +93,7 @@ export function ContextWindowFields({ rows, onChange, models, windows, error, on
             label="Set one for"
             value={model}
             onChange={setModel}
-            options={unused.map((name) => ({ value: name, label: name }))}
+            options={modelOptions(unused)}
             placeholder={models.length ? 'Choose a model' : 'No models listed'}
             searchPlaceholder="Search models…"
             error={error}

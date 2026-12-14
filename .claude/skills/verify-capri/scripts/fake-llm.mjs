@@ -100,8 +100,15 @@ export function startFakeLLM(log) {
       res.end(JSON.stringify(body))
     }
     const auth = req.headers.authorization
-    if (req.method === 'GET' && req.url === '/v1/models') {
-      log({ path: req.url, auth })
+    // What the gateway adds for a provider's type
+    const headers = Object.fromEntries(
+      ['x-api-key', 'anthropic-version', 'x-opencode-session', 'user-agent']
+        .filter((name) => req.headers[name] !== undefined)
+        .map((name) => [name, req.headers[name]]),
+    )
+    // Anthropic's list asks for every page with ?limit
+    if (req.method === 'GET' && new URL(req.url, 'http://stub').pathname === '/v1/models') {
+      log({ path: req.url, auth, headers })
       return send(200, { object: 'list', data: MODELS.map((id, i) => ({
           id,
           object: 'model',
@@ -117,7 +124,7 @@ export function startFakeLLM(log) {
     const { messages, model, stream, stream_options: streamOptions, tools = [] } = JSON.parse(raw)
     const toolNames = tools.map((tool) => tool.function?.name)
     const { scenario, ...message } = answer(messages, toolNames)
-    log({ path: req.url, auth, model, scenario, stream: Boolean(stream), tools: toolNames })
+    log({ path: req.url, auth, headers, model, scenario, stream: Boolean(stream), tools: toolNames })
     if (scenario === 'fail') return send(400, { error: { message: 'Stub LLM failure' } })
     if (scenario === 'slow') {
       await new Promise((resolve) => {

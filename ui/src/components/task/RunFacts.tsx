@@ -1,5 +1,6 @@
 import type { Run } from '@/api'
 import { formatDuration } from '@/lib/duration'
+import { modelName } from '@/lib/models'
 import { formatTokens } from '@/lib/tokens'
 
 /** What the LLM provider reported, if anything. A run it didn't report usage for has none. */
@@ -17,13 +18,15 @@ export function RunFacts({ run, compact = false }: { run: Run; compact?: boolean
   const tokens = tokenUsage(run)
   if (compact) {
     // The elapsed time is already in the run's row
-    const facts = [run.model ?? 'Model not recorded', tokens].filter(Boolean)
+    const facts = [run.model ? modelName(run.model) : 'Model not recorded', tokens].filter(Boolean)
     return <p className="text-muted-foreground text-xs tabular-nums break-words">{facts.join(' · ')}</p>
   }
   return (
     <dl className="text-muted-foreground grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
       <dt>Model</dt>
-      <dd className="font-mono break-all">{run.model ?? 'Not recorded'}</dd>
+      <dd className="font-mono break-all" title={run.model ?? undefined}>
+        {run.model ? modelName(run.model) : 'Not recorded'}
+      </dd>
       <dt>Started</dt>
       <dd>{new Date(run.started_at).toLocaleString()}</dd>
       {run.finished_at && (
