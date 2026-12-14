@@ -51,7 +51,7 @@
       }
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFNDA3RDU4ODVCQkE3RkMKUldUOHA3dUZXSDFBdmk2QTcvSTR6U2FOeEpxZHhvUnhBQ2hKWGpKRkJYWnpVUllnVnVSWXlKNEcK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM5NTE1MjBGQUEwMkM2NjgKUldSb3hnS3FEMUpSeWQ0TXhvSVJwbWlzRmMrdjNVT09kUzhXT3hHUTJHR1kxVlNrSjBtbDEycTcK",
       "endpoints": [
         "https://github.com/danangan/capri.code/releases/latest/download/latest.json"
       ],

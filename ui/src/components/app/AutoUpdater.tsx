@@ -92,7 +92,7 @@ export function AutoUpdater() {
 
   return (
     <AlertDialog open={update !== null} onOpenChange={(open) => !open && dismiss()}>
-      <AlertDialogContent>
+      <AlertDialogContent className="data-[size=default]:sm:max-w-md">
         <AlertDialogHeader>
           <AlertDialogTitle>A newer version of Capri is available</AlertDialogTitle>
           <AlertDialogDescription>
