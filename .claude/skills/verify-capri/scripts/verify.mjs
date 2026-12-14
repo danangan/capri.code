@@ -7,7 +7,8 @@ import { control, fingerprint, GO, GO_SOURCE, REPO, runPaths, SKILL } from './co
 
 const USAGE = `usage: verify [--run <name>] <command>
 
-  up                              Start an isolated app and open its UI
+  up [--no-page]                  Start an isolated app and open its UI. With --no-page,
+                                  only the servers start, for a test runner to open the UI
   doctor                          Check the run without changing anything
   down                            Stop the run and keep its evidence
 
@@ -41,9 +42,10 @@ const USAGE = `usage: verify [--run <name>] <command>
   restart <api|worker> [seconds]  Stop it with SIGTERM, migrate, and start it again, as the
                                   app does when the backend's version changes. Waits this
                                   long before starting it (default: 0).
-  logs <api|worker|llm|browser|supervisor>`
+  logs <api|worker|llm|browser|supervisor>
+  eval <expression>                The expression's value in the page, as JSON`
 
-const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-first', 'click-nav', 'click-text', 'drag', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'capture', 'api', 'restart']
+const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-first', 'click-nav', 'click-text', 'drag', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'eval', 'capture', 'api', 'restart']
 const LOGS = ['api', 'worker', 'llm', 'browser', 'supervisor']
 const UP_MS = 240_000
 const DOWN_MS = 30_000
@@ -89,10 +91,11 @@ function ownProcesses() {
 }
 
 async function up() {
-  if (args.length) throw new Error('up takes no options')
+  if (args.length > 1 || (args.length && args[0] !== '--no-page')) throw new Error('up only takes --no-page')
+  const noPage = args[0] === '--no-page'
   for (const [file, fix] of [
     [path.join(REPO, 'ui/node_modules/vite'), 'cd ui && pnpm install --frozen-lockfile'],
-    [path.join(SKILL, 'node_modules/playwright-core'), `cd ${path.relative(REPO, SKILL)} && npm ci --ignore-scripts`],
+    ...(noPage ? [] : [[path.join(SKILL, 'node_modules/playwright-core'), `cd ${path.relative(REPO, SKILL)} && npm ci --ignore-scripts`]]),
   ]) {
     if (!existsSync(file)) throw new Error(`Missing ${file}. From the repo root, run: ${fix}`)
   }
@@ -124,7 +127,7 @@ async function up() {
   const log = openSync(path.join(paths.logs, 'supervisor.log'), 'a')
   const child = spawn(
     process.execPath,
-    [path.join(SKILL, 'scripts/supervisor.mjs'), run, artifacts],
+    [path.join(SKILL, 'scripts/supervisor.mjs'), run, artifacts, ...args],
     { cwd: paths.dir, detached: true, stdio: ['ignore', log, log] },
   )
   writeFileSync(path.join(paths.dir, 'launch.json'), JSON.stringify({ pid: child.pid, artifacts }))

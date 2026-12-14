@@ -8,11 +8,13 @@ import net from 'node:net'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright-core'
+import { connect, STUB_FAILURE } from './bridge.mjs'
 import { fingerprint, REPO, runPaths, SKILL } from './common.mjs'
 import { startFakeLLM } from './fake-llm.mjs'
 
-const [run, artifacts] = process.argv.slice(2)
+// With --no-page, a test runner such as ui/e2e's Playwright opens the page itself
+const [run, artifacts, mode] = process.argv.slice(2)
+const noPage = mode === '--no-page'
 const paths = runPaths(run)
 const UI = path.join(REPO, 'ui')
 const READY_MS = 90_000
@@ -171,20 +173,9 @@ async function startUI(port) {
   await server.listen()
 }
 
-// For v delay, v fail and v respond. Each one is used once, in order.
-const interceptions = []
-
-/** Returns the stub response to send instead of the request, if there is one. */
-async function intercept(method, { pathname, search }) {
-  const matches = (x) => (x.path.includes('?') ? `${pathname}${search}`.startsWith(x.path) : pathname === x.path)
-  const i = interceptions.findIndex((x) => x.method === method && matches(x))
-  if (i === -1) return null
-  const [{ delay, response }] = interceptions.splice(i, 1)
-  await new Promise((resolve) => setTimeout(resolve, delay))
-  return response
-}
-
 async function openPage(uiUrl, apiUrl) {
+  // Only here, so --no-page runs don't need the skill's own Playwright
+  const { chromium } = await import('playwright-core')
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
@@ -197,57 +188,14 @@ async function openPage(uiUrl, apiUrl) {
   context.setDefaultTimeout(10_000)
   const logBrowser = logTo('browser')
 
-  // Narrower than ui/src-tauri/capabilities/default.json: only this run's API
-  const bodies = new Map()
-  let nextBodyId = 1
-  await context.exposeFunction('__verifyFetch', async ({ method, url, headers, body }) => {
-    if (!url.startsWith(`${apiUrl}/`)) throw new Error(`URL isn't allowed: ${url}`)
-    const stub = await intercept(method, new URL(url))
-    if (stub) {
-      logBrowser({ request: `${method} ${url.slice(apiUrl.length)}`, status: stub.status, stub: true })
-      return { ...stub, statusText: 'Stub', url, headers: [['content-type', 'application/json']] }
-    }
-    const res = await fetch(url, {
-      method,
-      headers: headers.filter(([name]) => name.toLowerCase() !== 'content-length'),
-      body: ['GET', 'HEAD'].includes(method) ? undefined : body,
-    })
-    logBrowser({ request: `${method} ${url.slice(apiUrl.length)}`, status: res.status })
-    // Streamed, as the Tauri HTTP plugin does, so live chat replies show as they arrive
-    const bodyId = nextBodyId++
-    if (res.body) bodies.set(bodyId, res.body.getReader())
-    return { status: res.status, statusText: res.statusText, url, headers: [...res.headers], bodyId }
-  })
-  // The next part of a body as bytes, or null once it has ended
-  await context.exposeFunction('__verifyFetchRead', async (bodyId) => {
-    const reader = bodies.get(bodyId)
-    const { done, value } = reader ? await reader.read() : { done: true }
-    if (!done) return [...value]
-    bodies.delete(bodyId)
-    return null
-  })
-  await context.exposeFunction('__verifyFetchCancel', async (bodyId) => {
-    const reader = bodies.get(bodyId)
-    bodies.delete(bodyId)
-    await reader?.cancel()
-  })
-  await context.exposeFunction('__verifyToken', readToken)
-  await context.exposeFunction('__verifyApiUrl', () => apiUrl)
-  // Only recorded, since there's no title bar
-  await context.exposeFunction('__verifyWindowTheme', (value) => logBrowser({ windowTheme: value ?? null }))
-  await context.addInitScript({ path: path.join(SKILL, 'scripts/tauri-shim.js') })
-  // Keeps the page on this computer
-  await context.route(
-    (url) => url.protocol.startsWith('http') && url.origin !== new URL(uiUrl).origin,
-    (route) => route.abort(),
-  )
+  const bridge = await connect(context, { uiUrl, apiUrl, token: readToken, log: logBrowser })
 
   const page = await context.newPage()
   page.on('pageerror', (e) => logBrowser({ error: String(e) }))
   page.on('console', (m) => m.type() === 'error' && logBrowser({ console: m.text() }))
   await page.goto(uiUrl)
   await page.getByRole('navigation', { name: 'Main' }).waitFor({ timeout: READY_MS })
-  return page
+  return { page, bridge }
 }
 
 const visibleText = (page, text) => page.getByText(text).filter({ visible: true }).first()
@@ -258,27 +206,16 @@ const seconds = (value, fallback) => {
   return n * 1000
 }
 
-const STUB_FAILURE = { status: 500, body: JSON.stringify({ detail: 'Stub API failure' }) }
+const ping = (state) => ({
+  ...state,
+  children: Object.fromEntries(
+    Object.entries(children).map(([role, c]) => [role, { pid: c.pid, running: c.exitCode === null && c.signalCode === null }]),
+  ),
+})
 
-function addInterception(method, pathname, delay, response) {
-  if (!/^[A-Z]+$/.test(method ?? '') || !pathname?.startsWith('/')) {
-    throw new Error('Use a method and a path, such as GET /skills')
-  }
-  interceptions.push({ method, path: pathname, delay, response })
-  return interceptions
-}
-
-function createCommands(page, apiUrl, state) {
+function createCommands({ page, bridge }, apiUrl, state) {
   return {
-    ping: () => ({
-      ...state,
-      children: Object.fromEntries(
-        Object.entries(children).map(([role, c]) => [
-          role,
-          { pid: c.pid, running: c.exitCode === null && c.signalCode === null },
-        ]),
-      ),
-    }),
+    ping: () => ping(state),
     goto: async (hash) => {
       if (!hash?.startsWith('#/')) throw new Error('Use a route such as #/chats/new')
       await page.evaluate((value) => {
@@ -365,14 +302,16 @@ function createCommands(page, apiUrl, state) {
       await page.setViewportSize({ width: Number(width), height: Number(height) })
       return page.viewportSize()
     },
-    delay: (method, pathname, time) => addInterception(method, pathname, seconds(time), null),
+    delay: (method, pathname, time) => bridge.stub(method, pathname, seconds(time), null),
     fail: (method, pathname, time) =>
-      addInterception(method, pathname, time === undefined ? 0 : seconds(time), STUB_FAILURE),
+      bridge.stub(method, pathname, time === undefined ? 0 : seconds(time), STUB_FAILURE),
     respond: (method, pathname, json) => {
       JSON.parse(json ?? '')
-      return addInterception(method, pathname, 0, { status: 200, body: json })
+      return bridge.stub(method, pathname, 0, { status: 200, body: json })
     },
     snapshot: () => page.locator('body').ariaSnapshot(),
+    // For tests: a JavaScript expression's JSON-safe value in the page, such as a class or a width
+    eval: (expression) => page.evaluate(expression),
     capture: async (name) => {
       if (!/^[a-z0-9][a-z0-9/-]*$/.test(name ?? '')) throw new Error('Use a name such as chat/reply')
       const file = path.join(artifacts, name)
@@ -441,9 +380,14 @@ async function main() {
   const uiPort = await freePort()
   const uiUrl = `http://127.0.0.1:${uiPort}`
   await startUI(uiPort)
-  const page = await openPage(uiUrl, apiUrl)
-  const state = { run, pid: process.pid, artifacts, source, apiUrl, uiUrl, llmUrl }
-  await serve({ ...createCommands(page, apiUrl, state), restart: (role, pause) => restart(role, env, apiUrl, pause) })
+  const state = { run, pid: process.pid, artifacts, source, apiUrl, uiUrl, llmUrl, paths }
+  const restartCommand = (role, pause) => restart(role, env, apiUrl, pause)
+  if (noPage) {
+    await serve({ ping: () => ping(state), api: (method, apiPath, body) => callApi(apiUrl, method, apiPath, body), restart: restartCommand })
+  } else {
+    const opened = await openPage(uiUrl, apiUrl)
+    await serve({ ...createCommands(opened, apiUrl, state), restart: restartCommand })
+  }
   writeFileSync(paths.state, JSON.stringify(state, null, 2))
 }
 

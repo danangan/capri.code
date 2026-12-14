@@ -54,7 +54,9 @@ If `source is unchanged since launch` fails, someone edited `backend-go/cmd`, `b
 
 ## Drive
 
-Choose a journey from the [feature map](features/README.md). Run `v` without a command to list them all.
+To check for regressions, run the [end-to-end tests](../../../ui/e2e/README.md) instead: `pnpm test:e2e` from `ui/` covers every journey in the [feature map](features/README.md) and costs no tokens. Drive a run by hand to explore a change the tests don't cover yet, then add a test for it.
+
+Run `v` without a command to list the commands.
 
 ```sh
 v click link "New chat"        # ARIA role and exact name
@@ -120,4 +122,4 @@ Never stop processes by name. The user or another agent may be running the app o
 
 ## Helpers
 
-[verify.mjs](scripts/verify.mjs) is the only script to run directly. It starts [supervisor.mjs](scripts/supervisor.mjs), which owns the browser, UI, backend and stub. They share [common.mjs](scripts/common.mjs).
+[verify.mjs](scripts/verify.mjs) is the only script to run directly. It starts [supervisor.mjs](scripts/supervisor.mjs), which owns the browser, UI, backend and stub. They share [common.mjs](scripts/common.mjs), and the page reaches the API through [bridge.mjs](scripts/bridge.mjs), the stand-in for the Tauri shell. The end-to-end tests use `v up --no-page`, which starts everything but the browser, and open the page with Playwright through the same bridge.

@@ -25,4 +25,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Playwright, not React: its fixtures call `use`
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
 )

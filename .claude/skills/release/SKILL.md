@@ -1,11 +1,11 @@
 ---
 name: release
-description: Cuts a new Capri release. Reads the changes since the last release tag, aborts if any of them is unfinished work that could break a user-facing feature, brings the verify-capri journeys up to date with them and runs every one, picks the version bump (always a patch before 1.0.0), opens a pull request with the version bump, merges it once its checks pass, tags the merge commit, which makes GitHub Actions publish the signed DMG, and reports whether the release succeeded. Use whenever the user asks to release, ship, publish or tag a new version of Capri, cut a beta or prerelease, or bump the app's version, even if they just say "new release" or "ship it".
+description: Cuts a new Capri release. Reads the changes since the last release tag, aborts if any of them is unfinished work that could break a user-facing feature, brings the end-to-end tests up to date with them and runs them, picks the version bump (always a patch before 1.0.0), opens a pull request with the version bump, merges it once its checks pass, tags the merge commit, which makes GitHub Actions publish the signed DMG, and reports whether the release succeeded. Use whenever the user asks to release, ship, publish or tag a new version of Capri, cut a beta or prerelease, or bump the app's version, even if they just say "new release" or "ship it".
 ---
 
 # Release Capri
 
-Pushing a `v*` tag runs [release.yml](../../../.github/workflows/release.yml). It checks the tag matches `ui/package.json`'s version and that the commit is on main. Then it waits for CI on that commit, signs and notarizes the `.app` that CI built, and publishes a GitHub release with the DMG and GitHub's auto-generated notes. Nothing is committed to main directly. This skill checks the app against every verify-capri journey, ships the version bump through a pull request, tags the merge commit, and waits for the release.
+Pushing a `v*` tag runs [release.yml](../../../.github/workflows/release.yml). It checks the tag matches `ui/package.json`'s version and that the commit is on main. Then it waits for CI on that commit, signs and notarizes the `.app` that CI built, and publishes a GitHub release with the DMG and GitHub's auto-generated notes. Nothing is committed to main directly. This skill checks the app with the end-to-end tests, ships the version bump through a pull request, tags the merge commit, and waits for the release.
 
 The user has asked for the whole release without stopping for approval. Don't ask before pushing, opening or merging the pull request, or tagging. Do stop and report if a check below fails, rather than working around it.
 
@@ -61,7 +61,7 @@ These are only leads: read the code around each one. Then check each user-facing
 
 Unfinished work can ship when users can't reach it and it changes nothing they use: for example, a feature hidden by a flag that's off in [feature.json](../../../feature.json) (checked with `isEnabled(...)` in `ui/src`), or backend code nothing calls yet. Name it in the report.
 
-If any unfinished work is reachable by users, or breaks or changes an existing user-facing feature, **abort the release**: don't create a branch, bump, open a pull request or tag. Report it as an aborted release, with each problem's commit, file and line, the feature it breaks or leaves unfinished, and what would finish or hide it. The journeys in step 6 are the second check: one that fails because of unfinished work aborts the release the same way.
+If any unfinished work is reachable by users, or breaks or changes an existing user-facing feature, **abort the release**: don't create a branch, bump, open a pull request or tag. Report it as an aborted release, with each problem's commit, file and line, the feature it breaks or leaves unfinished, and what would finish or hide it. The end-to-end tests in step 6 are the second check: one that fails because of unfinished work aborts the release the same way.
 
 ## 4. Pick the version
 
@@ -93,35 +93,34 @@ Start the release branch from `$base`, which every commit below goes on:
 git switch -c "release/v<version>" "$base"
 ```
 
-## 5. Bring the verification journeys up to date
+## 5. Bring the end-to-end tests up to date
 
-The [verify-capri](../verify-capri/SKILL.md) skill drives the real UI, API and worker through the journeys in its [feature map](../verify-capri/features/README.md). A journey written for an older version fails, or worse passes, without proving the release works, so update them before running them.
+The [end-to-end tests](../../../ui/e2e/README.md) drive the real UI, API and worker, one journey per `ui/e2e/*.e2e.ts` file. A test written for an older version fails, or worse passes, without proving the release works, so update them before running them.
 
-Go through the user-visible changes you found in step 2, and for each one check the journeys against the code:
+Go through the user-visible changes you found in step 2, and for each one check the specs against the code:
 
-- **New feature:** it has a feature file, following the map's feature entry contract, and a line in the map's Features list.
-- **Changed feature:** the steps, ARIA roles, names, labels and expected results in its feature file match the code in `ui/src/components/**` and the API. Find a renamed button or label in the code, not by guessing.
-- **Removed feature:** its feature file and map line are gone, and no other file links to it.
+- **New feature:** a spec covers it, in its feature's file or a new one.
+- **Changed feature:** the roles, names, labels and expected results in its spec match the code in `ui/src/components/**` and the API. Find a renamed button or label in the code, not by guessing.
+- **Removed feature:** its tests are gone.
 - **Agent tools or prompts:** the stub in [fake-llm.mjs](../verify-capri/scripts/fake-llm.mjs) calls the tools by their current names and arguments, and the stub table in verify-capri's SKILL.md says what each marker does.
 
-If you changed anything, commit it before going on, so the release ships with the journeys that checked it:
+If you changed anything, commit it before going on, so the release ships with the tests that checked it:
 
 ```sh
-git add .claude/skills/verify-capri
-git commit -m "Update the verify-capri journeys for v<version>"
+git add ui/e2e .claude/skills/verify-capri
+git commit -m "Update the end-to-end tests for v<version>"
 ```
 
-## 6. Run every verification journey
+## 6. Run the end-to-end tests
 
-Follow verify-capri's SKILL.md: run every feature file listed in the map, each in its own run with `v up`, `v doctor`, the file's steps, and `v down`. Runs with different names can run at the same time, so run several at once if you can: give each its own run name. If `ui/src-tauri` changed since the last release, also run `(cd ui/src-tauri && cargo build --locked)`.
+From `ui/`, with Node 22.19+, run `pnpm test:e2e`. It takes about 5 minutes. If `ui/src-tauri` changed since the last release, also run `(cd ui/src-tauri && cargo build --locked)`.
 
-Every step of every journey has to pass:
+Every test has to pass:
 
-- **The journey is wrong**, such as a label you missed in step 5: fix the feature file, commit it as in step 5, and run that journey again.
-- **The app is wrong**, including unfinished work that step 3 missed: abort the release. Don't bump, open a pull request or tag. Report the feature, the failed step, its command and error, and the evidence folder. A release must not ship a regression, and fixing the app is the user's call. Switch back to main and keep the local release branch, so the journey updates from step 5 aren't lost, and name it in the report.
-- **A step can't be reached**, such as one behind a hidden feature flag: report it as verify-capri says, and go on only if the map says it's expected.
+- **The test is wrong**, such as a label you missed in step 5: fix the spec, commit it as in step 5, and run that file again with `pnpm test:e2e <file name>`.
+- **The app is wrong**, including unfinished work that step 3 missed: abort the release. Don't bump, open a pull request or tag. Report the failed test, its error, and the screenshot and ARIA tree from `pnpm exec playwright show-report e2e/report`. A release must not ship a regression, and fixing the app is the user's call. Switch back to main and keep the local release branch, so the test updates from step 5 aren't lost, and name it in the report.
 
-Keep each journey's result and evidence folder for the report.
+Keep the pass and fail counts for the report.
 
 ## 7. Bump the version
 
@@ -199,7 +198,7 @@ Report the release as a success only if the run succeeded, and as a failure othe
 - **Result:** success, failure, or aborted (step 3, 6 or 8).
 - **The commit released:** `$base`.
 - **The version**, and whether the bump was major, minor or patch, with the commits that decided it.
-- **Verification:** each journey you ran and whether it passed, the journeys you added or changed in step 5, and anything you couldn't reach.
+- **Verification:** the end-to-end tests' pass and fail counts, the tests you added or changed in step 5, and what they don't cover (the Tauri shell).
 - **The pull request's URL.**
 - **On success**, the release URL from `gh release view v<version> --json url --jq .url`.
 - **On failure**, the failed job and its error, from `gh run view <id> --log-failed | tail -40`, and what it needs. For example, a signing secret error means the user has to fix the repository secrets. Don't change those yourself.
