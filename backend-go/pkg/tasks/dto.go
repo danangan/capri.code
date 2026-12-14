@@ -59,6 +59,8 @@ type TaskDTO struct {
 	CreatedAt      *string     `json:"created_at"`
 	UpdatedAt      *string     `json:"updated_at"`
 	Repo           *string     `json:"repo"`
+	// When its latest run started. Only lists have it.
+	LastRunAt *string `json:"last_run_at,omitempty"`
 }
 
 // RunDetail is a run with the task it belongs to. The run's page is reached by the run's

@@ -108,9 +108,9 @@ export function CommandPalette({ open, onOpenChange }: Props) {
       description="Search pages, chats and tasks"
     >
       {/* The API searches chats and tasks, so the list isn't filtered again here */}
-      <Command shouldFilter={false}>
+      {/* cmdk names its input after this label, over any aria-label on the input */}
+      <Command shouldFilter={false} label="Search pages, chats and tasks">
         <CommandInput
-          aria-label="Search pages, chats and tasks"
           placeholder="Search pages, chats and tasks…"
           value={text}
           onValueChange={setText}

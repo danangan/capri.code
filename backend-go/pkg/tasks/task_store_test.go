@@ -602,3 +602,10 @@ func TestListTasksHasTheLatestRunStart(t *testing.T) {
 		}
 	}
 }
+
+func TestToTaskKeepsTheLastRun(t *testing.T) {
+	started := "2026-12-10T09:00:00.000000+00:00"
+	if got := toTask(TaskWithStatus{LastRunAt: &started}).LastRunAt; got == nil || *got != started {
+		t.Fatalf("last_run_at = %v, want %s", got, started)
+	}
+}

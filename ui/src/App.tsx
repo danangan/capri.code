@@ -15,7 +15,7 @@ import { CommandPalette } from '@/components/app/CommandPalette'
 import { Button } from '@/components/ui/button'
 import { useShortcuts } from '@/hooks/useShortcuts'
 import { PanelLeftOpen } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { TaskDetail } from '@/components/task/TaskDetail'
 import { TaskEdit } from '@/components/task/TaskEdit'
@@ -73,15 +73,19 @@ function App() {
     window.location.hash = href
   }
 
-  function refreshPinnedChats() {
-    chats.refresh()
-    pinnedChats.refresh()
-  }
-
-  function refreshPinnedTasks() {
-    tasks.refresh()
-    pinnedTasks.refresh()
-  }
+  // Stable, since pages refresh the sidebar from effects that depend on these
+  const { refresh: refreshChats } = chats
+  const { refresh: refreshPinnedChatList } = pinnedChats
+  const { refresh: refreshTasks } = tasks
+  const { refresh: refreshPinnedTaskList } = pinnedTasks
+  const refreshPinnedChats = useCallback(() => {
+    refreshChats()
+    refreshPinnedChatList()
+  }, [refreshChats, refreshPinnedChatList])
+  const refreshPinnedTasks = useCallback(() => {
+    refreshTasks()
+    refreshPinnedTaskList()
+  }, [refreshTasks, refreshPinnedTaskList])
 
   function renderPage() {
     if (route.section === 'skills') return isEnabled('skills') ? <Skills /> : null

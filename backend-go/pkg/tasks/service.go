@@ -627,7 +627,7 @@ func toTask(task TaskWithStatus) TaskDTO {
 		Status: &task.Status, Schedule: task.Schedule, Timezone: task.Timezone,
 		NextRunAt: task.NextRunAt, Disabled: &task.Disabled, Pinned: &task.Pinned, PinnedAt: task.PinnedAt,
 		CreatedAt: &task.CreatedAt,
-		UpdatedAt: &task.UpdatedAt, Repo: task.Repo,
+		UpdatedAt: &task.UpdatedAt, Repo: task.Repo, LastRunAt: task.LastRunAt,
 	}
 }
 
