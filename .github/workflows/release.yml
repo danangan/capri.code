@@ -161,6 +161,19 @@ jobs:
             uv run --directory build package "${args[@]}"
           done
 
+      # Installed apps reject an update signed by a key other than the pubkey they were built with.
+      - name: Check the updater signatures match the app's public key
+        run: |
+          key_id() { sed -n 2p | base64 --decode | head -c 10 | tail -c 8 | xxd -p | fold -w2 | tail -r | tr -d '\n' | tr a-f A-F; }
+          expected=$(jq -r .plugins.updater.pubkey ui/src-tauri/tauri.conf.json | base64 --decode | key_id)
+          for sig in build/dist/*.tar.gz.sig; do
+            actual=$(base64 --decode < "$sig" | key_id)
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$(basename "$sig") is signed by key $actual, but ui/src-tauri/tauri.conf.json trusts $expected. TAURI_SIGNING_PRIVATE_KEY must be the private key for that pubkey."
+              exit 1
+            fi
+          done
+
       # Each DMG is named after its app's architecture, such as Capri-1.2.0-x64.dmg
       - name: Package the DMGs
         working-directory: build
