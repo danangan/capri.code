@@ -3,6 +3,7 @@ package llm
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,6 +51,7 @@ func (t *chatTransport) RoundTrip(request *http.Request) (*http.Response, error)
 		if err != nil {
 			return nil, err
 		}
+		body = withoutTemperature(body)
 	}
 	for attempt := 0; ; attempt++ {
 		attemptRequest := request.Clone(request.Context())
@@ -71,6 +73,25 @@ func (t *chatTransport) RoundTrip(request *http.Request) (*http.Response, error)
 			return nil, err
 		}
 	}
+}
+
+// withoutTemperature drops the temperature langchaingo sends, so every model gets one
+// plain OpenAI request and the provider's default. langchaingo decides from the model
+// name, which the provider/model IDs no longer match, and some models reject any value.
+func withoutTemperature(body []byte) []byte {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil {
+		return body
+	}
+	if _, ok := fields["temperature"]; !ok {
+		return body
+	}
+	delete(fields, "temperature")
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return body
+	}
+	return out
 }
 
 // isTransient is whether a failed request is worth sending again.

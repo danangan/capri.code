@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -51,6 +52,22 @@ func TestErrorNamesTheProviderStatusAndModel(t *testing.T) {
 	want := "the LLM provider returned HTTP 400 for model some-model: Upstream request failed"
 	if err.Error() != want {
 		t.Fatalf("err = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestRequestsLeaveTheTemperatureToTheProvider(t *testing.T) {
+	var fields map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&fields)
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"hi"}}]}`))
+	}))
+	defer server.Close()
+	chat := NewOpenAIChat(server.URL, "key", "claude/claude-opus-5-5")
+	if _, _, err := chat.Complete(context.Background(), []ChatMessage{{Role: "user", Content: "hi"}}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fields["temperature"]; ok || fields["model"] != "claude/claude-opus-5-5" {
+		t.Fatalf("body = %v", fields)
 	}
 }
 
