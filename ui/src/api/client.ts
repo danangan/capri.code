@@ -41,7 +41,11 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await send(path, init)
-  return res.status === 204 ? (undefined as T) : res.json()
+  if (res.status === 204) return undefined as T
+  // A 201 can have no body, as adding a provider answers. WebKit's json() throws on an
+  // empty one.
+  const body = await res.text()
+  return (body ? JSON.parse(body) : undefined) as T
 }
 
 /** POSTs the body, and yields the server-sent events' JSON data until `[DONE]`. Aborting

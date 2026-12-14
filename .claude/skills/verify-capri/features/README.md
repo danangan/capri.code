@@ -6,7 +6,7 @@ Read this before driving the app, then follow the matching feature file.
 
 - Define `v` as shown in [SKILL.md](../SKILL.md#launch), with your own run name.
 - Use a new run for each feature file: `v up`, then `v doctor` with every check `ok`.
-- Unless the file says otherwise, the run has no chats or tasks. It has the stub LLM server's settings but no GitHub settings, and its sandbox setting is on.
+- Unless the file says otherwise, the run has no chats or tasks. It has the `verify` provider (the stub LLM's URL and key) but no GitHub settings, and its sandbox setting is on.
 - Never drive a run you didn't start.
 - [feature.json](../../../../feature.json) at the repo root hides features in the UI only; the API still serves them. None are hidden now. Report steps that need a hidden feature as unreachable, naming its flag. Don't change the file to reach them.
 
@@ -45,4 +45,4 @@ Only describe user paths, stable handles, required state, commands and proof, no
 - [Links](./links.md): `capri://task/{id}`, `capri://run/{id}` and `capri://chat/{id}` links, the pages they open, and ids that no longer exist.
 - [Theme](./theme.md): system, light and dark themes, code blocks and small windows.
 - [Usage](./usage.md): total and daily tokens over 7, 14 or 30 days.
-- [Settings](./settings.md): LLM server, saved keys, a GitHub token and the sandbox warning.
+- [Settings](./settings.md): LLM provider, saved keys, a GitHub token and the sandbox warning.

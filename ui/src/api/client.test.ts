@@ -80,6 +80,19 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok')
   })
 
+  it('treats a success without a body as no value', async () => {
+    invoke.mockImplementation((cmd: string) => {
+      if (cmd === 'api_url') return Promise.resolve('http://localhost:1234')
+      if (cmd === 'api_token') return Promise.resolve('tok')
+      return Promise.reject(new Error(`unexpected ${cmd}`))
+    })
+    // Adding a provider answers 201 with no body, which WebKit's json() rejects
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 201 })))
+
+    const { request } = await import('./client')
+    await expect(request('/config/providers', { method: 'POST' })).resolves.toBeUndefined()
+  })
+
   it('retries api_url for checkHealth after a transient invoke failure', async () => {
     let apiUrlCalls = 0
     invoke.mockImplementation((cmd: string) => {

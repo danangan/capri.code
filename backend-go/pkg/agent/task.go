@@ -7,7 +7,6 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/api_integration"
 	"github.com/danangan/capri/backend-go/pkg/llm"
-	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
@@ -30,7 +29,7 @@ func NewTaskAgent(
 	taskID, runID, model string,
 	repos []string,
 	instruction string,
-	llmConfig settings.LLMConfig,
+	endpoint llm.Endpoint,
 	contextWindow int,
 	gitHelper GitHelper,
 	sandboxProvider SandboxProvider,
@@ -84,12 +83,8 @@ func NewTaskAgent(
 		TaskRunSignature(taskID, runID, signatureIDs))
 	fullPrompt := JoinPrompts(parts, sandboxProvider.Instructions(), integrations, skillList, end...)
 
-	headers := map[string]string{}
-	if strings.Contains(strings.ToLower(llmConfig.APIURL), "opencode") {
-		headers["x-opencode-session"] = runID
-	}
-	chatModel := llm.NewOpenAIChat(llmConfig.APIURL, llmConfig.APIKey, model)
-	chatModel.Headers = headers
+	chatModel := llm.NewOpenAIChat(endpoint.URL, endpoint.Token, model)
+	chatModel.Headers = map[string]string{llm.SessionHeader: runID}
 
 	// The run's id, not the task's, since each run needs its own folder and VM
 	context := AgentContextScope(runID, repo, gitHelper, sandboxProvider, nil)

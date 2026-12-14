@@ -94,7 +94,7 @@ test('creates a weekly one with another model', async ({ page, app }) => {
   await expect(text(page, 'Every Monday, Wednesday at 10:30')).toBeVisible()
   await page.getByRole('button', { name: 'Create task', exact: true }).click()
   await expect(text(page, 'Next run')).toBeVisible()
-  expect(app.db("SELECT model, schedule FROM tasks WHERE instruction = 'Weekly haiku'")).toEqual([{ model: 'verify-model-2', schedule: '30 10 * * 1,3' }])
+  expect(app.db("SELECT model, schedule FROM tasks WHERE instruction = 'Weekly haiku'")).toEqual([{ model: 'verify/verify-model-2', schedule: '30 10 * * 1,3' }])
 })
 
 test('creates one every 5 minutes', async ({ page, app }) => {
@@ -111,10 +111,10 @@ test('creates one every 5 minutes', async ({ page, app }) => {
 })
 
 test('stores UTC for an empty time zone and refuses a blank one', async ({ app }) => {
-  const empty = await app.api('POST', '/tasks', { instruction: 'No zone', schedule: '0 9 * * *', timezone: '', model: 'verify-model' })
+  const empty = await app.api('POST', '/tasks', { instruction: 'No zone', schedule: '0 9 * * *', timezone: '', model: 'verify/verify-model' })
   expect(empty.status, JSON.stringify(empty.body)).toBeLessThan(300)
   expect(app.db("SELECT timezone, next_run_at IS NOT NULL AS has_next_run FROM tasks WHERE instruction = 'No zone'")).toEqual([{ timezone: 'UTC', has_next_run: 1 }])
-  const blank = await app.api('POST', '/tasks', { instruction: 'No zone', schedule: '0 9 * * *', timezone: '   ', model: 'verify-model' })
+  const blank = await app.api('POST', '/tasks', { instruction: 'No zone', schedule: '0 9 * * *', timezone: '   ', model: 'verify/verify-model' })
   expect(blank.status).toBe(422)
 })
 
@@ -124,7 +124,7 @@ test('refuses a blank instruction or no model', async ({ page, app }) => {
   await text(page, 'Advanced', { exact: true }).click()
   await page.getByLabel('System prompt (optional)', { exact: true }).fill('Be brief')
   expect(await createButton(page)).toMatch(/\[disabled\]/)
-  expect((await app.api('POST', '/tasks', { instruction: '  ', system_prompt: 'Be brief', model: 'verify-model' })).status).toBe(422)
+  expect((await app.api('POST', '/tasks', { instruction: '  ', system_prompt: 'Be brief', model: 'verify/verify-model' })).status).toBe(422)
   expect((await app.api('POST', '/tasks', { instruction: 'No model' })).status).toBe(422)
 })
 

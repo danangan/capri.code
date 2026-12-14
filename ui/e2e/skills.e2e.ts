@@ -73,7 +73,7 @@ test('uses it in a chat', async ({ page }) => {
 })
 
 test('uses it in a task, which only finds it by searching', async ({ page, app }) => {
-  const res = await app.api('POST', '/tasks', { instruction: 'Task with a skill [skill]', model: 'verify-model' })
+  const res = await app.api('POST', '/tasks', { instruction: 'Task with a skill [skill]', model: 'verify/verify-model' })
   expect(res.status, JSON.stringify(res.body)).toBeLessThan(300)
   await page.getByRole('link', { name: 'All tasks', exact: true }).click()
   await page.getByRole('main').getByRole('link').filter({ hasText: 'Task with a skill' }).click()
@@ -120,7 +120,7 @@ test('removes folders and keeps their files', async ({ page, app }) => {
 
 test('retries when the page cannot load', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
   // In development, the page loads twice
   app.fail('GET', '/skills')
   app.fail('GET', '/skills')

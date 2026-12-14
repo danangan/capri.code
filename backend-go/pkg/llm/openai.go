@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -30,7 +29,6 @@ type OpenAIChat struct {
 	once  sync.Once
 	model *langchainopenai.LLM
 	err   error
-	host  string
 }
 
 func NewOpenAIChat(baseURL, apiKey, model string) *OpenAIChat {
@@ -42,9 +40,6 @@ func NewOpenAIChat(baseURL, apiKey, model string) *OpenAIChat {
 
 func (c *OpenAIChat) langchain() (*langchainopenai.LLM, error) {
 	c.once.Do(func() {
-		if parsed, err := url.Parse(c.BaseURL); err == nil {
-			c.host = parsed.Host
-		}
 		token := c.APIKey
 		if token == "" {
 			// Local servers often take any key, but langchaingo requires one
@@ -231,7 +226,7 @@ func langchainTools(tools []Tool) []llms.Tool {
 
 func choiceMessage(response *llms.ContentResponse) (ChatMessage, Usage, error) {
 	if response == nil || len(response.Choices) == 0 {
-		return ChatMessage{}, Usage{}, fmt.Errorf("the LLM server returned no choices")
+		return ChatMessage{}, Usage{}, fmt.Errorf("the LLM provider returned no choices")
 	}
 	choice := response.Choices[0]
 	message := ChatMessage{
@@ -313,8 +308,8 @@ func isTextChunk(chunk []byte) bool {
 
 var statusError = regexp.MustCompile(`API returned unexpected status code: (\d+)(?:: (.*))?`)
 
-// wrapError gives the server and model for an HTTP error, as the settings and runs show
-// them.
+// wrapError names the provider and model for an HTTP error, as the settings and runs
+// show them.
 func (c *OpenAIChat) wrapError(err error) error {
 	if err == nil {
 		return nil
@@ -328,7 +323,7 @@ func (c *OpenAIChat) wrapError(err error) error {
 			// langchaingo only passes on a JSON error.message
 			detail = "no error detail in the response"
 		}
-		return fmt.Errorf("the LLM server (%s) returned HTTP %s for model %s: %s", c.host, match[1], c.Model, detail)
+		return fmt.Errorf("the LLM provider returned HTTP %s for model %s: %s", match[1], c.Model, detail)
 	}
 	return transientError(err)
 }

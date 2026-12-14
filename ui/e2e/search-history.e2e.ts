@@ -4,7 +4,7 @@ import { expect, openRow, overflows, setUpApp, test, text } from './support/test
 setUpApp()
 
 async function createTask(app: App, body: object) {
-  const res = await app.api('POST', '/tasks', { model: 'verify-model', ...body })
+  const res = await app.api('POST', '/tasks', { model: 'verify/verify-model', ...body })
   expect(res.status, JSON.stringify(res.body)).toBe(202)
 }
 
@@ -97,7 +97,7 @@ test("doesn't search the system prompt", async ({ page, app }) => {
 
 test('starts a task or chat from the history', async ({ page, app }) => {
   for (const [message, repo] of [['Explain Docker'], ['Fix the build', 'verify/docker']]) {
-    expect((await app.api('POST', '/chats', { message, repo, model: 'verify-model' })).status).toBe(200)
+    expect((await app.api('POST', '/chats', { message, repo, model: 'verify/verify-model' })).status).toBe(200)
   }
   await page.getByRole('link', { name: 'All tasks', exact: true }).click()
   await page.getByRole('link', { name: 'Create task', exact: true }).click()

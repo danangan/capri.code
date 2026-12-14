@@ -10,7 +10,7 @@ const REPOS = [
 ]
 
 async function createTask(app: App, body: object) {
-  const res = await app.api('POST', '/tasks', { repos: ['verify/example'], model: 'verify-model', ...body })
+  const res = await app.api('POST', '/tasks', { repos: ['verify/example'], model: 'verify/verify-model', ...body })
   expect(res.status, JSON.stringify(res.body)).toBe(202)
 }
 async function openTask(page: Page, text: string) {
@@ -139,7 +139,7 @@ test('changes everything', async ({ page, app }) => {
   await expect(text(page, 'verify/api')).toBeVisible()
   await expect(text(page, 'Every day at 09:00')).toBeVisible()
   expect(app.db('SELECT title, instruction, model, repos, system_prompt, schedule, next_run_at IS NOT NULL AS has_next_run FROM tasks')).toEqual([{
-    title: 'Edited job', instruction: 'Edited job [calc]', model: 'verify-model-2', repos: '["verify/example","verify/api"]',
+    title: 'Edited job', instruction: 'Edited job [calc]', model: 'verify/verify-model-2', repos: '["verify/example","verify/api"]',
     system_prompt: 'Be brief', schedule: '0 9 * * *', has_next_run: 1,
   }])
 })

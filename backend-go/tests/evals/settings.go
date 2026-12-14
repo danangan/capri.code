@@ -26,7 +26,7 @@ func sourceDir() string {
 	return filepath.Dir(file)
 }
 
-// LLMSettings is one LLM server, read from `<PREFIX>_*` keys.
+// LLMSettings is one LLM provider, read from `<PREFIX>_*` keys.
 type LLMSettings struct {
 	Provider      string
 	Model         string

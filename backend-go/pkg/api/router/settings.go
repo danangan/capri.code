@@ -2,7 +2,6 @@ package router
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -10,9 +9,10 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
-var apiURLPattern = regexp.MustCompile(`^https?://\S+$`)
-
-type llmConfigPublic struct {
+// providerPublic never has the key.
+type providerPublic struct {
+	Name   string `json:"name"`
+	Type   string `json:"type"`
 	APIURL string `json:"api_url"`
 }
 
@@ -48,18 +48,13 @@ type githubConfigPublic struct {
 }
 
 type userConfigPublic struct {
-	LLM         *llmConfigPublic    `json:"llm"`
+	Providers   []providerPublic    `json:"providers"`
 	GitHub      *githubConfigPublic `json:"github"`
 	Sandbox     sandboxConfig       `json:"sandbox"`
 	Agent       agentConfig         `json:"agent"`
 	Worker      workerConfig        `json:"worker"`
 	Updater     updaterConfig       `json:"updater"`
 	QuitWarning quitWarningConfig   `json:"quit_warning"`
-}
-
-type llmConfigUpdate struct {
-	APIURL string  `json:"api_url"`
-	APIKey *string `json:"api_key"`
 }
 
 type githubConfigUpdate struct {
@@ -75,8 +70,10 @@ type agentConfigUpdate struct {
 type modelList struct {
 	Default *string  `json:"default"`
 	Models  []string `json:"models"`
-	Error   *string  `json:"error"`
-	Problem *string  `json:"problem"`
+	// ProviderErrors is why a provider's models are missing, by its name
+	ProviderErrors map[string]string `json:"provider_errors"`
+	Error          *string           `json:"error"`
+	Problem        *string           `json:"problem"`
 }
 
 type contextWindows struct {
@@ -86,38 +83,10 @@ type contextWindows struct {
 
 func CreateConfigRouter(service *settings.SettingsService) *Router {
 	r := New()
+	AddProviderRoutes(r, service)
 	r.Handle(http.MethodGet, "/config", func(w http.ResponseWriter, request *http.Request, params Params) {
 		config := service.GetConfig()
 		WriteJSON(w, http.StatusOK, publicConfig(config))
-	})
-
-	r.Handle(http.MethodPut, "/config/llm", func(w http.ResponseWriter, request *http.Request, params Params) {
-		var body llmConfigUpdate
-		if !DecodeJSON(w, request, &body) {
-			return
-		}
-		url := strings.TrimSpace(body.APIURL)
-		if !apiURLPattern.MatchString(url) {
-			WriteValidation(w, "api_url must be an http or https URL")
-			return
-		}
-		if body.APIKey != nil {
-			key := strings.TrimSpace(*body.APIKey)
-			if key == "" {
-				WriteValidation(w, "api_key must not be empty")
-				return
-			}
-			body.APIKey = &key
-		}
-		if err := service.UpdateLLM(settings.LLMConfigUpdate{APIURL: url, APIKey: body.APIKey}); err != nil {
-			if settingsError, ok := err.(*settings.SettingsError); ok {
-				WriteError(w, http.StatusUnprocessableEntity, settingsError.Message)
-				return
-			}
-			WriteInternalError(w, request, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
 	})
 
 	r.Handle(http.MethodPut, "/config/github", func(w http.ResponseWriter, request *http.Request, params Params) {
@@ -248,8 +217,9 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 	if public.Agent.ContextWindows == nil {
 		public.Agent.ContextWindows = map[string]int{}
 	}
-	if config.LLM != nil {
-		public.LLM = &llmConfigPublic{APIURL: config.LLM.APIURL}
+	public.Providers = make([]providerPublic, 0, len(config.Providers))
+	for _, provider := range config.Providers {
+		public.Providers = append(public.Providers, providerPublic{Name: provider.Name, Type: provider.Type, APIURL: provider.APIURL})
 	}
 	if config.GitHub != nil {
 		ids := config.GitHub.SignatureIDs == nil || *config.GitHub.SignatureIDs
@@ -258,30 +228,11 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 	return public
 }
 
-// CreateModelRouter lists the LLM server's models and their context windows.
+// CreateModelRouter lists every provider's models and their context windows.
 func CreateModelRouter(client *llm.LLMClient, windows *llm.ContextWindowResolver) *Router {
 	r := New()
 	r.Handle(http.MethodGet, "/models", func(w http.ResponseWriter, request *http.Request, params Params) {
-		// Also the health check: it reaches the LLM server with the saved key
-		models, err := client.ListModels()
-		if err != nil {
-			problem := "unreachable"
-			if _, notConfigured := err.(*llm.LLMNotConfiguredError); notConfigured {
-				problem = "not_configured"
-			}
-			message := "Could not list models: " + err.Error()
-			WriteJSON(w, http.StatusOK, modelList{Models: []string{}, Error: &message, Problem: &problem})
-			return
-		}
-		defaultModel := llm.PickDefaultModel(models, client.GetPreferredModelID())
-		var value *string
-		if defaultModel != "" {
-			value = &defaultModel
-		}
-		if models == nil {
-			models = []string{}
-		}
-		WriteJSON(w, http.StatusOK, modelList{Default: value, Models: models})
+		WriteJSON(w, http.StatusOK, listModels(client))
 	})
 	r.Handle(http.MethodGet, "/models/context-windows", func(w http.ResponseWriter, request *http.Request, params Params) {
 		WriteJSON(w, http.StatusOK, contextWindows{
@@ -289,4 +240,32 @@ func CreateModelRouter(client *llm.LLMClient, windows *llm.ContextWindowResolver
 		})
 	})
 	return r
+}
+
+// listModels is also the health check: it reaches every provider through the gateway.
+// It's unreachable only if no provider answered.
+func listModels(client *llm.LLMClient) modelList {
+	list := modelList{Models: []string{}, ProviderErrors: map[string]string{}}
+	unavailable := func(problem, message string) modelList {
+		list.Problem, list.Error = &problem, &message
+		return list
+	}
+	models, err := client.ListModels()
+	if err != nil {
+		if _, notConfigured := err.(*llm.LLMNotConfiguredError); notConfigured {
+			return unavailable("not_configured", "Could not list models: "+err.Error())
+		}
+		return unavailable("unreachable", "Could not list models: "+err.Error())
+	}
+	for _, failure := range models.Errors {
+		list.ProviderErrors[failure.Provider] = failure.Message
+	}
+	list.Models = models.IDs()
+	if len(list.Models) == 0 && len(models.Errors) > 0 {
+		return unavailable("unreachable", "Could not list models: no LLM provider could be reached")
+	}
+	if model := llm.PickDefaultModel(list.Models, client.GetPreferredModelID()); model != "" {
+		list.Default = &model
+	}
+	return list
 }

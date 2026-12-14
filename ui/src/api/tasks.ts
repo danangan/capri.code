@@ -51,7 +51,7 @@ export interface Run {
   finished_at: string | null
   input_tokens: number
   output_tokens: number
-  /** The conversation's size at the last model call, 0 if the LLM server didn't report it */
+  /** The conversation's size at the last model call, 0 if the LLM provider didn't report it */
   context_tokens: number
   /** The run's model's */
   context_window: number
@@ -70,7 +70,7 @@ export interface TaskRequest {
   system_prompt?: string
   repo?: string
   repos?: string[]
-  /** One the LLM server lists. The API has no default. */
+  /** One the LLM provider lists. The API has no default. */
   model: string
   /** 1 to 720, 15 by default */
   timeout_minutes?: number

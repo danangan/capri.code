@@ -31,7 +31,7 @@ test('opens each page from the menu', async ({ page }) => {
   await page.getByRole('link', { name: 'Skills', exact: true }).click()
   await expect(text(page, 'No skills yet.')).toBeVisible()
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
   expect(await current(page)).toEqual(['Settings', 'General'])
 })
 
@@ -49,9 +49,9 @@ test('opens every settings page', async ({ page }) => {
 })
 
 test('lists the latest tasks and remembers which lists are open', async ({ page, app }) => {
-  expect((await app.api('POST', '/chats', { message: 'Talk about menus', model: 'verify-model' })).status).toBe(200)
+  expect((await app.api('POST', '/chats', { message: 'Talk about menus', model: 'verify/verify-model' })).status).toBe(200)
   for (let i = 1; i <= 6; i++) {
-    const res = await app.api('POST', '/tasks', { instruction: `Recent job ${i}`, repos: ['verify/example'], schedule: '0 9 * * 1', model: 'verify-model' })
+    const res = await app.api('POST', '/tasks', { instruction: `Recent job ${i}`, repos: ['verify/example'], schedule: '0 9 * * 1', model: 'verify/verify-model' })
     expect(res.status).toBe(202)
   }
   await page.getByRole('link', { name: 'New task', exact: true }).click()
@@ -165,7 +165,7 @@ test('pins a task from its page', async ({ page }) => {
 })
 
 test('jumps with the palette', async ({ page, app }) => {
-  expect((await app.api('POST', '/chats', { message: 'Talk about menus', model: 'verify-model' })).status).toBe(200)
+  expect((await app.api('POST', '/chats', { message: 'Talk about menus', model: 'verify/verify-model' })).status).toBe(200)
   await page.keyboard.press('Control+k')
   await expect(text(page, 'Pages')).toBeVisible()
   await page.getByLabel('Search pages, chats and tasks', { exact: true }).fill('menus')

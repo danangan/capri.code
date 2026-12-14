@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/llm"
-	"github.com/danangan/capri/backend-go/pkg/settings"
 )
 
 // A resumed run logs only its new messages: the history it was saved with was already
@@ -30,7 +29,7 @@ func TestTaskAgentStartLogsOnlyNewMessagesOnResume(t *testing.T) {
 	}
 	resumed := NewTaskAgent(
 		"task-1", "run-1", "model", nil, "Do the thing",
-		settings.LLMConfig{APIURL: server.URL, APIKey: "key"}, 0,
+		llm.Endpoint{URL: server.URL, Token: "key"}, 0,
 		nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
 		nil, nil, history, nil, nil, nil, true,
 	)
@@ -67,7 +66,7 @@ func TestTaskAgentStartLogsSystemPromptOnFreshRun(t *testing.T) {
 
 	fresh := NewTaskAgent(
 		"task-1", "run-1", "model", nil, "Do the thing",
-		settings.LLMConfig{APIURL: server.URL, APIKey: "key"}, 0,
+		llm.Endpoint{URL: server.URL, Token: "key"}, 0,
 		nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
 		nil, nil, nil, nil, nil, nil, true,
 	)

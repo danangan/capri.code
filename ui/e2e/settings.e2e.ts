@@ -4,14 +4,23 @@ import { aria, expect, setUpApp, test, text } from './support/test'
 
 setUpApp()
 
-const config = async (app: App) => (await app.api('GET', '/config')).body
+interface Config {
+  providers: { name: string; type: string; api_url: string }[]
+  github: { signature_ids: boolean } | null
+  sandbox: { enabled: boolean }
+  worker: { max_concurrent_runs: number }
+  updater: { enabled: boolean }
+  quit_warning: { disabled: boolean }
+}
+
+const config = async (app: App) => (await app.api('GET', '/config')).body as Config
 const checked = async (page: Page, name: string) => new RegExp(`checkbox "${name}" \\[checked\\]`).test(await aria(page))
 
 test('opens with About last and section links', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
   const titles = await page.locator('[data-slot=card-title]').allTextContents()
-  const order = ['LLM server', 'Agent', 'GitHub', 'Sandbox', 'About'].map((name) => titles.indexOf(name))
+  const order = ['LLM providers', 'Agent', 'GitHub', 'Sandbox', 'About'].map((name) => titles.indexOf(name))
   expect(order.every((at) => at >= 0), `missing a section in ${titles}`).toBeTruthy()
   expect([...order].sort((a, b) => a - b)).toEqual(order)
   expect(titles.at(-1)).toBe('About')
@@ -45,17 +54,85 @@ test('shows a source build as a development build', async ({ page, app }) => {
 })
 
 test('saves a new key without showing it', async ({ page, app }) => {
+  await page.getByRole('button', { name: 'Edit verify', exact: true }).click()
   await page.getByLabel('API key', { exact: true }).fill('verify-key-2')
   await page.keyboard.press('Enter')
-  await expect(text(page, 'Saved')).toBeVisible()
-  await expect(page.locator('#llm-api-key')).toHaveValue('')
+  await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
 
+  // It isn't shown again, and the settings don't carry it back
+  await page.getByRole('button', { name: 'Edit verify', exact: true }).click()
+  await expect(page.locator('#provider-api-key')).toHaveValue('')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await page.reload()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
   expect(JSON.stringify(await config(app))).not.toMatch(/verify-key-2/)
   expect(app.db("SELECT config LIKE '%verify-key-2%' AS key_is_plaintext FROM user_config")).toEqual([
     { key_is_plaintext: 0 },
   ])
+})
+
+test('adds a provider and deletes it', async ({ page, app }) => {
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+  await page.getByLabel('Label', { exact: true }).fill('extra')
+  await page.getByLabel('API URL', { exact: true }).fill(app.llmUrl)
+  await page.getByLabel('API key', { exact: true }).fill('extra-key')
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+  // A 201 without a body shouldn't surface WebKit's json() error
+  await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByLabel('Label', { exact: true })).toBeHidden()
+  await expect.poll(async () => (await config(app)).providers.map((p) => p.name)).toEqual(['verify', 'extra'])
+
+  await page.getByRole('button', { name: 'Delete extra', exact: true }).click()
+  await expect(text(page, 'Delete extra?')).toBeVisible()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect.poll(async () => (await config(app)).providers.map((p) => p.name)).toEqual(['verify'])
+})
+
+test('suggests a name and URL for the provider type, and sends that type its headers', async ({ page, app }) => {
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'Anthropic' })
+  await expect(page.getByLabel('Label', { exact: true })).toHaveValue('anthropic')
+  await expect(page.getByLabel('API URL', { exact: true })).toHaveValue('https://api.anthropic.com/v1')
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'OpenCode Go' })
+  await expect(page.getByLabel('Label', { exact: true })).toHaveValue('opencode-go')
+  await expect(page.getByLabel('API URL', { exact: true })).toHaveValue('https://opencode.ai/inference/go/v1')
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'Anthropic' })
+
+  // The stub stands in for Anthropic
+  await page.getByLabel('API URL', { exact: true }).fill(app.llmUrl)
+  await page.getByLabel('API key', { exact: true }).fill('claude-key')
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+  await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('· Anthropic')).toBeVisible()
+  await expect
+    .poll(async () => (await config(app)).providers.map(({ name, type }) => ({ name, type })))
+    .toEqual([
+      { name: 'verify', type: 'openai' },
+      { name: 'anthropic', type: 'anthropic' },
+    ])
+
+  expect((await app.api('POST', '/chats', { message: 'Check the headers', model: 'anthropic/verify-model' })).status).toBe(200)
+  const reached = () =>
+    app.llmRequests().find((r) => r.path === '/v1/chat/completions' && r.headers?.['x-api-key'] === 'claude-key')
+  await expect.poll(reached, { timeout: 30_000 }).toBeTruthy()
+  expect(reached()).toMatchObject({ model: 'verify-model', headers: { 'anthropic-version': '2023-06-01' } })
+  expect(reached().auth).toBeUndefined()
+  expect(app.llmRequests().some((r) => r.path === '/v1/models?limit=1000' && r.headers?.['x-api-key'] === 'claude-key')).toBe(true)
+
+  // Changing the type keeps the key, and the gateway uses the new type's headers next time
+  await page.getByRole('button', { name: 'Edit anthropic', exact: true }).click()
+  await page.getByLabel('Provider', { exact: true }).selectOption({ label: 'OpenAI-compatible endpoint' })
+  await expect(page.getByLabel('API URL', { exact: true })).toHaveValue(app.llmUrl)
+  await page.getByRole('button', { name: 'Save provider', exact: true }).click()
+  await expect(text(page, 'Saved')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(async () => (await config(app)).providers.find((p) => p.name === 'anthropic')?.type).toBe('openai')
+  expect((await app.api('POST', '/chats', { message: 'Check the new headers', model: 'anthropic/verify-model' })).status).toBe(200)
+  const bearer = () =>
+    app.llmRequests().find((r) => r.path === '/v1/chat/completions' && r.auth === 'Bearer claude-key')
+  await expect.poll(bearer, { timeout: 30_000 }).toBeTruthy()
+  expect(bearer().headers?.['x-api-key']).toBeUndefined()
+
+  expect((await app.api('DELETE', '/config/providers/anthropic')).status).toBe(204)
 })
 
 test('uses the new key', async ({ page, app }) => {
@@ -73,7 +150,7 @@ test('chooses the default model', async ({ page, app }) => {
   await page.getByRole('option', { name: 'verify-model-2', exact: true }).click()
   await page.getByRole('button', { name: 'Save Agent', exact: true }).click()
   await expect(text(page, 'Saved')).toBeVisible()
-  expect(app.db(`SELECT config LIKE '%"default_model":"verify-model-2"%' AS model FROM user_config`)).toEqual([{ model: 1 }])
+  expect(app.db(`SELECT config LIKE '%"default_model":"verify/verify-model-2"%' AS model FROM user_config`)).toEqual([{ model: 1 }])
   await page.getByRole('link', { name: 'New chat', exact: true }).click()
   await expect(text(page, 'verify-model-2 (default)')).toBeVisible({ timeout: 15_000 })
   await page.getByRole('link', { name: 'New task', exact: true }).click()
@@ -81,19 +158,21 @@ test('chooses the default model', async ({ page, app }) => {
 })
 
 test('needs the key again to change only the URL', async ({ page, app }) => {
-  const before = (await config(app)).llm.api_url
+  const before = (await config(app)).providers[0].api_url
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
+  await page.getByRole('button', { name: 'Edit verify', exact: true }).click()
   await page.getByLabel('API URL', { exact: true }).fill('http://127.0.0.1:9/v1')
   await page.keyboard.press('Enter')
-  await expect.poll(async () => (await config(app)).llm.api_url).toEqual(before)
+  await expect(text(page, 'Enter the API key, which is required for a new URL')).toBeVisible()
+  expect((await config(app)).providers[0].api_url).toEqual(before)
 })
 
 test('warns before turning the sandbox off, and discards an unsaved change', async ({ page, app }) => {
   await page.getByRole('checkbox', { name: 'Enable sandbox mode', exact: true }).click()
   await expect(text(page, 'Without the sandbox, the agent runs directly on your computer')).toBeVisible()
   await page.reload()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
   await expect(text(page, 'Without the sandbox, the agent runs directly on your computer')).toBeHidden()
   expect(await checked(page, 'Enable sandbox mode')).toBe(true)
   await expect.poll(async () => (await config(app)).sandbox.enabled).toEqual(true)
@@ -143,27 +222,28 @@ test('saves a GitHub token without showing it', async ({ page, app }) => {
     { token_is_plaintext: 0 },
   ])
   await page.reload()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
 })
 
 test('turns the id lines off and back on', async ({ page, app }) => {
   await page.getByRole('checkbox', { name: 'Task/Chat info in Pull Request', exact: true }).click()
   await page.getByRole('button', { name: 'Save GitHub', exact: true }).click()
   await expect(text(page, 'Saved')).toBeVisible()
-  await expect.poll(async () => (await config(app)).github.signature_ids).toEqual(false)
+  await expect.poll(async () => (await config(app)).github?.signature_ids).toEqual(false)
   await page.reload()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
   expect(await checked(page, 'Task/Chat info in Pull Request')).toBe(false)
 
   await page.getByRole('checkbox', { name: 'Task/Chat info in Pull Request', exact: true }).click()
   await page.getByRole('button', { name: 'Save GitHub', exact: true }).click()
   await expect(text(page, 'Saved')).toBeVisible()
-  await expect.poll(async () => (await config(app)).github.signature_ids).toEqual(true)
+  await expect.poll(async () => (await config(app)).github?.signature_ids).toEqual(true)
 })
 
 test('keeps the saved key when the field is blank', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(text(page, 'LLM server')).toBeVisible()
+  await expect(text(page, 'LLM providers')).toBeVisible()
+  await page.getByRole('button', { name: 'Edit verify', exact: true }).click()
   await page.getByLabel('API key', { exact: true }).fill('   ')
   await page.keyboard.press('Enter')
   await expect(text(page, 'Saved')).toBeVisible()
@@ -174,9 +254,13 @@ test('keeps the saved key when the field is blank', async ({ page }) => {
 })
 
 test('refuses blank values in the API', async ({ app }) => {
-  const llm = await app.api('PUT', '/config/llm', { api_url: app.llmUrl, api_key: '   ' })
-  expect(llm.status).toBe(422)
-  expect(JSON.stringify(llm.body)).toMatch(/api_key must not be empty/)
+  const provider = await app.api('POST', '/config/providers', {
+    name: 'blank',
+    api_url: app.llmUrl,
+    api_key: '   ',
+  })
+  expect(provider.status).toBe(422)
+  expect(JSON.stringify(provider.body)).toMatch(/Enter the API key/)
   const agent = await app.api('PUT', '/config/agent', { default_model: '   ' })
   expect(agent.status).toBe(422)
   expect(JSON.stringify(agent.body)).toMatch(/default_model must not be empty/)

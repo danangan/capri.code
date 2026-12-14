@@ -156,7 +156,7 @@ func TestSignatureIDsDefaultsOnAndIsKeptByOtherSettings(t *testing.T) {
 		t.Fatal("the id lines were not turned off")
 	}
 
-	if err := store.SaveLLM(LLMConfig{APIURL: "http://127.0.0.1:8080/v1", APIKey: "key"}); err != nil {
+	if err := store.SaveProviders([]LLMProvider{{Name: "local", APIURL: "http://127.0.0.1:8080/v1", APIKey: "key"}}); err != nil {
 		t.Fatal(err)
 	}
 	if store.SignatureIDs() {

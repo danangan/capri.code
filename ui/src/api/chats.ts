@@ -32,7 +32,7 @@ export interface Chat extends ChatSummary {
   /** Every model call of its replies and title */
   input_tokens: number
   output_tokens: number
-  /** The conversation's size at the last model call, 0 if the LLM server didn't report it */
+  /** The conversation's size at the last model call, 0 if the LLM provider didn't report it */
   context_tokens: number
   /** The model's */
   context_window: number

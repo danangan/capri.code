@@ -26,7 +26,7 @@ test('sends with the button and shows the tool step', async ({ page, app }) => {
   await expect(text(page, 'verify-model-2')).toBeVisible()
   await text(page, '1 step', { exact: true }).click()
   await expect(text(page, 'calculator 6*7')).toBeVisible()
-  expect(app.db('SELECT title, model FROM chats')).toEqual([{ title: 'Work this out [calc]', model: 'verify-model-2' }])
+  expect(app.db('SELECT title, model FROM chats')).toEqual([{ title: 'Work this out [calc]', model: 'verify/verify-model-2' }])
 })
 
 test('copies the reply', async ({ page }) => {
@@ -154,8 +154,13 @@ test('creates a task after confirmation', async ({ page, app }) => {
   await expect(text(page, 'Stub reply: created')).toBeVisible({ timeout: 30_000 })
   await text(page, '1 step', { exact: true }).click()
   await expect(text(page, 'create_task')).toBeVisible()
-  const [task] = app.db('SELECT title, repos, timeout_minutes FROM tasks')
-  expect(task).toEqual({ title: 'Patch versions [create-task]', repos: '["example/repo"]', timeout_minutes: 20 })
+  const [task] = app.db('SELECT title, repos, model, timeout_minutes FROM tasks')
+  expect(task).toEqual({
+    title: 'Patch versions [create-task]',
+    repos: '["example/repo"]',
+    model: 'verify/verify-model',
+    timeout_minutes: 20,
+  })
 })
 
 test('cancels a task action', async ({ page, app }) => {

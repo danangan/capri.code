@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/llm"
-	"github.com/danangan/capri/backend-go/pkg/settings"
 	"github.com/danangan/capri/backend-go/pkg/skills"
 )
 
@@ -173,7 +172,7 @@ func TestTaskAgentPromptEndsWithItsSignature(t *testing.T) {
 	taskID := "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
 	runID := "3f2a7c10-9e4d-4b8a-8f21-1c5d6e7f8a90"
 	taskAgent := NewTaskAgent(
-		taskID, runID, "gpt-test", nil, "Do the thing", settings.LLMConfig{}, 0,
+		taskID, runID, "gpt-test", nil, "Do the thing", llm.Endpoint{}, 0,
 		nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
 		nil, nil, nil, nil, nil, nil, true,
 	)
@@ -229,7 +228,7 @@ func TestAgentPromptSignatureFollowsTheSetting(t *testing.T) {
 	chatID := "9c8b7a65-4321-4fed-8cba-9876543210fe"
 	taskPrompt := func(ids bool) string {
 		return NewTaskAgent(
-			taskID, runID, "gpt-test", nil, "Do the thing", settings.LLMConfig{}, 0,
+			taskID, runID, "gpt-test", nil, "Do the thing", llm.Endpoint{}, 0,
 			nil, promptTestProvider{}, nil, false, "https://github.com", "https://api.github.com",
 			nil, nil, nil, nil, nil, nil, ids,
 		).SystemPrompt

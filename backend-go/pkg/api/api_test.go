@@ -16,6 +16,7 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/agent_secret"
 	"github.com/danangan/capri/backend-go/pkg/config"
+	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/sandbox"
 	"github.com/danangan/capri/backend-go/pkg/security"
 	"github.com/danangan/capri/backend-go/pkg/settings"
@@ -32,8 +33,8 @@ type client struct {
 
 func newTestApp(t *testing.T) (*client, config.Config) {
 	t.Helper()
-	llm := httptest.NewServer(http.HandlerFunc(fakeLLM))
-	t.Cleanup(llm.Close)
+	fake := httptest.NewServer(http.HandlerFunc(fakeLLM))
+	t.Cleanup(fake.Close)
 
 	configuration := config.Config{
 		DataDir:           t.TempDir(),
@@ -52,9 +53,14 @@ func newTestApp(t *testing.T) (*client, config.Config) {
 	server := httptest.NewServer(app.Handler)
 	t.Cleanup(server.Close)
 	c := &client{t: t, server: server}
-	c.mustStatus(http.MethodPut, "/config/llm", map[string]any{
-		"api_url": llm.URL + "/v1", "api_key": "sk-test",
-	}, http.StatusNoContent)
+	// The agents call the gateway, so point its endpoint at the fake server directly and
+	// save the provider that makes the API list its models.
+	if err := llm.SaveEndpoint(configuration.DatabasePath, llm.Endpoint{URL: fake.URL + "/v1", Token: "sk-test"}); err != nil {
+		t.Fatalf("save the LLM gateway endpoint: %v", err)
+	}
+	c.mustStatus(http.MethodPost, "/config/providers", map[string]any{
+		"name": "test", "api_url": fake.URL + "/v1", "api_key": "sk-test",
+	}, http.StatusCreated)
 	c.mustStatus(http.MethodPut, "/config/sandbox", map[string]any{"enabled": false}, http.StatusNoContent)
 	return c, configuration
 }
@@ -1061,20 +1067,21 @@ func TestPinChatsAndTasks(t *testing.T) {
 	}
 }
 
-func TestLLMConfigRejectsWhitespaceOnlyAPIKey(t *testing.T) {
+type providerList struct {
+	Providers []struct {
+		Name   string `json:"name"`
+		APIURL string `json:"api_url"`
+	} `json:"providers"`
+}
+
+func TestProviderConfigRejectsWhitespaceOnlyAPIKey(t *testing.T) {
 	c, _ := newTestApp(t)
 
-	var before struct {
-		LLM *struct {
-			APIURL string `json:"api_url"`
-		} `json:"llm"`
-	}
+	var before providerList
 	c.decode(http.MethodGet, "/config", http.StatusOK, &before)
-	if before.LLM == nil {
-		t.Fatal("llm not configured before test")
-	}
 
-	response := c.request(http.MethodPut, "/config/llm", map[string]any{
+	response := c.request(http.MethodPost, "/config/providers", map[string]any{
+		"name":    "extra",
 		"api_url": "https://api.example.com/v1",
 		"api_key": "   ",
 	})
@@ -1084,32 +1091,58 @@ func TestLLMConfigRejectsWhitespaceOnlyAPIKey(t *testing.T) {
 		t.Fatalf("status = %d, want 422: %s", response.StatusCode, body)
 	}
 
-	var after struct {
-		LLM *struct {
-			APIURL string `json:"api_url"`
-		} `json:"llm"`
-	}
+	var after providerList
 	c.decode(http.MethodGet, "/config", http.StatusOK, &after)
-	if after.LLM == nil || after.LLM.APIURL != before.LLM.APIURL {
-		t.Fatalf("llm config changed after rejected update: before=%+v after=%+v", before.LLM, after.LLM)
+	if len(after.Providers) != len(before.Providers) {
+		t.Fatalf("providers changed after rejected create: before=%+v after=%+v", before.Providers, after.Providers)
 	}
 }
 
-func TestLLMConfigAcceptsTrimmedAPIKey(t *testing.T) {
+func TestProviderConfigAcceptsTrimmedAPIKey(t *testing.T) {
 	c, _ := newTestApp(t)
 
-	c.mustStatus(http.MethodPut, "/config/llm", map[string]any{
+	c.mustStatus(http.MethodPost, "/config/providers", map[string]any{
+		"name":    "extra",
 		"api_url": "https://api.example.com/v1",
 		"api_key": "  sk-test  ",
-	}, http.StatusNoContent)
+	}, http.StatusCreated)
 
-	var cfg struct {
-		LLM *struct {
-			APIURL string `json:"api_url"`
-		} `json:"llm"`
-	}
+	var cfg providerList
 	c.decode(http.MethodGet, "/config", http.StatusOK, &cfg)
-	if cfg.LLM == nil || cfg.LLM.APIURL != "https://api.example.com/v1" {
-		t.Fatalf("config = %+v", cfg.LLM)
+	found := false
+	for _, provider := range cfg.Providers {
+		if provider.Name == "extra" {
+			found = provider.APIURL == "https://api.example.com/v1"
+		}
+	}
+	if !found {
+		t.Fatalf("config = %+v", cfg.Providers)
+	}
+}
+
+func TestProviderURLChangeNeedsTheKeyAgain(t *testing.T) {
+	c, _ := newTestApp(t)
+
+	// The saved key must not follow the URL to another server
+	c.mustStatus(http.MethodPut, "/config/providers/test", map[string]any{
+		"api_url": "https://api.example.com/v1",
+	}, http.StatusUnprocessableEntity)
+
+	c.mustStatus(http.MethodPut, "/config/providers/test", map[string]any{
+		"api_url": "https://api.example.com/v1",
+		"api_key": "sk-new",
+	}, http.StatusNoContent)
+}
+
+func TestProvidersCanBeDeleted(t *testing.T) {
+	c, _ := newTestApp(t)
+
+	c.mustStatus(http.MethodDelete, "/config/providers/test", nil, http.StatusNoContent)
+	c.mustStatus(http.MethodDelete, "/config/providers/test", nil, http.StatusNotFound)
+
+	var cfg providerList
+	c.decode(http.MethodGet, "/config", http.StatusOK, &cfg)
+	if len(cfg.Providers) != 0 {
+		t.Fatalf("providers after delete = %+v", cfg.Providers)
 	}
 }

@@ -17,7 +17,6 @@ import (
 
 // Section -> its encrypted fields
 var secretFields = map[string][]string{
-	"llm":    {"api_key"},
 	"github": {"api_token"},
 }
 
@@ -82,14 +81,7 @@ func (s *UserConfigStore) Get() UserConfig {
 		}
 	}
 
-	if value, ok := raw["llm"]; ok {
-		var llm LLMConfig
-		if json.Unmarshal(value, &llm) == nil && apiURLPattern.MatchString(llm.APIURL) && llm.APIKey != "" {
-			config.LLM = &llm
-		} else {
-			slog.Warn("Dropped invalid llm settings, enter them again")
-		}
-	}
+	config.Providers = s.decodeProviders(raw[providersSection])
 	if value, ok := raw["github"]; ok {
 		var github GitHubConfig
 		if json.Unmarshal(value, &github) == nil && strings.TrimSpace(github.APIToken) != "" {
@@ -145,14 +137,6 @@ func (s *UserConfigStore) Get() UserConfig {
 	return config
 }
 
-func (s *UserConfigStore) GetLLM() (LLMConfig, error) {
-	llm := s.Get().LLM
-	if llm == nil {
-		return LLMConfig{}, &NotConfiguredError{Message: "Set up the LLM server in Settings"}
-	}
-	return *llm, nil
-}
-
 func (s *UserConfigStore) GetGitHub() (GitHubConfig, error) {
 	github := s.Get().GitHub
 	if github == nil {
@@ -167,10 +151,6 @@ func (s *UserConfigStore) GetGitHub() (GitHubConfig, error) {
 func (s *UserConfigStore) SignatureIDs() bool {
 	github := s.Get().GitHub
 	return github == nil || github.SignatureIDs == nil || *github.SignatureIDs
-}
-
-func (s *UserConfigStore) SaveLLM(llm LLMConfig) error {
-	return s.save("llm", llm, "api_key", llm.APIKey)
 }
 
 func (s *UserConfigStore) SaveGitHub(github GitHubConfig) error {
@@ -247,25 +227,34 @@ func (s *UserConfigStore) SaveAgent(agent AgentConfig) error {
 }
 
 func (s *UserConfigStore) save(section string, config any, secretField, secretValue string) error {
-	data, err := json.Marshal(config)
+	sectionValue, err := s.encode(config, secretField, secretValue)
 	if err != nil {
 		return err
 	}
+	return s.saveSection(section, sectionValue)
+}
+
+// encode is the section's JSON, with the secret field encrypted.
+func (s *UserConfigStore) encode(config any, secretField, secretValue string) (json.RawMessage, error) {
+	data, err := json.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
 	var values map[string]any
 	if err := json.Unmarshal(data, &values); err != nil {
-		return err
+		return nil, err
 	}
 	if secretField != "" {
 		encrypted, err := s.cipher.Encrypt(secretValue)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		values[secretField] = encrypted
 	}
-	sectionValue, err := json.Marshal(values)
-	if err != nil {
-		return err
-	}
+	return json.Marshal(values)
+}
+
+func (s *UserConfigStore) saveSection(section string, sectionValue json.RawMessage) error {
 	// Lock the DB first, so saving one section can't overwrite a change to another
 	return s.Transaction(context.Background(), func(tx *gorm.DB) error {
 		row := UserConfigRow{ID: 1}

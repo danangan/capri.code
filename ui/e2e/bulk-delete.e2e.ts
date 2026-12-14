@@ -4,7 +4,7 @@ import { aria, expect, openRow, overflows, setUpApp, test, text } from './suppor
 setUpApp()
 
 async function createTask(app: App, title: string, instruction: string, repo: string, extra: object = {}) {
-  const res = await app.api('POST', '/tasks', { title, instruction, repos: [repo], schedule: '0 9 * * 1', model: 'verify-model', ...extra })
+  const res = await app.api('POST', '/tasks', { title, instruction, repos: [repo], schedule: '0 9 * * 1', model: 'verify/verify-model', ...extra })
   expect(res.status, JSON.stringify(res.body)).toBe(202)
 }
 const report = (app: App, i: number) => createTask(app, `Report ${i}`, 'Make a report', 'verify/reports')
@@ -75,7 +75,7 @@ test("deletes only what was selected, not a task added since", async ({ page, ap
 })
 
 test('keeps a running task selected', async ({ page, app }) => {
-  const res = await app.api('POST', '/tasks', { title: 'Busy', instruction: 'Busy [slow]', repos: ['verify/busy'], model: 'verify-model' })
+  const res = await app.api('POST', '/tasks', { title: 'Busy', instruction: 'Busy [slow]', repos: ['verify/busy'], model: 'verify/verify-model' })
   expect(res.status).toBe(202)
   await page.getByLabel('Search tasks', { exact: true }).fill('')
   await expect(text(page, 'verify/busy')).toBeVisible({ timeout: 15_000 })
@@ -135,7 +135,7 @@ test('deletes more than one batch when the second fails', async ({ page, app }) 
 
 test('deletes chats', async ({ page, app }) => {
   for (const i of [1, 2, 3]) {
-    expect((await app.api('POST', '/chats', { message: `Chat number ${i}`, model: 'verify-model' })).status).toBe(200)
+    expect((await app.api('POST', '/chats', { message: `Chat number ${i}`, model: 'verify/verify-model' })).status).toBe(200)
   }
   await page.getByRole('link', { name: 'All chats', exact: true }).click()
   await openRow(page, 'Chat number 3')

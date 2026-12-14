@@ -32,7 +32,7 @@ Your chats, tasks, settings and tokens live in an encrypted database on your Mac
 ## What you need
 
 - **A Mac**, with Apple silicon or Intel. We test on Apple silicon; the Intel build is newer.
-- An OpenAI-compatible LLM server. Bring your own model.
+- An OpenAI-compatible LLM provider, such as Anthropic, OpenRouter or a local server. Add as many as you like and pick a model from any of them.
 - A GitHub personal access token.
 - [Lima](https://lima-vm.io), for the sandbox VMs.
 
@@ -43,8 +43,9 @@ Your chats, tasks, settings and tokens live in an encrypted database on your Mac
 - [docs/development.md](docs/development.md) — running from source and building the app
 - [docs/architecture.md](docs/architecture.md) — how the pieces fit together
 - [docs/lifecycle.md](docs/lifecycle.md) — the states chats, tasks and their sandbox VMs move through
+- [docs/adr](docs/adr) — architecture decision records
 - [ui/README.md](ui/README.md) — the desktop app
-- [backend-go/README.md](backend-go/README.md) — the API, worker and evals
+- [backend-go/README.md](backend-go/README.md) — the API, LLM gateway, worker and evals
 - [build/README.md](build/README.md) — packaging, signing and releases
 
 ## License

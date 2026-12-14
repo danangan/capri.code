@@ -43,8 +43,10 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	getEndpoint := func() (llm.Endpoint, error) { return llm.LoadEndpoint(database) }
 	llmClient := llm.NewLLMClient(
-		userConfigStore.GetLLM,
+		getEndpoint,
+		func() bool { return len(userConfigStore.GetProviders()) > 0 },
 		func() string {
 			if model := userConfigStore.Get().Agent.DefaultModel; model != nil {
 				return *model
@@ -72,7 +74,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	}
 	github := git.NewGitHubHelper(userConfigStore.GetGitHub, configuration.GitHubAuthorName, configuration.GitHubAuthorEmail)
 	contextWindows := llm.NewContextWindowResolver(
-		userConfigStore.GetLLM,
+		getEndpoint,
 		func() map[string]int { return userConfigStore.Get().Agent.ContextWindows },
 	)
 	skillService := skills.NewSkillService(skillStore)
@@ -103,6 +105,7 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 		chatStore, userConfigStore, github, integrationService, agentSecretService, skillStore,
 		taskService, contextWindows.Get, configuration.Debug,
 	)
+	chatService.GetEndpoint = getEndpoint
 
 	usageStore, err := usage.NewStore(database)
 	if err != nil {

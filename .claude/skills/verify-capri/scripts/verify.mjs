@@ -42,11 +42,11 @@ const USAGE = `usage: verify [--run <name>] <command>
   restart <api|worker> [seconds]  Stop it with SIGTERM, migrate, and start it again, as the
                                   app does when the backend's version changes. Waits this
                                   long before starting it (default: 0).
-  logs <api|worker|llm|browser|supervisor>
+  logs <api|worker|llm-gateway|llm|browser|supervisor>
   eval <expression>                The expression's value in the page, as JSON`
 
 const PAGE_COMMANDS = ['goto', 'reload', 'click', 'click-first', 'click-nav', 'click-text', 'drag', 'open', 'fill', 'select', 'upload', 'press', 'wait', 'gone', 'system-theme', 'resize', 'delay', 'fail', 'respond', 'snapshot', 'eval', 'capture', 'api', 'restart']
-const LOGS = ['api', 'worker', 'llm', 'browser', 'supervisor']
+const LOGS = ['api', 'worker', 'llm-gateway', 'llm', 'browser', 'supervisor']
 const UP_MS = 240_000
 const DOWN_MS = 30_000
 
@@ -86,7 +86,7 @@ function ownProcesses() {
   }
   return pids.filter((pid) => {
     const ps = spawnSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' })
-    return /\/capri-go (api|worker)\b/.test(ps.stdout)
+    return /\/capri-go (api|worker|llm-gateway)\b/.test(ps.stdout)
   })
 }
 
@@ -158,7 +158,9 @@ async function doctor() {
   const current = fingerprint()
   const checks = {
     'supervisor is ours': status.pid === launched.pid && isSupervisor(status.pid),
-    'API and worker are running': ['api', 'worker'].every((role) => status.children[role]?.running),
+    'gateway, API and worker are running': ['llm-gateway', 'api', 'worker'].every(
+      (role) => status.children[role]?.running,
+    ),
     'API port is ours': listener === String(status.children.api?.pid),
     'backend is the run\'s own build': existsSync(paths.goBin),
     'source is unchanged since launch': current === status.source,
@@ -166,6 +168,7 @@ async function doctor() {
     'API accepts our token': (await request({ Authorization: `Bearer ${token}` })) === 200,
     'API rejects requests without a token': (await request({})) === 401,
     'run database exists': existsSync(paths.db),
+    'LLM gateway wrote its endpoint': existsSync(path.join(path.dirname(paths.db), 'llm-gateway.json')),
   }
   for (const [name, ok] of Object.entries(checks)) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`)
   console.log(`source ${status.source} (now ${current})\nartifacts ${status.artifacts}`)

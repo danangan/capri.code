@@ -37,7 +37,7 @@ func TestMessageContentKeepsAnAssistantToolCall(t *testing.T) {
 	}
 }
 
-func TestErrorNamesTheServerStatusAndModel(t *testing.T) {
+func TestErrorNamesTheProviderStatusAndModel(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		w.Write([]byte(`{"error":{"message":"Upstream request failed"}}`))
@@ -48,8 +48,7 @@ func TestErrorNamesTheServerStatusAndModel(t *testing.T) {
 	if err == nil {
 		t.Fatal("err = nil, want an error")
 	}
-	host := strings.TrimPrefix(server.URL, "http://")
-	want := "the LLM server (" + host + ") returned HTTP 400 for model some-model: Upstream request failed"
+	want := "the LLM provider returned HTTP 400 for model some-model: Upstream request failed"
 	if err.Error() != want {
 		t.Fatalf("err = %q, want %q", err.Error(), want)
 	}
@@ -124,7 +123,7 @@ func TestStreamDoesNotRetryAfterItStreamedText(t *testing.T) {
 	if sent := atomic.LoadInt32(&requests); sent != 1 {
 		t.Fatalf("requests = %d, want 1", sent)
 	}
-	if !strings.Contains(err.Error(), "the connection to the LLM server failed") {
+	if !strings.Contains(err.Error(), "the connection to the LLM gateway failed") {
 		t.Fatalf("err = %q, want one that explains the connection failure", err)
 	}
 }

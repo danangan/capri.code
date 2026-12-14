@@ -1,6 +1,6 @@
 import type { ModelList } from '@/api'
 import { Button } from '@/components/ui/button'
-import { modelProblem } from '@/lib/models'
+import { modelProblem, modelOptions } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { RemoteSelect } from './RemoteSelect'
 import { SettingsLink } from './SettingsLink'
@@ -49,10 +49,7 @@ export function ModelSelect({ models, value, onChange, error, onRetry, compact, 
       label="Model"
       value={value}
       onChange={onChange}
-      options={names.map((model) => ({
-        value: model,
-        label: model === models?.default ? `${model} (default)` : model,
-      }))}
+      options={modelOptions(names, (name) => (name === models?.default ? ' (default)' : ''))}
       placeholder="Loading models…"
       searchPlaceholder="Search models…"
       error={error}

@@ -32,11 +32,20 @@ export function Steps() {
         </p>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Card icon={BrainCircuit} title="LLM API provider">
+          <Card icon={BrainCircuit} title="LLM API providers">
             Any OpenAI-compatible server works: a hosted API, or something on your Mac like{' '}
             <External href="https://ollama.com">Ollama</External> or{' '}
-            <External href="https://lmstudio.ai">LM Studio</External>.
+            <External href="https://lmstudio.ai">LM Studio</External>. Add as many as you like.
             <ul className="mt-3 grid gap-1.5">
+              <li>
+                <Ui>Provider</Ui>: <Ui>OpenCode Go</Ui>, <Ui>Anthropic</Ui> or{' '}
+                <Ui>OpenAI-compatible endpoint</Ui> for everything else. Picking one fills in its
+                label and URL for you.
+              </li>
+              <li>
+                <Ui>Label</Ui>: its models are listed under it when you pick a model. Handy if you
+                have two subscriptions from the same provider.
+              </li>
               <li>
                 <Ui>API URL</Ui>: the server's base URL, such as{' '}
                 <code className="font-mono text-xs">http://localhost:11434/v1</code>.
@@ -64,7 +73,7 @@ export function Steps() {
         </div>
 
         <Note>
-          Capri asks your LLM server how much each model can take, and fits long chats to that.
+          Capri asks your LLM providers how much each model can take, and fits long chats to that.
           vLLM, Ollama, LM Studio, llama.cpp and OpenRouter tell it; most hosted APIs don't, and
           then Capri assumes 200,000 tokens. If your model takes less, set the right number under{' '}
           <Ui>Context windows</Ui>.

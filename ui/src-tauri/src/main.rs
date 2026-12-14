@@ -14,6 +14,7 @@ use tauri::{
 
 use sidecar::{
     api::{Api, ApiToken, ApiUrl},
+    gateway::LlmGateway,
     worker::{CleanupWorker, Worker},
     Sidecar,
 };
@@ -58,6 +59,8 @@ fn main() {
         .setup(|app| {
             let state = AppState {
                 sidecars: vec![
+                    // First, since the API and worker reach the providers through it
+                    Box::new(LlmGateway),
                     Box::new(Api::new()?),
                     Box::new(Worker),
                     // Deletes the VMs of finished tasks and chats after a day unused

@@ -83,7 +83,7 @@ function initialValues(task: Task): Values {
 }
 
 interface Props {
-  /** From LlmGate: null until the LLM server answers */
+  /** From LlmGate: null until the LLM provider answers */
   models: ModelList | null
   refreshModels: () => Promise<void>
   /** Set when loading or refreshing the model list fails. */
