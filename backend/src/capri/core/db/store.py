@@ -31,7 +31,7 @@ class BaseStore:
         self._path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         engine = create_sqlite_engine(path)
-        open_schema(engine, path)
+        open_schema(path)
         # user_config has secrets. SQLite gives its journal the same permissions.
         path.chmod(0o600)
         self._sessions = sessionmaker(engine, expire_on_commit=False)

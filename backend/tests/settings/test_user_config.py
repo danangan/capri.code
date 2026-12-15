@@ -60,13 +60,11 @@ def test_concurrent_saves_keep_both_sections(tmp_path, github):
         assert store.get() == UserConfig(llm=llm_config, github=github_config)
 
 
-def test_database_is_private_and_only_accepts_one_json_row(user_config_store, tmp_path):
+def test_database_is_private_and_only_accepts_one_row(user_config_store, tmp_path):
     path = tmp_path / "test.db"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    with connect(path) as conn:
-        for row in [(1, "not json"), (2, "{}")]:
-            with pytest.raises(sqlcipher3.IntegrityError):
-                conn.execute("INSERT INTO user_config VALUES (?, ?, '')", row)
+    with connect(path) as conn, pytest.raises(sqlcipher3.IntegrityError):
+        conn.execute("INSERT INTO user_config VALUES (2, '{}', '')")
 
 
 def test_shares_a_database_with_tasks(user_config_store, tmp_path):

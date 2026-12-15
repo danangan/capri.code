@@ -1,4 +1,3 @@
-from sqlalchemy import CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db.orm import Base
@@ -6,7 +5,6 @@ from ..db.orm import Base
 
 class ApiIntegrationRow(Base):
     __tablename__ = "api_integrations"
-    __table_args__ = (CheckConstraint("auth_method IN ('bearer_token')"),)
 
     id: Mapped[str] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(unique=True)

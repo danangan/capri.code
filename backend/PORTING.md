@@ -1,0 +1,37 @@
+# Porting backend-go to Python
+
+Temporary: delete with `backend-go/` when the last phase lands.
+
+The current Go code is the spec and its tests are the acceptance tests. `backend/` was restored
+from `12af393^`, so it lacks the 143 Go commits since (`git log 12af393..main -- backend-go`).
+Port package by package, not commit by commit.
+
+Rules:
+- The database must stay interchangeable with Go's: `PRAGMA user_version` and the same 14
+  migrations (`backend-go/pkg/db/schema.go`), not Alembic.
+- HTTP routes, status codes, JSON shapes and error messages match `backend-go/pkg/api/router`.
+- CLI matches `backend-go/cmd/capri`: `capri api start | llm-gateway start | worker start |
+  cleanup-worker start | db migrate | cleanup-sandboxes`, since the Tauri app runs those.
+- Each phase ends with its Go tests ported to pytest and passing, then one commit.
+
+| # | Phase | Go packages | Status |
+|---|-------|-------------|--------|
+| 1 | DB: user_version migrations 0001–0014, models, cache store | db | done |
+| 2 | Config, logging, version, security | config, logging, version, security | todo |
+| 3 | Settings: providers, GitHub, worker, updater, quit warning, agent | settings | todo |
+| 4 | API integrations, agent secrets, skill folders | api_integration, agent_secret, skills | todo |
+| 5 | LLM client, context windows, LLM gateway sidecar | llm, llm_gateway | todo |
+| 6 | Tasks: stores, service, cron schedule, discovery, run context | tasks | todo |
+| 7 | Usage | usage | todo |
+| 8 | Chats: service, confirmations, pinning, tokens | chats | todo |
+| 9 | Git and GitHub | git | todo |
+| 10 | Sandbox: Lima, kept VM, cleanup | sandbox | todo |
+| 11 | Agent and tools on LangChain | agent, agent/tools | todo |
+| 12 | Worker and cleanup worker | worker | todo |
+| 13 | API routers and app, ported `api_test.go` | api, api/router | todo |
+| 14 | CLI entry points | cmd/capri, cmd/dbquery | todo |
+| 15 | Evals on deepeval | tests/evals | todo |
+| 16 | Packaging: PyInstaller sidecar, Tauri, CI, docs, skills; delete backend-go | — | todo |
+
+Known failures until their phase lands:
+- `tests/skills` (5): migration 0008 replaced the skills table with skill folders (phase 4).

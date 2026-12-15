@@ -1,4 +1,3 @@
-from sqlalchemy import CheckConstraint, Index, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db.orm import Base, JSONText
@@ -6,10 +5,6 @@ from ..db.orm import Base, JSONText
 
 class Chat(Base):
     __tablename__ = "chats"
-    __table_args__ = (
-        CheckConstraint("json_valid(repos)"),
-        CheckConstraint("json_valid(history)"),
-    )
 
     id: Mapped[str] = mapped_column(primary_key=True)
     title: Mapped[str]
@@ -19,25 +14,17 @@ class Chat(Base):
     model: Mapped[str]
     history: Mapped[list[dict]] = mapped_column(JSONText, server_default="[]")
     """The agent's messages, including tool calls."""
+    input_tokens: Mapped[int] = mapped_column(server_default="0")
+    output_tokens: Mapped[int] = mapped_column(server_default="0")
+    context_tokens: Mapped[int] = mapped_column(server_default="0")
+    pinned: Mapped[bool] = mapped_column(server_default="0")
+    pinned_at: Mapped[str | None]
     created_at: Mapped[str]
     updated_at: Mapped[str]
 
 
 class ChatMessage(Base):
     __tablename__ = "chat_messages"
-    __table_args__ = (
-        CheckConstraint("role IN ('user', 'assistant')"),
-        CheckConstraint("json_valid(steps)"),
-        Index("chat_messages_chat_id", "chat_id"),
-        # Each chat can only have one unfinished reply
-        Index(
-            "chat_messages_unfinished",
-            "chat_id",
-            unique=True,
-            sqlite_where=text("status IN ('pending', 'running', 'cancelling')"),
-        ),
-        {"sqlite_autoincrement": True},
-    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_id: Mapped[str]

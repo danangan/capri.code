@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, ColumnElement, Index, case, func, select, text
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from ..db.orm import Base, JSONText, now, rowid, to_text
@@ -8,17 +8,6 @@ from .schedule import next_run
 
 class Run(Base):
     __tablename__ = "runs"
-    __table_args__ = (
-        Index("runs_task_id", "task_id", "started_at"),
-        # Each task can only have one unfinished run
-        Index(
-            "runs_unfinished",
-            "task_id",
-            unique=True,
-            sqlite_where=text("status IN ('running', 'cancelling', 'interrupted')"),
-        ),
-        CheckConstraint("json_valid(history)"),
-    )
 
     id: Mapped[str] = mapped_column(primary_key=True)
     task_id: Mapped[str]
@@ -29,18 +18,17 @@ class Run(Base):
     history: Mapped[list[dict] | None] = mapped_column(JSONText)
     """The agent's messages, so an interrupted run can continue. None once it ends."""
     interruptions: Mapped[int] = mapped_column(server_default="0")
+    input_tokens: Mapped[int] = mapped_column(server_default="0")
+    output_tokens: Mapped[int] = mapped_column(server_default="0")
+    context_tokens: Mapped[int] = mapped_column(server_default="0")
+    model: Mapped[str | None]
+    """The model it started with, even if its task's model changes later."""
 
 
 class Task(Base):
     """A task has runs, and a run has logs."""
 
     __tablename__ = "tasks"
-    __table_args__ = (
-        CheckConstraint("json_valid(repos)"),
-        CheckConstraint("timeout_minutes > 0"),
-        CheckConstraint("queued IN (0, 1)"),
-        CheckConstraint("disabled IN (0, 1)"),
-    )
 
     id: Mapped[str] = mapped_column(primary_key=True)
     title: Mapped[str | None]
@@ -61,6 +49,8 @@ class Task(Base):
     """None for a one-time or disabled task."""
     disabled: Mapped[bool] = mapped_column(server_default="0")
     """Only a scheduled task can be. The worker doesn't start its runs."""
+    pinned: Mapped[bool] = mapped_column(server_default="0")
+    pinned_at: Mapped[str | None]
     created_at: Mapped[str]
     updated_at: Mapped[str]
 
@@ -102,10 +92,6 @@ class Task(Base):
 
 class Log(Base):
     __tablename__ = "logs"
-    __table_args__ = (
-        Index("logs_run_id", "run_id"),
-        CheckConstraint("json_valid(log)"),
-    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     """Also the order they were added in."""
