@@ -5,6 +5,7 @@ import pytest
 from shared import do_run, make_task, start_next_run, task_service
 from sqlalchemy.exc import OperationalError
 
+from capri.core.agent.usage import TokenUsage
 from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from capri.core.tasks.run_store import RunStore
 from capri.core.tasks.task_store import TaskStore
@@ -19,6 +20,9 @@ class StepAgent:
         self.on_step = on_step
         self.max_steps = max_steps
         self.steps = 0
+
+    def tokens(self):
+        return TokenUsage()
 
     def start(self, is_stopping, save_history=None):
         while self.steps < self.max_steps:
@@ -123,6 +127,9 @@ def test_cancelling_stops_the_run_at_its_next_step(tasks, runs, run):
 
 def test_result_is_kept_if_the_run_finishes_first(tasks, runs, run):
     class FinishingAgent:
+        def tokens(self):
+            return TokenUsage()
+
         def start(self, is_stopping, save_history=None):
             # After its last check of is_stopping
             tasks.cancel_task(run.task_id)

@@ -7,6 +7,7 @@ from shared import do_run, start_next_run, task_service, worker_config
 
 from capri.core.agent.prompts import RESUME_PROMPT
 from capri.core.agent.task import TaskAgent
+from capri.core.agent.usage import TokenUsage
 from capri.core.db.engine import connect
 from capri.core.llm import Endpoint
 from capri.core.llm.history import to_history
@@ -124,6 +125,9 @@ def test_interrupting_a_finished_run_does_nothing(tasks, runs):
 
 def test_a_run_saves_its_history_at_each_step(tasks, runs):
     class Agent:
+        def tokens(self):
+            return TokenUsage()
+
         def start(self, is_stopping, save_history):
             for step in range(2):
                 save_history([{"step": step}])
@@ -146,6 +150,9 @@ def test_sigterm_interrupts_the_current_run(tasks, runs, tmp_path, monkeypatch):
     the_worker = worker.Worker(task_service(runs), worker_config(tmp_path / "x.db"))
 
     class Agent:
+        def tokens(self):
+            return TokenUsage()
+
         def start(self, is_stopping, save_history):
             the_worker._terminate()
             yield {"type": "ai", "content": "done"}

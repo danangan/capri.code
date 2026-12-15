@@ -27,7 +27,7 @@ Rules:
 | 9 | Git and GitHub | git | done (shell parser, push and identity guards, httpx GitHub client) |
 | 10 | Sandbox: Lima, kept VM, cleanup | sandbox | done (secrets reach commands, which backend-go's `unset` prevented; wired to tools in 11) |
 | 11 | Agent and tools on LangChain | agent, agent/tools | done (Go-style tool bindings run by middleware; Go's summarizer, prompts, logs and history formats) |
-| 12 | Worker and cleanup worker | worker | todo |
+| 12 | Worker and cleanup worker | worker | done (runs in threads up to the limit; SIGTERM marks runs interrupted and kills the process group, since a thread can't be cancelled mid-call; CLI entry in 14) |
 | 13 | API routers and app, ported `api_test.go` | api, api/router | todo |
 | 14 | CLI entry points | cmd/capri, cmd/dbquery | todo |
 | 15 | Evals on deepeval | tests/evals | todo |

@@ -4,11 +4,12 @@ import signal
 import sys
 import time
 from collections.abc import Callable
-from threading import Thread
+from threading import Event, Lock, Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..agent.task import TaskAgent
+from ..agent.usage import TokenUsage
 from ..agent_secret.service import AgentSecretService
 from ..agent_secret.store import AgentSecretStore
 from ..api_integration.service import ApiIntegrationService
@@ -17,8 +18,9 @@ from ..config import Config
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
 from ..llm import ContextWindowResolver, load_endpoint
-from ..sandbox.provider import create_sandbox_provider, discard_sandbox
+from ..sandbox.provider import create_sandbox_provider, stop_sandbox
 from ..security.redaction import redact
+from ..settings.dto import MIN_CONCURRENT_RUNS
 from ..settings.store import open_cipher, open_user_config_store
 from ..skills.store import SkillStore
 from ..tasks.dto import RunDTO, RunStatus
@@ -34,35 +36,60 @@ logger = logging.getLogger(__name__)
 # How often it looks for due and pending tasks when it's idle
 SCAN_SECONDS = 60
 STOP_CHECK_SECONDS = 1
-# More than this, and the run fails instead of continuing, such as one that makes the
-# worker crash
-MAX_INTERRUPTIONS = 3
+NO_MODEL = "Choose a model for this task, then run it again"
 
 
 class Worker:
-    """Does due and pending runs one at a time, in a thread. One worker at a time."""
+    """Does due and pending runs at the same time, up to the user's limit, each in a
+    thread. One worker at a time."""
 
     def __init__(
         self,
         task_service: TaskService,
         config: Config,
-        discard_sandbox: Callable[[str], None] = discard_sandbox,
+        stop_sandbox: Callable[[str], None] = stop_sandbox,
     ):
         self._task_service = task_service
         self._config = config
-        self._discard_sandbox = discard_sandbox
+        # Stops a run's VM while keeping it, for a run that will continue
+        self._stop_sandbox = stop_sandbox
         # A plain flag, since setting a threading.Event in a signal handler can deadlock
         self._stopping = False
-        self._current_run: str | None = None
+        self._current: set[str] = set()
+        self._current_lock = Lock()
+        # Set when a run ends, so another one can start at once
+        self._ended = Event()
+
+    def max_concurrent_runs(self) -> int:
+        """How many runs the worker does at once, from the latest settings."""
+        try:
+            store = open_user_config_store(self._config.database_path)
+            return store.get().worker.max_concurrent_runs
+        except Exception:
+            logger.warning(
+                "Could not read the run limit, so the worker does one run at a time",
+                exc_info=True,
+            )
+            return MIN_CONCURRENT_RUNS
+
+    def running(self) -> int:
+        with self._current_lock:
+            return len(self._current)
 
     def start(self):
-        """Returns once stopped. Ctrl-C lets the current run finish. SIGTERM interrupts
-        it, and it continues when a worker starts again."""
-        with process_lock(self._config.database_path.with_suffix(".worker.lock")):
+        """Returns once stopped. Ctrl-C lets the runs in progress finish. SIGTERM
+        interrupts them, and they continue when a worker starts again."""
+        self._stopping = False
+        signal.signal(signal.SIGINT, self._stop)
+        signal.signal(signal.SIGTERM, self._terminate)
+        lock = self._config.database_path.with_suffix(".worker.lock")
+        with process_lock(lock, lambda: self._stopping) as acquired:
+            # Or it stopped while it waited for the lock, or recovered the runs
+            if not acquired or self._stopping:
+                return
             self._recover_runs()
-            self._stopping = False
-            signal.signal(signal.SIGINT, self._stop)
-            signal.signal(signal.SIGTERM, self._terminate)
+            if self._stopping:
+                return
             runs = Thread(target=self._run_tasks)
             runs.start()
             logger.info("Worker ready")
@@ -74,15 +101,32 @@ class Worker:
                 self._stopping = True
                 runs.join()
 
+    def stop(self):
+        """Ends the worker after the runs in progress, so they finish instead of being
+        interrupted. Ctrl-C does the same."""
+        self._stopping = True
+
     def do_run(self, run: RunDTO):
         """Stops at the agent's next step if the run is cancelled or passes its timeout.
         A command or LLM call that's running finishes first. A continued run gets its
         whole timeout again."""
-        self._current_run = run.id
+        self._track(run.id)
         try:
             self._do_run(run)
         finally:
-            self._current_run = None
+            self._untrack(run.id)
+
+    def _track(self, run_id: str):
+        """Before the run does anything, so the next scan counts it, and SIGTERM
+        interrupts it."""
+        with self._current_lock:
+            self._current.add(run_id)
+
+    def _untrack(self, run_id: str):
+        with self._current_lock:
+            self._current.discard(run_id)
+        # So _run_tasks starts another run at once, instead of at its next scan
+        self._ended.set()
 
     def _do_run(self, run: RunDTO):
         deadline = time.monotonic() + run.timeout_minutes * 60
@@ -96,22 +140,39 @@ class Worker:
                 stopped_by = RunStatus.CANCELLED
             return stopped_by is not None
 
+        agent: TaskAgent | None = None
+        saved = TokenUsage()
+
+        def save_usage():
+            nonlocal saved
+            if agent is not None:
+                saved = self._save_usage(run.id, agent, saved)
+
+        def save_history(history: list[dict]):
+            self._save_history(run.id, history)
+            save_usage()
+
+        result: str | None
         try:
             if not run.model:
                 # Tasks saved before a model was required
-                raise ValueError("Choose a model for this task, then run it again.")
+                raise ValueError(NO_MODEL)
             result = ""
             agent = self._create_agent(run)
-            for log in agent.start(
-                is_stopping, lambda h: self._save_history(run.id, h)
-            ):
+            for log in agent.start(is_stopping, save_history):
                 self._add_log(run.id, log)
-                result = log["content"]
+                if isinstance(log.get("content"), str):
+                    result = log["content"]
         except Exception as e:
-            logger.exception("Run %s failed", run.id)
+            logger.warning(
+                "Run %s of task %s failed", run.id, run.task_id, exc_info=True
+            )
             status, result = RunStatus.FAILED, redact(str(e))
         else:
             status, result = RunStatus.SUCCESS, redact(result)
+        finally:
+            # Such as a model call that failed after the last step
+            save_usage()
         if stopped_by == RunStatus.CANCELLED:
             status, result = RunStatus.CANCELLED, None
         elif stopped_by == RunStatus.FAILED:
@@ -120,11 +181,15 @@ class Worker:
                 f"Stopped after the {run.timeout_minutes:g}-minute timeout. You can"
                 " change it in the task's advanced settings."
             )
-        self._task_service.finish_run(run.id, status, result)
+        try:
+            self._task_service.finish_run(run.id, status, result)
+        except Exception:
+            logger.exception("Could not finish run %s", run.id)
 
     def _create_agent(self, run: RunDTO) -> TaskAgent:
         """With the latest settings."""
-        assert run.model
+        if not run.model:
+            raise ValueError(NO_MODEL)
         config = self._config
         path = config.database_path
         user_config_store = open_user_config_store(path)
@@ -168,44 +233,81 @@ class Worker:
         self._stopping = True
 
     def _terminate(self, *_):
-        """Marks the current run as interrupted, then kills this process group. That
-        also kills the run's commands, which could otherwise create a VM after the next
-        worker has cleaned up. The next worker deletes its VM and continues it. Its
-        process group is its own, or launchd's job, with uv or PyInstaller's
-        launcher."""
-        if run_id := self._current_run:
+        """Marks the runs in progress as interrupted, then kills this process group.
+        backend-go cancels them instead, but a thread can't be cancelled during a model
+        call. Killing also ends the runs' commands, which could otherwise create a VM
+        after the next worker has recovered. The next worker stops their VMs and
+        continues them. Its process group is its own, or launchd's job, with uv or
+        PyInstaller's launcher."""
+        with self._current_lock:
+            run_ids = list(self._current)
+        for run_id in run_ids:
             try:
                 self._task_service.interrupt_run(run_id)
             except Exception:
                 # The next worker finds it running, and marks it then
                 logger.exception("Could not mark run %s as interrupted", run_id)
+        self._stopping = True
         os.killpg(os.getpgrp(), signal.SIGKILL)
 
     def _recover_runs(self):
-        # Their sandboxes are deleted before they continue or end. Otherwise, if this
-        # worker stops in between, the next one wouldn't know about them.
+        # Their sandboxes are stopped before they continue or end, keeping their files
+        # for the run to continue with. The cleanup worker deletes them if it doesn't.
         for id in self._task_service.list_unfinished_runs():
-            logger.warning("Run %s was interrupted", id)
+            if self._stopping:
+                return
+            logger.info("Run %s was interrupted", id)
             try:
-                self._discard_sandbox(id)
+                self._stop_sandbox(id)
             except Exception:
-                logger.exception("Failed to delete the sandbox of run %s", id)
-        self._task_service.recover_runs(MAX_INTERRUPTIONS)
+                logger.exception("Failed to stop the sandbox of run %s", id)
+        self._task_service.recover_runs(self._config.max_interruptions)
 
     def _run_tasks(self):
+        """Starts runs until the limit, then another as each one ends. Returns once the
+        runs in progress have, when the worker is stopping, so none is left half done."""
+        threads: list[Thread] = []
+        try:
+            while not self._stopping:
+                threads = [thread for thread in threads if thread.is_alive()]
+                if self.running() >= self.max_concurrent_runs():
+                    # A run ends, freeing a slot, or the scan looks again for a new task
+                    self._wait(SCAN_SECONDS)
+                    continue
+                try:
+                    run = self._task_service.start_next_run()
+                except Exception:
+                    # Otherwise, this thread would stop and no task would run again
+                    logger.exception("Could not start the next run")
+                    run = None
+                if run is None:
+                    # A new task waits for the next scan, or for a run to end
+                    self._wait(SCAN_SECONDS)
+                    continue
+                self._track(run.id)
+                thread = Thread(target=self._run_tracked, args=(run,))
+                thread.start()
+                threads.append(thread)
+        finally:
+            for thread in threads:
+                thread.join()
+
+    def _run_tracked(self, run: RunDTO):
+        try:
+            self._do_run(run)
+        finally:
+            self._untrack(run.id)
+
+    def _wait(self, seconds: float):
+        """For seconds, the worker stopping, or a run to end."""
+        until = time.monotonic() + seconds
         while not self._stopping:
-            try:
-                run = self._task_service.start_next_run()
-            except Exception:
-                # Otherwise, this thread would stop and no task would run again
-                logger.exception("Could not start the next run")
-                run = None
-            if run:
-                self.do_run(run)
-                continue
-            next_scan = time.monotonic() + SCAN_SECONDS
-            while not self._stopping and time.monotonic() < next_scan:
-                time.sleep(STOP_CHECK_SECONDS)
+            left = until - time.monotonic()
+            if left <= 0:
+                return
+            if self._ended.wait(min(left, STOP_CHECK_SECONDS)):
+                self._ended.clear()
+                return
 
     def _is_cancelling(self, run_id: str) -> bool:
         try:
@@ -220,6 +322,29 @@ class Worker:
         except Exception:
             # Only needed if it's interrupted, so it shouldn't fail the run
             logger.exception("Could not save the messages of run %s", run_id)
+
+    def _save_usage(
+        self, run_id: str, agent: TaskAgent, saved: TokenUsage
+    ) -> TokenUsage:
+        """Adds what the agent used since `saved`, so a continued run adds to it.
+        Returns what's saved now."""
+        current = agent.tokens()
+        used = current.since(saved)
+        if (
+            not used.input_tokens
+            and not used.output_tokens
+            and used.context_tokens == saved.context_tokens
+        ):
+            return saved
+        try:
+            self._task_service.add_usage(
+                run_id, used.input_tokens, used.output_tokens, used.context_tokens
+            )
+        except Exception:
+            # Only for display, so it shouldn't fail the run
+            logger.exception("Could not save the token usage of run %s", run_id)
+            return saved
+        return current
 
     def _add_log(self, run_id: str, log: dict):
         try:
