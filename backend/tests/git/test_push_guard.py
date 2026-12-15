@@ -1,5 +1,4 @@
 import pytest
-import requests
 
 from capri.core.agent.context import AgentContext
 from capri.core.agent.tools.git import _refusal
@@ -118,11 +117,12 @@ def test_base_and_default_branches_are_protected():
     command = "git push origin capri/a && git push origin capri/b"
     helper.calls = 0
     assert _refusal(context(helper), command, "o/r") is None
-    assert helper.calls == 1
+    # Once for each push, as backend-go looks them up
+    assert helper.calls == 2
 
 
 def test_a_failed_default_branch_lookup_refuses_the_push():
-    helper = Helper(error=requests.ConnectionError("down"))
+    helper = Helper(error=ConnectionError("down"))
     assert _refusal(context(helper), "git push origin capri/x", "o/r") == (
         "Refused: couldn't look up the repository's default branch: down"
     )

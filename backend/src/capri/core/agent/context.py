@@ -4,7 +4,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
 
@@ -23,10 +23,14 @@ class SandboxProviderProtocol(Protocol):
 
 @runtime_checkable
 class GitHelperProtocol(Protocol):
-    def request(self, method: str, url: str, payload: dict | None) -> dict: ...
+    def request(self, method: str, url: str, payload: Any = None) -> Any: ...
+
+    def identity_command(self, args: list[str]) -> list[str]:
+        """Adds the author identity to a `git ...` argv."""
+        ...
 
     def auth_command(self, args: list[str]) -> list[str]:
-        """Adds credentials and author identity to a `git ...` argv."""
+        """Adds credentials and the author identity to a `git ...` argv."""
         ...
 
     def default_branch(self, repo: str) -> str: ...

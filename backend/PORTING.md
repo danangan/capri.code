@@ -24,7 +24,7 @@ Rules:
 | 6 | Tasks: stores, service, cron schedule, discovery, run context | tasks | done (task routes too; tool bindings in 11) |
 | 7 | Usage | usage | done (route too) |
 | 8 | Chats: service, confirmations, pinning, tokens | chats | done (routes and Go-format history too; task tools and secrets reach the chat agent in 11) |
-| 9 | Git and GitHub | git | todo |
+| 9 | Git and GitHub | git | done (shell parser, push and identity guards, httpx GitHub client) |
 | 10 | Sandbox: Lima, kept VM, cleanup | sandbox | todo |
 | 11 | Agent and tools on LangChain | agent, agent/tools | todo |
 | 12 | Worker and cleanup worker | worker | todo |

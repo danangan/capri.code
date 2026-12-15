@@ -22,7 +22,7 @@ def unused_config():
 def test_the_token_is_never_sent_outside_the_api(url):
     helper = GitHubHelper(unused_config, "Agent", "agent@example.com")
     with pytest.raises(ForeignURLError):
-        helper.request("GET", url, None)
+        helper.request("GET", url)
 
 
 def test_api_urls_are_allowed():

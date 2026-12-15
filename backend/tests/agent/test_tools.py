@@ -3,8 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from capri.core.agent.tools.git import _add_creds, call_github_api
+from capri.core.agent.tools.git import call_github_api
 from capri.core.git.github import ForeignURLError
+from capri.core.git.guard import add_creds as _add_creds
 
 
 def auth(args):
