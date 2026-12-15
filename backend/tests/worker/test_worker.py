@@ -78,8 +78,8 @@ def test_run_stores_the_result(tasks, runs, tmp_path, monkeypatch):
     assert kwargs["system_prompt"] is None
     assert len(agent.calls) == 1
     saved = runs.list_runs(task_id, 1)["items"][0]
-    assert (saved["status"], saved["result"]) == (TaskStatus.SUCCESS, "done")
-    assert tasks.get_task(task_id)["status"] == TaskStatus.SUCCESS
+    assert (saved.status, saved.result) == (TaskStatus.SUCCESS, "done")
+    assert tasks.get_task(task_id).status == TaskStatus.SUCCESS
 
 
 def test_run_stores_the_error(tasks, runs):
@@ -90,7 +90,7 @@ def test_run_stores_the_error(tasks, runs):
     run = start_next_run(runs)
     do_run(run, FakeAgent(fail), task_service(runs))
     saved = runs.list_runs(task_id, 1)["items"][0]
-    assert (saved["status"], saved["result"]) == (TaskStatus.FAILED, "broken")
+    assert (saved.status, saved.result) == (TaskStatus.FAILED, "broken")
     assert [(log["type"], log["content"]) for log in runs.get_logs(run.id)] == [
         ("ai", "Working"),
         ("error", "broken"),
@@ -104,7 +104,7 @@ def test_failing_to_save_a_log_does_not_fail_the_run(tasks, runs, monkeypatch):
     monkeypatch.setattr(runs, "add_log", fail)
     task_id = tasks.create_task(REQUEST)
     do_run(start_next_run(runs), FakeAgent(), task_service(runs))
-    assert tasks.get_task(task_id)["status"] == TaskStatus.SUCCESS
+    assert tasks.get_task(task_id).status == TaskStatus.SUCCESS
 
 
 def test_worker_continues_interrupted_runs_first_and_finishes_before_stopping(
@@ -126,7 +126,7 @@ def test_worker_continues_interrupted_runs_first_and_finishes_before_stopping(
     start_worker(FakeAgent(run), discard)
 
     assert discarded == [interrupted_run.id]
-    statuses = [tasks.get_task(i)["status"] for i in (interrupted, current, queued)]
+    statuses = [tasks.get_task(i).status for i in (interrupted, current, queued)]
     assert statuses == [TaskStatus.SUCCESS, TaskStatus.PENDING, TaskStatus.PENDING]
     assert [log["type"] for log in runs.get_logs(interrupted_run.id)] == [
         "interrupted",
@@ -149,7 +149,7 @@ def test_next_worker_deletes_sandboxes_if_one_stops_during_cleanup(
         return "done"
 
     def status():
-        return tasks.get_task(task_id)["status"]
+        return tasks.get_task(task_id).status
 
     task_id = tasks.create_task(REQUEST)
     run = start_next_run(runs)

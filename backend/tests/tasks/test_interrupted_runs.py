@@ -61,7 +61,7 @@ def run_status(runs, run):
 def test_an_interrupted_run_continues_first_with_its_history(tasks, runs):
     task_id = tasks.create_task(REQUEST)
     run = interrupt(runs)
-    assert tasks.get_task(task_id)["status"] == TaskStatus.INTERRUPTED
+    assert tasks.get_task(task_id).status == TaskStatus.INTERRUPTED
     assert [log["type"] for log in runs.get_logs(run.id)] == ["interrupted"]
     tasks.create_task(REQUEST)
 
@@ -101,12 +101,12 @@ def test_recovering_interrupts_running_runs_until_the_limit(tasks, runs):
     tasks.create_task(REQUEST)
     run = start_next_run(runs)
     for interruptions in (1, 2):
-        task_service(runs).recover_runs(max_interruptions=2)
+        task_service(runs).recover_runs(max_interruptions=3)
         assert runs.get_run(run.id)["interruptions"] == interruptions
         assert run_status(runs, run) == RunStatus.INTERRUPTED
         assert start_next_run(runs).id == run.id
     # Such as a run that keeps crashing the worker
-    task_service(runs).recover_runs(max_interruptions=2)
+    task_service(runs).recover_runs(max_interruptions=3)
     assert run_status(runs, run) == RunStatus.FAILED
     assert runs.get_run(run.id)["result"] == (
         "Stopped after the worker was interrupted 3 times during this run"

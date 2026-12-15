@@ -1,29 +1,74 @@
-from ..db.orm import now
-from ..db.store import Page, Row
-from .dto import UNFINISHED, RunDTO, RunStatus, TaskDTO, TaskStatus
+import json
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
+
+from ..db.orm import now, to_text
+from ..db.store import Page
+from .dto import (
+    UNFINISHED,
+    RunDetail,
+    RunDTO,
+    RunStatus,
+    RunSummary,
+    TaskDTO,
+    TaskRef,
+    TaskStatus,
+    TokenTotals,
+)
 from .run_store import RunStore
 from .task_store import TaskStore
+
+TOKEN_CACHE_TTL = timedelta(hours=1)
 
 
 class TaskNotFoundError(Exception):
     """The task, or the run, doesn't exist."""
+
+    def __init__(self, message: str = "task not found"):
+        super().__init__(message)
+
+
+class RunNotFoundError(Exception):
+    """The run doesn't exist. The run's page notices it, and says so."""
+
+    def __init__(self, message: str = "run not found"):
+        super().__init__(message)
 
 
 class TaskConflictError(Exception):
     """The task exists, but its state doesn't allow the change. The message says why."""
 
 
+class TokenCache(Protocol):
+    def get(self, key: str) -> str | None: ...
+    def set(self, key: str, value: str, expires_at: str): ...
+    def delete(self, key: str): ...
+
+
+def _token_cache_key(task_id: str) -> str:
+    return f"task_tokens:{task_id}"
+
+
 class TaskService:
-    """Tasks and their runs, for the API and the worker. Decides when runs start and
-    end, and what that changes in their tasks."""
+    """Tasks and their runs, for the API, the worker and the agent's tools. Decides
+    when runs start and end, and what that changes in their tasks."""
 
     def __init__(
         self,
         task_store: TaskStore,
         run_store: RunStore,
+        context_window: Callable[[str], int] | None = None,
+        cache: TokenCache | None = None,
+        cache_now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ):
+        """`context_window` gives a model's window, for the runs the API lists.
+        `cache` keeps tasks' token totals."""
         self._task_store = task_store
         self._run_store = run_store
+        self._context_window = context_window
+        self._cache = cache
+        self._cache_now = cache_now
 
     def create_task(self, task: TaskDTO) -> str:
         return self._task_store.create_task(task)
@@ -34,8 +79,7 @@ class TaskService:
         is due or pending."""
         if run := self._resume_next_run():
             return run
-        tasks = [_to_task(row) for row in self._task_store.list_startable_tasks()]
-        for task in sorted(tasks, key=_run_order):
+        for task in sorted(self._task_store.list_startable_tasks(), key=_run_order):
             assert task.id
             # None if it changed since it was listed, such as by being deleted
             if run := self._start_run(task.id):
@@ -54,19 +98,19 @@ class TaskService:
                 self.finish_run(run["id"], RunStatus.FAILED, "The task was deleted")
                 continue
             history = self._run_store.get_history(run["id"])
-            return _to_run(run["id"], task, history)
+            return _to_run(run["id"], task, history, run["model"])
         return None
 
     def _start_run(self, task_id: str) -> RunDTO | None:
         task = self._task_store.mark_started(task_id)
         if task is None:
             return None
-        run_id = self._run_store.create_run(task_id)
+        run_id = self._run_store.create_run(task_id, task.model)
         # The API can delete a task until its run exists, but not after
         if self._task_store.get_task(task_id) is None:
             self._run_store.delete_run(run_id)
             return None
-        return _to_run(run_id, task)
+        return _to_run(run_id, task, None, task.model)
 
     def finish_run(self, run_id: str, status: RunStatus, result: str | None):
         """Does nothing if the run has already ended."""
@@ -82,8 +126,10 @@ class TaskService:
         )
         if not ended:
             return
+        # The run's tokens are final now, so a total read before this is stale
+        self._invalidate_tokens(run["task_id"])
         if status == RunStatus.FAILED:
-            self._run_store.add_log(run_id, {"type": "error", "content": result})
+            self._run_store.add_log(run_id, {"type": "error", "content": result or ""})
         elif status == RunStatus.CANCELLED:
             self._run_store.add_log(
                 run_id, {"type": "cancelled", "content": "Cancelled by the user"}
@@ -94,6 +140,13 @@ class TaskService:
     def list_unfinished_runs(self) -> list[str]:
         """Their IDs, oldest first, including interrupted ones."""
         return [run["id"] for run in self._run_store.list_unfinished_runs()]
+
+    def has_active_run(self) -> bool:
+        """Whether a run is running or cancelling."""
+        active = (RunStatus.RUNNING, RunStatus.CANCELLING)
+        return any(
+            run["status"] in active for run in self._run_store.list_unfinished_runs()
+        )
 
     def interrupt_run(self, run_id: str):
         """For when the worker stops during it. Does nothing if it isn't running."""
@@ -110,14 +163,17 @@ class TaskService:
     def recover_runs(self, max_interruptions: int):
         """For a worker that's starting, after deleting the sandboxes of unfinished
         runs. Running ones were interrupted, so they continue, unless they were
-        interrupted more than `max_interruptions` times. Cancelling ones end."""
+        interrupted `max_interruptions` times. Cancelling ones end. 0 disables the
+        limit."""
         for run in self._run_store.list_unfinished_runs():
             if run["status"] == RunStatus.CANCELLING:
                 self.finish_run(run["id"], RunStatus.CANCELLED, None)
             elif run["status"] == RunStatus.RUNNING:
                 self.interrupt_run(run["id"])
+        if max_interruptions <= 0:
+            return
         for run in self._run_store.list_unfinished_runs():
-            if run["interruptions"] > max_interruptions:
+            if run["interruptions"] >= max_interruptions:
                 # Such as a run that makes the worker crash
                 self.finish_run(
                     run["id"],
@@ -133,7 +189,16 @@ class TaskService:
         """What the agent needs to do it."""
         run = self._run_store.get_run(run_id)
         task = run and self._task_store.get_task(run["task_id"])
-        return _to_run(run_id, task) if task else None
+        return _to_run(run_id, task, None, run["model"]) if run and task else None
+
+    def get_run_row(self, run_id: str) -> dict | None:
+        """The run as it's stored, for the tools that read a run's context."""
+        return self._run_store.get_run(run_id)
+
+    def list_earlier_runs(
+        self, task_id: str, current_id: str, limit: int, status: RunStatus | None
+    ) -> list[RunSummary]:
+        return self._run_store.list_earlier_runs(task_id, current_id, limit, status)
 
     def is_cancelling(self, run_id: str) -> bool:
         return self._run_store.is_cancelling(run_id)
@@ -144,26 +209,57 @@ class TaskService:
     def list_tasks(
         self,
         limit: int,
-        offset: int,
-        search: str,
-        status: list[TaskStatus] | None,
-        scheduled: bool | None,
+        offset: int = 0,
+        search: str = "",
+        statuses: list[TaskStatus] | None = None,
+        scheduled: bool | None = None,
+        pinned: bool | None = None,
     ) -> Page[TaskDTO]:
-        page = self._task_store.list_tasks(
-            limit, offset, search.strip(), status, scheduled
+        return self._task_store.list_tasks(
+            limit, offset, search, statuses, scheduled, pinned
         )
-        return Page(items=[_to_task(row) for row in page["items"]], total=page["total"])
 
-    def get_task(self, task_id: str) -> dict:
+    def get_task(self, task_id: str) -> TaskDTO:
         task = self._task_store.get_task(task_id)
         if task is None:
             raise TaskNotFoundError
         return task
 
-    def update_task(self, task_id: str, fields: TaskDTO) -> dict:
+    def get_task_tokens(self, task_id: str) -> TokenTotals:
+        """The summed tokens of the task's runs, cached for an hour."""
+        self.get_task(task_id)
+        key = _token_cache_key(task_id)
+        if self._cache is not None and (value := self._cache.get(key)) is not None:
+            try:
+                return TokenTotals(**json.loads(value))
+            except ValueError, TypeError:
+                pass  # A damaged entry is computed again
+        totals = self._task_store.token_totals(task_id)
+        if self._cache is not None:
+            expires = to_text(self._cache_now().astimezone(UTC) + TOKEN_CACHE_TTL)
+            value = json.dumps(
+                {
+                    "input_tokens": totals.input_tokens,
+                    "output_tokens": totals.output_tokens,
+                }
+            )
+            self._cache.set(key, value, expires)
+        return totals
+
+    def _invalidate_tokens(self, task_id: str):
+        """So the next read sums the runs again."""
+        if self._cache is not None:
+            self._cache.delete(_token_cache_key(task_id))
+
+    def update_task(self, task_id: str, fields: TaskDTO) -> TaskDTO:
         """Replaces every field, except `disabled` when it's None. Allowed while
         running, since a run copies the task when it starts."""
         if not self._task_store.update_task(task_id, fields):
+            raise TaskNotFoundError
+        return self.get_task(task_id)
+
+    def set_pinned(self, task_id: str, pinned: bool) -> TaskDTO:
+        if not self._task_store.set_pinned(task_id, pinned):
             raise TaskNotFoundError
         return self.get_task(task_id)
 
@@ -171,22 +267,80 @@ class TaskService:
         self,
         task_id: str,
         limit: int,
-        offset: int,
-        status: RunStatus | None,
-        order: str,
-    ) -> Page[Row]:
+        offset: int = 0,
+        status: RunStatus | None = None,
+        order: str = "desc",
+    ) -> Page[RunSummary]:
         self.get_task(task_id)
-        return self._run_store.list_runs(task_id, limit, offset, status, order)
+        page = self._run_store.list_runs(task_id, limit, offset, status, order)
+        if self._context_window is not None:
+            for run in page["items"]:
+                if run.model is not None:
+                    run.context_window = self._context_window(run.model)
+        return page
 
-    def get_run_logs(self, run_id: str, after: int) -> list[dict]:
+    def add_usage(
+        self, run_id: str, input_tokens: int, output_tokens: int, context_tokens: int
+    ):
+        """Adds model calls' tokens to the run. A context of 0 keeps the saved one.
+        Drops the task's cached totals, so the run's tokens show at the next read."""
+        self._run_store.add_usage(run_id, input_tokens, output_tokens, context_tokens)
+        if self._cache is not None and (run := self._run_store.get_run(run_id)):
+            self._invalidate_tokens(run["task_id"])
+
+    def get_run_logs(
+        self,
+        run_id: str,
+        limit: int,
+        offset: int = 0,
+        order: str = "asc",
+        search: str = "",
+    ) -> dict:
+        """A page of the run's logs, with the run they belong to. The run has no
+        context_window, which the logs page doesn't show."""
+        summary = self._run_summary(run_id)
+        page = self._run_store.get_log_page(run_id, limit, offset, order, search)
+        return {"run": summary} | page
+
+    def search_run_logs(
+        self, run_id: str, text: str, limit: int, offset: int = 0
+    ) -> dict:
+        """Logs that have the text, oldest first, with the run they belong to."""
+        summary = self._run_summary(run_id)
+        return {"run": summary} | self._run_store.search_logs(
+            run_id, text, limit, offset
+        )
+
+    def _run_summary(self, run_id: str) -> RunSummary:
+        summary = self._run_store.get_run_summary(run_id)
+        if summary is None:
+            raise RunNotFoundError
+        return summary
+
+    def get_run_detail(self, run_id: str) -> RunDetail:
+        """A run as its own page shows it, with the task it belongs to."""
+        summary = self._run_summary(run_id)
+        run = self._run_store.get_run(run_id)
+        assert run
+        task = self.get_task(run["task_id"])
+        assert task.id
+        detail = RunDetail(
+            **vars(summary),
+            task=TaskRef(id=task.id, title=task.title, instruction=task.instruction),
+        )
+        if self._context_window is not None and detail.model is not None:
+            detail.context_window = self._context_window(detail.model)
+        return detail
+
+    def get_latest_run_log(self, run_id: str) -> dict | None:
         if self._run_store.get_run(run_id) is None:
-            raise TaskNotFoundError
-        return self._run_store.get_logs(run_id, after)
+            raise RunNotFoundError
+        return self._run_store.get_latest_log(run_id)
 
     def retry_task(self, task_id: str):
         if self._task_store.retry_task(task_id):
             return
-        if self.get_task(task_id)["disabled"]:
+        if self.get_task(task_id).disabled:
             raise TaskConflictError("Enable the task to run it")
         raise TaskConflictError("Only a finished task can be rerun")
 
@@ -223,11 +377,13 @@ class TaskService:
         ]
 
     def _set_disabled(self, task_id: str, disabled: bool):
-        self._check_changed(
-            self._task_store.set_disabled(task_id, disabled),
-            task_id,
-            "Only a scheduled task can be disabled or enabled",
-        )
+        if self._task_store.set_disabled(task_id, disabled):
+            return
+        task = self.get_task(task_id)
+        # Already as asked
+        if task.schedule is not None and task.disabled == disabled:
+            return
+        raise TaskConflictError("Only a scheduled task can be disabled or enabled")
 
     def _check_changed(self, changed: bool, task_id: str, conflict: str):
         if not changed:
@@ -235,39 +391,25 @@ class TaskService:
             raise TaskConflictError(conflict)
 
 
-def _to_task(row: Row) -> TaskDTO:
-    return TaskDTO(
-        id=row["id"],
-        title=row["title"],
-        instruction=row["instruction"],
-        system_prompt=row["system_prompt"],
-        repos=row["repos"],
-        model=row["model"],
-        timeout_minutes=row["timeout_minutes"],
-        status=TaskStatus(row["status"]),
-        schedule=row["schedule"],
-        timezone=row["timezone"],
-        next_run_at=row["next_run_at"],
-        disabled=row["disabled"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-    )
-
-
 def _run_order(task: TaskDTO) -> tuple:
     """Scheduled tasks first, due the longest first, then the oldest one-time ones."""
-    return (task.schedule is None, task.next_run_at or "", task.created_at or "")
+    if task.schedule is None:
+        return (1, "", task.created_at or "")
+    return (0, task.next_run_at or "", task.created_at or "")
 
 
-def _to_run(run_id: str, task: Row, history: list[dict] | None = None) -> RunDTO:
+def _to_run(
+    run_id: str, task: TaskDTO, history: list[dict] | None, model: str | None
+) -> RunDTO:
+    assert task.id
     return RunDTO(
         id=run_id,
-        task_id=task["id"],
-        instruction=task["instruction"],
-        repo=task["repo"],
-        repos=task["repos"],
-        model=task["model"],
-        system_prompt=task["system_prompt"],
-        timeout_minutes=task["timeout_minutes"],
+        task_id=task.id,
+        instruction=task.instruction,
+        repo=task.repo,
+        repos=task.repos,
+        model=model,
+        system_prompt=task.system_prompt,
+        timeout_minutes=task.timeout_minutes,
         history=history,
     )

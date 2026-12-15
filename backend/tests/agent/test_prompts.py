@@ -13,13 +13,13 @@ from capri.core.agent.prompts import (
     TITLE_PROMPT,
 )
 from capri.core.agent.task import TaskAgent
-from capri.core.api.router.tasks import Task as TaskRequest
 from capri.core.api_integration.dto import ApiIntegration
 from capri.core.llm import Endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
 from capri.core.skills.dto import Skill
 from capri.core.tasks.dto import RunStatus, TaskDTO
 from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_fields import TaskFields, validate_task
 from capri.core.tasks.task_store import TaskStore
 
 CUSTOM = "You write haikus. Use {braces} and {repo} as they are."
@@ -223,7 +223,7 @@ def test_custom_prompt_without_a_repo(make_agent, seen, tmp_path):
     assert run == task_service(runs).get_run(run.id)
     do_run(run, agent, task_service(runs))
 
-    assert runs.list_runs(task_id, 1)["items"][0]["status"] == RunStatus.SUCCESS
+    assert runs.list_runs(task_id, 1)["items"][0].status == RunStatus.SUCCESS
     assert seen["system"].startswith(f"{BASE_PROMPT}\n\n{WRAPPED_CUSTOM}\n\n")
     assert TASK_RULES_PROMPT in seen["system"]
     assert WorkspaceSandboxProvider.instructions in seen["system"]
@@ -261,12 +261,12 @@ def test_a_task_does_not_need_a_repository(client, task_store):
 
     assert create(system_prompt=" ") == 422
     assert create(system_prompt="a" * 20_001) == 422
-    assert task_store.tasks == []
+    assert task_store.list_tasks(10, 0)["total"] == 0
     assert create() == 202
     assert create(repo="o/r") == 202
     assert create(system_prompt="Be brief") == 202
     assert create(repo="o/r", system_prompt="Be brief") == 202
-    TaskRequest(instruction="Fix", model="m")
+    validate_task(TaskFields(instruction="Fix", model="m"))
 
 
 def test_tasks_without_a_repo_can_be_searched(tmp_path):
@@ -274,5 +274,5 @@ def test_tasks_without_a_repo_can_be_searched(tmp_path):
     request = TaskDTO(instruction="Write a haiku", system_prompt="Be brief")
     task_id = tasks.create_task(request)
     for search in ("", "haiku"):
-        assert tasks.list_tasks(10, 0, search)["items"][0]["id"] == task_id
+        assert tasks.list_tasks(10, 0, search)["items"][0].id == task_id
     assert tasks.list_tasks(10, 0, "owner")["total"] == 0

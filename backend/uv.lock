@@ -195,7 +195,6 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
-    { name = "cronsim" },
     { name = "cryptography" },
     { name = "deepeval" },
     { name = "fastapi", extra = ["standard"] },
@@ -223,7 +222,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
-    { name = "cronsim", specifier = ">=2.6" },
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "deepeval", specifier = ">=4.3.6" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.165.0" },
@@ -385,14 +383,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e0/eb/832135974925a2111965fc0ccf5471e1bdd24493868558868d539ece2740/confident_trace-0.1.15.tar.gz", hash = "sha256:297e0bc19ef417213f42e96362ff1fb1bf5f88be6310aff0853c9c1f214da559", size = 1274284, upload-time = "2026-11-26T07:42:24.985Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7b/25/cb3518b75e3929e9dcf02f82b6a5c4dbf6fe7b2f575ab3a6e5edfc8a4b70/confident_trace-0.1.15-py3-none-any.whl", hash = "sha256:28d8a7b75b73b44b086456017744385ac6fe9e261e793e3d28dbe672d15f1901", size = 141404, upload-time = "2026-11-26T07:42:22.998Z" },
-]
-
-[[package]]
-name = "cronsim"
-version = "2.9"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/84/8e/954a8bfd82ce74157bbcf9f5510152f0f3d3927eed7923e016b97eee6099/cronsim-2.9-py3-none-any.whl", hash = "sha256:fcee664c9a206ac06913d8fc4b41b5fc1bd9c38b8242b0d5cb14d21f142b8bda", size = 14605, upload-time = "2026-11-23T08:30:36.143Z" },
 ]
 
 [[package]]

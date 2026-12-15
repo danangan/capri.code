@@ -2,7 +2,15 @@ import json
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
-from sqlalchemy import Boolean, ColumnElement, Text, func, literal_column, or_
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    Text,
+    func,
+    literal_column,
+    or_,
+    true,
+)
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeDecorator
 
@@ -44,6 +52,11 @@ def rowid(model: type[Base]) -> ColumnElement:
 
 
 def contains(search: str, *columns) -> ColumnElement:
-    """Whether any of the columns contains `search`. Empty text matches any column
-    that isn't NULL. Only ignores the case of ASCII letters."""
-    return or_(*(func.instr(func.lower(c), func.lower(search)) for c in columns))
+    """Whether any of the columns contains `search`, ignoring case. Empty text matches
+    every row."""
+    if not search:
+        return true()
+    lower = search.lower()
+    return or_(
+        *(func.instr(func.lower(func.coalesce(c, "")), lower) > 0 for c in columns)
+    )

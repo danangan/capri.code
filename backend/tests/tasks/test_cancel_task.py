@@ -2,7 +2,7 @@ import dataclasses
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from shared import do_run, start_next_run, task_service
+from shared import do_run, make_task, start_next_run, task_service
 from sqlalchemy.exc import OperationalError
 
 from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
@@ -49,14 +49,14 @@ def run(tasks, runs):
 def statuses(tasks, runs, run):
     """The task's and run's status, which should match."""
     latest = runs.list_runs(run.task_id, 1)["items"][0]
-    assert latest["id"] == run.id
-    return tasks.get_task(run.task_id)["status"], latest["status"]
+    assert latest.id == run.id
+    return tasks.get_task(run.task_id).status, latest.status
 
 
 def test_pending_task_is_cancelled_immediately_and_never_runs(tasks, runs):
     task_id = tasks.create_task(REQUEST)
     assert tasks.cancel_task(task_id)
-    assert tasks.get_task(task_id)["status"] == TaskStatus.CANCELLED
+    assert tasks.get_task(task_id).status == TaskStatus.CANCELLED
     assert start_next_run(runs) is None
     assert not tasks.cancel_task(task_id)
 
@@ -105,7 +105,7 @@ def test_a_task_is_either_started_or_cancelled(tasks, runs):
             assert pool.submit(tasks.cancel_task, task_id).result()
         started = start.result() is not None
         expected = TaskStatus.CANCELLING if started else TaskStatus.CANCELLED
-        assert tasks.get_task(task_id)["status"] == expected
+        assert tasks.get_task(task_id).status == expected
         task_service(runs).recover_runs(max_interruptions=0)
 
 
@@ -130,7 +130,7 @@ def test_result_is_kept_if_the_run_finishes_first(tasks, runs, run):
 
     do_run(run, FinishingAgent(), task_service(runs))
     saved = runs.list_runs(run.task_id, 1)["items"][0]
-    assert (saved["status"], saved["result"]) == (TaskStatus.SUCCESS, "done")
+    assert (saved.status, saved.result) == (TaskStatus.SUCCESS, "done")
 
 
 def test_database_errors_do_not_stop_a_run(runs, run, monkeypatch):
@@ -140,7 +140,7 @@ def test_database_errors_do_not_stop_a_run(runs, run, monkeypatch):
     monkeypatch.setattr(runs, "is_cancelling", fail)
     do_run(run, StepAgent(max_steps=3), task_service(runs))
     saved = runs.list_runs(run.task_id, 1)["items"][0]
-    assert (saved["status"], saved["result"]) == (TaskStatus.SUCCESS, "done")
+    assert (saved.status, saved.result) == (TaskStatus.SUCCESS, "done")
 
 
 def test_a_run_past_its_timeout_stops_and_fails(tasks, runs, run):
@@ -148,20 +148,20 @@ def test_a_run_past_its_timeout_stops_and_fails(tasks, runs, run):
         dataclasses.replace(run, timeout_minutes=0.001), StepAgent(), task_service(runs)
     )
     saved = runs.list_runs(run.task_id, 1)["items"][0]
-    assert saved["status"] == TaskStatus.FAILED
-    assert saved["result"] == (
+    assert saved.status == TaskStatus.FAILED
+    assert saved.result == (
         "Stopped after the 0.001-minute timeout. You can change it in the task's"
         " advanced settings."
     )
 
 
 @pytest.mark.parametrize("task_status", [TaskStatus.PENDING, TaskStatus.RUNNING])
-def test_cancel_api(client, task_store, task_status):
-    task_store.statuses["id"] = task_status
-    assert client.post("/tasks/id/cancel").status_code == 202
+def test_cancel_api(client, tmp_path, task_status):
+    task_id = make_task(tmp_path / "test.db", task_status)
+    assert client.post(f"/tasks/{task_id}/cancel").status_code == 202
 
 
-def test_cancel_api_rejects_finished_and_missing_tasks(client, task_store):
+def test_cancel_api_rejects_finished_and_missing_tasks(client, tmp_path):
     assert client.post("/tasks/id/cancel").status_code == 404
-    task_store.statuses["id"] = TaskStatus.SUCCESS
-    assert client.post("/tasks/id/cancel").status_code == 409
+    task_id = make_task(tmp_path / "test.db", TaskStatus.SUCCESS)
+    assert client.post(f"/tasks/{task_id}/cancel").status_code == 409

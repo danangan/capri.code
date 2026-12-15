@@ -2,6 +2,7 @@ import pytest
 from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from shared import make_task
 from test_context_middleware import CONTEXT_WINDOW, TASK, FakeModel, big_output
 
 from capri.core.agent.log import MessageLogger
@@ -9,6 +10,8 @@ from capri.core.agent.middleware import create_context_middleware
 from capri.core.agent.task import TaskAgent
 from capri.core.llm import Endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
+from capri.core.tasks.dto import TaskStatus
+from capri.core.tasks.run_store import RunStore
 
 
 def contents(logs):
@@ -119,9 +122,15 @@ def test_agent_logs_each_step_before_the_next_one(monkeypatch, tmp_path):
     assert seen == [["system", "human"], ["system", "human", "ai", "tool"]]
 
 
-def test_logs_api(client, task_store):
+def test_logs_api(client, tmp_path):
     assert client.get("/runs/missing/logs").status_code == 404
-    task_store.logs = [{"seq": 1}, {"seq": 2}]
-    assert client.get("/runs/run-id/logs").json() == [{"seq": 1}, {"seq": 2}]
-    assert client.get("/runs/run-id/logs?after=1").json() == [{"seq": 2}]
-    assert client.get("/runs/run-id/logs?after=-1").status_code == 422
+    path = tmp_path / "test.db"
+    make_task(path, TaskStatus.RUNNING)
+    run_store = RunStore(path)
+    [run] = run_store.list_unfinished_runs()
+    for text in ("first", "second"):
+        run_store.add_log(run["id"], {"type": "text", "text": text})
+    page = client.get(f"/runs/{run['id']}/logs?limit=1&order=desc").json()
+    assert page["total"] == 2
+    assert [log["text"] for log in page["items"]] == ["second"]
+    assert client.get(f"/runs/{run['id']}/logs?offset=-1").status_code == 422

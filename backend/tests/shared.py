@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from capri.core.config import Config
-from capri.core.tasks.dto import RunDTO
+from capri.core.tasks.dto import RunDTO, RunStatus, TaskDTO, TaskStatus
 from capri.core.tasks.run_store import RunStore
 from capri.core.tasks.service import TaskService
 from capri.core.tasks.task_store import TaskStore
@@ -42,3 +42,22 @@ def do_run(run: RunDTO, agent, service: TaskService):
     """With `agent` in place of the one the worker creates."""
     with patch.object(worker.Worker, "_create_agent", lambda self, run: agent):
         worker.Worker(service, worker_config(Path("unused.db"))).do_run(run)
+
+
+def make_task(path: Path, status: TaskStatus = TaskStatus.PENDING) -> str:
+    """A one-time task in the database at `path`, in `status`."""
+    tasks, runs = TaskStore(path), RunStore(path)
+    task_id = tasks.create_task(
+        TaskDTO(instruction="Fix the bug", repos=["owner/repo"], model="model-a")
+    )
+    if status == TaskStatus.PENDING:
+        return task_id
+    service = task_service(runs)
+    run = service.start_next_run()
+    assert run and run.task_id == task_id, "another task was pending"
+    if status == TaskStatus.CANCELLING:
+        tasks.cancel_task(task_id)
+    elif status != TaskStatus.RUNNING:
+        service.finish_run(run.id, RunStatus(status), "result")
+    assert tasks.get_task(task_id).status == status
+    return task_id

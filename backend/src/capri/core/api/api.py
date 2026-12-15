@@ -14,6 +14,7 @@ from ..api_integration.store import ApiIntegrationStore
 from ..chats.service import ChatService
 from ..chats.store import ChatStore
 from ..config import Config
+from ..db.cache_store import CacheStore
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
 from ..llm import ContextWindowResolver, LLMClient, load_endpoint
@@ -34,6 +35,7 @@ from .router import (
     create_skill_router,
     create_task_router,
 )
+from .router.common import ValidationFailed, validation
 from .token import create_bearer_token_check, take_token
 
 logger = logging.getLogger(__name__)
@@ -98,6 +100,7 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
 
     # Stops the chats' sandboxes
     app = FastAPI(on_shutdown=[chat_service.close])
+    app.add_exception_handler(ValidationFailed, lambda _request, e: validation(str(e)))
 
     app.add_middleware(
         CORSMiddleware,
@@ -120,7 +123,12 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     # Skill files may have changed while the app was closed
     threading.Thread(target=_rescan_skills, args=(skill_service,), daemon=True).start()
     router.include_router(create_skill_router(skill_service))
-    task_service = TaskService(TaskStore(database), RunStore(database))
+    task_service = TaskService(
+        TaskStore(database),
+        RunStore(database),
+        context_window=context_windows.get,
+        cache=CacheStore(database),
+    )
     router.include_router(create_task_router(task_service))
     router.include_router(create_model_router(llm_client, context_windows))
     router.include_router(create_repository_router(github))

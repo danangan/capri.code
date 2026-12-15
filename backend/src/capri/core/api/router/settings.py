@@ -1,7 +1,6 @@
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Response, status
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, SecretStr
 
 from ...llm import (
@@ -14,14 +13,7 @@ from ...llm import (
 )
 from ...settings import dto, providers
 from ...settings.service import NotFoundError, SettingsError, SettingsService
-
-
-def _validation(message: str) -> JSONResponse:
-    """FastAPI's validation error shape, which the UI joins."""
-    return JSONResponse(
-        {"detail": [{"msg": message}]},
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-    )
+from .common import validation
 
 
 def _unprocessable(e: SettingsError) -> HTTPException:
@@ -162,7 +154,7 @@ def _add_provider_routes(router: APIRouter, service: SettingsService):
         key = None
         if body.api_key is not None:
             if not (stripped := body.api_key.strip()):
-                return _validation("api_key must not be empty")
+                return validation("api_key must not be empty")
             key = SecretStr(stripped)
         update = dto.LLMProviderUpdate(
             type=body.type.strip(), api_url=body.api_url.strip(), api_key=key
@@ -197,7 +189,7 @@ def create_config_router(service: SettingsService) -> APIRouter:
         token = None
         if body.api_token is not None:
             if not (stripped := body.api_token.strip()):
-                return _validation("api_token must not be empty")
+                return validation("api_token must not be empty")
             token = SecretStr(stripped)
         update = dto.GitHubConfigUpdate(
             api_token=token, signature_ids=body.signature_ids
@@ -217,7 +209,7 @@ def create_config_router(service: SettingsService) -> APIRouter:
         try:
             service.update_worker(body.max_concurrent_runs)
         except SettingsError as e:
-            return _validation(str(e))
+            return validation(str(e))
         return Response(status_code=no_content)
 
     @router.put("/updater", status_code=no_content)
@@ -236,11 +228,11 @@ def create_config_router(service: SettingsService) -> APIRouter:
     def update_agent_config(body: AgentConfig):
         model = body.default_model
         if model is not None and not (model := model.strip()):
-            return _validation("default_model must not be empty")
+            return validation("default_model must not be empty")
         windows = {}
         for name, window in body.context_windows.items():
             if not (name := name.strip()) or window <= 0:
-                return _validation(
+                return validation(
                     "context_windows needs a model and a positive number of tokens"
                 )
             windows[name] = window

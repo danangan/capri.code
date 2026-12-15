@@ -128,10 +128,10 @@ def test_saving_the_default_model_keeps_the_providers(client):
 def test_a_task_needs_a_model(client, task_store):
     assert client.post("/tasks", json=TASK).status_code == 422
     assert client.post("/tasks", json=TASK | {"model": ""}).status_code == 422
-    assert task_store.tasks == []
+    assert task_store.list_tasks(10, 0)["total"] == 0
     response = client.post("/tasks", json=TASK | {"model": "model-b"})
-    assert (response.status_code, response.json()) == (202, {"id": "task-id"})
-    assert task_store.tasks[0].model == "model-b"
+    assert response.status_code == 202
+    assert task_store.get_task(response.json()["id"]).model == "model-b"
 
 
 def test_list_models_reports_an_unreachable_gateway(client, llm_client):

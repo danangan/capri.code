@@ -1,11 +1,11 @@
 from dataclasses import asdict, replace
 
 import pytest
-from shared import start_next_run, task_service
+from shared import make_task, start_next_run, task_service
 
-from capri.core.api.router.tasks import Task as TaskRequest
 from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_fields import TaskFields, validate_task
 from capri.core.tasks.task_store import TaskStore
 
 
@@ -28,13 +28,15 @@ def test_tasks_persist(store, path):
     task = TaskStore(path).get_task(task_id)
     app_set = ("id", "status", "created_at", "updated_at")
     expected = {k: v for k, v in asdict(request()).items() if k not in app_set} | {
+        "repo": "owner/repo",
         "timezone": None,
         "next_run_at": None,
         "disabled": False,
+        "pinned": False,
     }
-    assert task | expected == task
-    assert task["status"] == TaskStatus.PENDING
-    assert task["created_at"].endswith("+00:00")
+    assert {k: getattr(task, k) for k in expected} == expected
+    assert task.status == TaskStatus.PENDING
+    assert task.created_at.endswith("+00:00")
 
 
 def test_missing_task(store):
@@ -48,21 +50,25 @@ def test_tasks_are_paged_newest_first(store):
     ids = [store.create_task(request()) for _ in range(3)][::-1]
     for offset, expected in [(0, ids[:2]), (2, ids[2:]), (4, [])]:
         page = store.list_tasks(2, offset)
-        assert [task["id"] for task in page["items"]] == expected
+        assert [task.id for task in page["items"]] == expected
         assert page["total"] == 3
 
 
 def test_title_is_optional(store):
     titled = store.create_task(replace(request(), title="My title"))
-    assert store.get_task(titled)["title"] == "My title"
-    assert store.get_task(store.create_task(request()))["title"] is None
+    assert store.get_task(titled).title == "My title"
+    assert store.get_task(store.create_task(request())).title is None
     assert (
-        TaskRequest(title=" Fix ", instruction="Fix", repos=["o/r"], model="m").title
+        validate_task(
+            TaskFields(title=" Fix ", instruction="Fix", repos=["o/r"], model="m")
+        ).title
         == "Fix"
     )
     for title in (" ", "a" * 81):
         with pytest.raises(ValueError):
-            TaskRequest(title=title, instruction="Fix", repos=["o/r"], model="m")
+            validate_task(
+                TaskFields(title=title, instruction="Fix", repos=["o/r"], model="m")
+            )
 
 
 def test_tasks_can_be_searched_and_filtered(store, path):
@@ -76,7 +82,7 @@ def test_tasks_can_be_searched_and_filtered(store, path):
     def search(text="", status=None, scheduled=None):
         page = store.list_tasks(10, 0, text, [status] if status else None, scheduled)
         assert page["total"] == len(page["items"])
-        return [task["id"] for task in page["items"]]
+        return [task.id for task in page["items"]]
 
     failed = create("Login page", "Fix the 100% CPU bug")
     runs = RunStore(path)
@@ -96,7 +102,7 @@ def test_tasks_can_be_searched_and_filtered(store, path):
     assert search("login", TaskStatus.CANCELLED) == [cancelled]
 
     page = store.list_tasks(1, 1, "login")
-    assert ([task["id"] for task in page["items"]], page["total"]) == ([failed], 2)
+    assert ([task.id for task in page["items"]], page["total"]) == ([failed], 2)
 
     scheduled = create(None, "Check the login logs", schedule="0 9 * * *")
     assert search(scheduled=True) == [scheduled]
@@ -106,15 +112,15 @@ def test_tasks_can_be_searched_and_filtered(store, path):
     assert search("login", TaskStatus.FAILED, True) == []
 
 
-def test_tasks_api_pages(client, task_store):
+def test_tasks_api_pages(client, tmp_path):
     assert client.get("/tasks").json() == {"items": [], "total": 0}
-    client.get("/tasks?limit=5&offset=10")
-    client.get("/tasks?search=%20fix%20&status=failed&scheduled=false")
-    assert task_store.task_pages == [
-        (10, 0, "", None, None),
-        (5, 10, "", None, None),
-        (10, 0, "fix", [TaskStatus.FAILED], False),
-    ]
+    path = tmp_path / "test.db"
+    failed = make_task(path, TaskStatus.FAILED)
+    make_task(path, TaskStatus.SUCCESS)
+    assert client.get("/tasks").json()["total"] == 2
+    assert client.get("/tasks?limit=5&offset=10").json()["items"] == []
+    page = client.get("/tasks?search=%20fix%20&status=failed&scheduled=false").json()
+    assert [task["id"] for task in page["items"]] == [failed]
     assert client.get("/tasks?status=unknown").status_code == 422
     assert client.get("/tasks?limit=0").status_code == 422
     assert client.get("/tasks?offset=-1").status_code == 422

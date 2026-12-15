@@ -25,7 +25,8 @@ from capri.core.llm import (
 )
 from capri.core.settings.store import open_cipher, open_user_config_store
 from capri.core.skills.store import SkillStore
-from capri.core.tasks.dto import TaskStatus
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
 
 collect_ignore = ["evals"]
 
@@ -48,81 +49,6 @@ def test_database_path() -> Generator[Path]:
             monkeypatch.setenv("CAPRI_GO_DATABASE_PATH", str(path))
             monkeypatch.setattr(BaseStore, "__init__", open_test_store)
             yield path
-
-
-class FakeTaskStore:
-    def __init__(self):
-        self.tasks = []
-        self.statuses = {}
-        self.logs = []
-        self.run_pages = []
-        self.task_pages = []
-        self.updates = {}
-        self.disabled = set()
-
-    def create_task(self, task):
-        self.tasks.append(task)
-        return "task-id"
-
-    def get_task(self, task_id):
-        if task_id not in self.statuses:
-            return None
-        return {
-            "id": task_id,
-            "status": self.statuses[task_id],
-            "disabled": task_id in self.disabled,
-        }
-
-    def update_task(self, task_id, task):
-        if task_id not in self.statuses:
-            return False
-        self.updates[task_id] = task
-        return True
-
-    def retry_task(self, task_id):
-        if task_id in self.disabled or self.statuses.get(task_id) in (
-            TaskStatus.RUNNING,
-            TaskStatus.CANCELLING,
-            TaskStatus.PENDING,
-        ):
-            return False
-        if task_id not in self.statuses:
-            return False
-        self.statuses[task_id] = TaskStatus.PENDING
-        return True
-
-    def set_disabled(self, task_id, disabled):
-        """Every fake task is scheduled."""
-        if task_id not in self.statuses:
-            return False
-        (self.disabled.add if disabled else self.disabled.discard)(task_id)
-        return True
-
-    def cancel_task(self, task_id):
-        if self.statuses.get(task_id) not in (TaskStatus.PENDING, TaskStatus.RUNNING):
-            return False
-        self.statuses[task_id] = TaskStatus.CANCELLING
-        return True
-
-    def delete_task(self, task_id):
-        if self.statuses.get(task_id, TaskStatus.RUNNING) == TaskStatus.RUNNING:
-            return False
-        del self.statuses[task_id]
-        return True
-
-    def list_tasks(self, limit, offset, search, status, scheduled):
-        self.task_pages.append((limit, offset, search, status, scheduled))
-        return {"items": [], "total": 0}
-
-    def get_run(self, run_id):
-        return {"id": run_id} if run_id == "run-id" else None
-
-    def list_runs(self, task_id, limit, offset, status=None, order="desc"):
-        self.run_pages.append((task_id, limit, offset))
-        return {"items": [], "total": 0}
-
-    def get_logs(self, run_id, after):
-        return [log for log in self.logs if log["seq"] > after]
 
 
 class FakeLLMClient:
@@ -165,8 +91,14 @@ class FakeGitClient:
 
 
 @pytest.fixture
-def task_store():
-    return FakeTaskStore()
+def task_store(tmp_path):
+    """The client's, at tmp_path/test.db."""
+    return TaskStore(tmp_path / "test.db")
+
+
+@pytest.fixture
+def run_store(tmp_path):
+    return RunStore(tmp_path / "test.db")
 
 
 @pytest.fixture
@@ -240,7 +172,6 @@ def chat_agent(monkeypatch):
 def client(
     monkeypatch,
     tmp_path,
-    task_store,
     llm_client,
     git_client,
     chat_agent,
@@ -248,9 +179,6 @@ def client(
     """The real stores use tmp_path/test.db, like the store fixtures."""
     from capri.core.api import api as app
 
-    monkeypatch.setattr(app, "TaskStore", lambda path: task_store)
-    # It also has the runs
-    monkeypatch.setattr(app, "RunStore", lambda path: task_store)
     monkeypatch.setattr(
         app,
         "LLMClient",

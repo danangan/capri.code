@@ -1,7 +1,7 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from shared import start_next_run, task_service
+from shared import make_task, start_next_run, task_service
 
 from capri.core.api.router import create_task_router
 from capri.core.tasks.dto import TaskDTO, TaskStatus
@@ -22,7 +22,7 @@ def test_running_tasks_are_kept(tmp_path):
     ids = [pending, running, "missing", pending]
     response = TestClient(app).post("/tasks/bulk-delete", json={"ids": ids})
     assert response.json() == {"kept": [running]}
-    assert {t["id"] for t in tasks.list_tasks(10)["items"]} == {running, other}
+    assert {t.id for t in tasks.list_tasks(10)["items"]} == {running, other}
     assert task_service(runs).get_run(run.id)
 
 
@@ -37,11 +37,12 @@ def test_chats_api(client, chat_store):
     assert {c["id"] for c in chat_store.list_chats(10)["items"]} == {other}
 
 
-def test_tasks_api(client, task_store):
-    task_store.statuses = {"done": TaskStatus.SUCCESS, "busy": TaskStatus.RUNNING}
-    response = client.post("/tasks/bulk-delete", json={"ids": ["done", "busy", "x"]})
-    assert (response.status_code, response.json()) == (200, {"kept": ["busy"]})
-    assert list(task_store.statuses) == ["busy"]
+def test_tasks_api(client, task_store, tmp_path):
+    done = make_task(tmp_path / "test.db", TaskStatus.SUCCESS)
+    busy = make_task(tmp_path / "test.db", TaskStatus.RUNNING)
+    response = client.post("/tasks/bulk-delete", json={"ids": [done, busy, "x"]})
+    assert (response.status_code, response.json()) == (200, {"kept": [busy]})
+    assert [task.id for task in task_store.list_tasks(10)["items"]] == [busy]
 
 
 @pytest.mark.parametrize("path", ["/tasks", "/chats"])

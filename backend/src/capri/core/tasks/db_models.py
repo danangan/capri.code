@@ -3,7 +3,7 @@ from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from ..db.orm import Base, JSONText, now, rowid, to_text
 from .dto import UNFINISHED, TaskStatus
-from .schedule import next_run
+from .schedule import next_run, normalize_timezone
 
 
 class Run(Base):
@@ -73,6 +73,15 @@ class Task(Base):
         )
     )
 
+    last_run_at: Mapped[str | None] = column_property(
+        select(func.max(Run.started_at))
+        .where(Run.task_id == id)
+        .correlate_except(Run)
+        .scalar_subquery(),
+        deferred=True,
+    )
+    """When its latest run started."""
+
     @classmethod
     def startable(cls) -> ColumnElement[bool]:
         """Queued, or due without an unfinished run, and not disabled."""
@@ -84,9 +93,9 @@ class Task(Base):
         """Called when a run starts and ends. Both set it to a future time, so missed
         ones run once, and ones due during a run of the same task are skipped."""
         self.next_run_at = None
-        if self.schedule and not self.disabled:
-            assert self.timezone, "A schedule has a timezone"
-            self.next_run_at = to_text(next_run(self.schedule, self.timezone))
+        if self.schedule is not None and not self.disabled:
+            zone = normalize_timezone(self.timezone)
+            self.next_run_at = to_text(next_run(self.schedule, zone))
         self.updated_at = now()
 
 
