@@ -1,10 +1,12 @@
 import logging
 import subprocess
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Lock
 from typing import Any, Protocol, runtime_checkable
+
+from ..agent_secret.dto import SecretEnv
 
 logger = logging.getLogger(__name__)
 
@@ -16,9 +18,26 @@ class SandboxProviderProtocol(Protocol):
 
     def create(self, id: str) -> None: ...
 
-    def stop(self, id: str) -> None: ...
+    def stop(self, id: str) -> None:
+        """Ends the work and keeps what the sandbox holds, for a run that can be
+        retried or a chat's next reply."""
+        ...
 
-    def run_command(self, id: str, command: str) -> subprocess.CompletedProcess: ...
+    def run_command(
+        self, id: str, command: str, secrets: Sequence[SecretEnv] = ()
+    ) -> subprocess.CompletedProcess:
+        """`secrets` are set for this command only, through stdin rather than host
+        argv, and redacted from its output."""
+        ...
+
+
+@runtime_checkable
+class KeyValueProvider(Protocol):
+    """A sandbox that hands its commands the saved secrets as environment variables.
+    The workspace one doesn't, since its commands run on the user's computer, where the
+    agent could read what it shouldn't."""
+
+    def set_secret_env(self, secrets: Sequence[SecretEnv]) -> None: ...
 
 
 @runtime_checkable

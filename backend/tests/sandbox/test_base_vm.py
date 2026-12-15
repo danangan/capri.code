@@ -12,7 +12,7 @@ from capri.core.sandbox.lima import LimaSandboxProvider
 
 # Each VM is a file that contains its status
 FAKE_LIMACTL = f"""#!{sys.executable}
-import os, sys, time
+import json, os, sys, time
 from pathlib import Path
 
 root = Path(os.environ["FAKE_LIMA"])
@@ -23,7 +23,10 @@ command, names = args[0], [a for a in args[1:] if not a.startswith("--")]
 vms = root / "vms"
 if (root / "fail").exists() and (root / "fail").read_text() == command:
     sys.exit("fake error")
-if command == "list":
+if command == "list" and "--json" in args:
+    for vm in sorted(vms.iterdir()):
+        print(json.dumps({{"name": vm.name, "status": vm.read_text(), "dir": str(vm)}}))
+elif command == "list":
     print("\\n".join(sorted(vm.name for vm in vms.iterdir())))
 elif command == "create":
     time.sleep(0.2)
@@ -99,9 +102,23 @@ def test_base_is_only_built_for_the_first_sandbox(lima):
         f"{base} capri-sandbox-second"
     )
 
+    # Stopping keeps the disk, for the next reply or a retried run
     provider.stop("first")
     provider.discard("second")
-    assert lima.vms() == {base: "Stopped"}
+    assert lima.vms() == {base: "Stopped", "capri-sandbox-first": "Stopped"}
+    provider.stop("first")
+    assert len(lima.calls("stop")) == 2  # The base build's and the first sandbox's
+
+
+def test_a_stopped_sandbox_is_started_again_instead_of_cloned(lima):
+    provider = LimaSandboxProvider()
+    provider.create("first")
+    provider.stop("first")
+    provider.create("first")
+    provider.create("first")
+    assert len(lima.calls("clone")) == 1
+    assert lima.vms()["capri-sandbox-first"] == "Running"
+    assert len(lima.calls("start")) == 3  # The base build's, the clone's, the restart
 
 
 def test_processes_that_need_it_at_once_build_it_once(lima):
@@ -176,5 +193,5 @@ def test_template_shares_no_folders_and_verifies_downloads():
     template = base_vm.TEMPLATE.read_text()
     assert "\nmounts: []\n" in template
     assert "template:debian" not in re.sub(r"(?m)^\s*#.*$", "", template)
-    assert len(re.findall(r"_SHA256=[0-9a-f]{64}\n", template)) == 6
+    assert len(re.findall(r"_SHA256=[0-9a-f]{64}\n", template)) == 7
     assert template.count("curl --fail") == 1

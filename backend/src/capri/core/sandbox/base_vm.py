@@ -27,9 +27,9 @@ def building() -> str:
 
 
 CHECK = (
-    "set -e; test -e /etc/capri-sandbox; gcc --version; git --version;"
+    "set -e; test -e /etc/capri-sandbox; gcc --version; git --version; gh --version;"
     " python --version; pip --version; go version; node --version; npm --version;"
-    " cargo --version; cargo clippy --version; rustfmt --version"
+    " pnpm --version; cargo --version; cargo clippy --version; rustfmt --version"
 )
 
 
@@ -38,7 +38,10 @@ def _name() -> str:
 
 
 def _delete(name: str):
-    limactl("delete", "--force", name, timeout=DELETE_TIMEOUT_SECONDS)
+    try:
+        limactl("delete", "--force", name, timeout=DELETE_TIMEOUT_SECONDS)
+    except RuntimeError as e:
+        logger.debug("%s", e)
 
 
 @contextmanager

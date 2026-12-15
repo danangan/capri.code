@@ -1,7 +1,6 @@
 """Deletes stale sandbox VMs and workspaces. Previews unless --delete is passed."""
 
 import argparse
-import json
 import re
 import shutil
 import subprocess
@@ -17,7 +16,7 @@ from ..chats.db_models import Chat
 from ..config import Config
 from ..db.engine import DatabaseKeyError, create_sqlite_engine
 from ..tasks.db_models import UNFINISHED, Run
-from .lima import VM_ID_LENGTH, vm_prefix, workspace_root
+from .lima import VM_ID_LENGTH, list_vms, vm_prefix, workspace_root
 
 # Run and chat ids are UUIDs: the app's have dashes, the evals' don't
 WORKSPACE_PATTERN = re.compile(
@@ -38,10 +37,16 @@ class Sandbox:
 
     def last_used(self) -> float:
         # Starting or stopping a VM adds or removes files in its directory
-        return max(path.stat().st_mtime for path in self.paths)
+        times = []
+        for path in self.paths:
+            try:
+                times.append(path.stat().st_mtime)
+            except OSError:
+                pass
+        return max(times, default=0)
 
     def is_stale(self, cutoff: float) -> bool:
-        return self.vm_status in (None, "Stopped") and self.last_used() < cutoff
+        return self.vm_status in (None, "", "Stopped") and self.last_used() < cutoff
 
     def delete(self):
         # Without --force, limactl refuses to delete a VM that has since started.
@@ -54,13 +59,9 @@ class Sandbox:
             shutil.rmtree(workspace)
 
 
-def find_sandboxes(workspace_root: Path) -> dict[str, Sandbox]:
-    """Groups each VM with its workspace by the id prefix they share."""
+def find_workspaces(workspace_root: Path) -> dict[str, Sandbox]:
+    """Groups the workspace folders by the id prefix they share."""
     sandboxes: dict[str, Sandbox] = {}
-    vm_pattern = re.compile(rf"{re.escape(vm_prefix())}-([0-9a-f-]{{{VM_ID_LENGTH}}})")
-
-    # Workspaces first: one created after this scan is left for the next run, whereas
-    # listing VMs first could make a new sandbox's workspace look like it has no VM.
     if workspace_root.is_dir():
         for path in workspace_root.iterdir():
             if (
@@ -70,18 +71,21 @@ def find_sandboxes(workspace_root: Path) -> dict[str, Sandbox]:
             ):
                 key = path.name[:VM_ID_LENGTH]
                 sandboxes.setdefault(key, Sandbox()).workspaces.append(path)
+    return sandboxes
 
-    output = subprocess.run(
-        ["limactl", "list", "--json"], check=True, stdout=subprocess.PIPE, text=True
-    ).stdout
-    for line in output.splitlines():
-        vm = json.loads(line)
-        if match := vm_pattern.fullmatch(vm["name"]):
+
+def find_sandboxes(workspace_root: Path) -> dict[str, Sandbox]:
+    """Groups each VM with its workspace by the id prefix they share."""
+    # Workspaces first: one created after this scan is left for the next run, whereas
+    # listing VMs first could make a new sandbox's workspace look like it has no VM.
+    sandboxes = find_workspaces(workspace_root)
+    vm_pattern = re.compile(rf"{re.escape(vm_prefix())}-([0-9a-f-]{{{VM_ID_LENGTH}}})")
+    for vm in list_vms():
+        if match := vm_pattern.fullmatch(str(vm.get("name", ""))):
             sandbox = sandboxes.setdefault(match[1], Sandbox())
             sandbox.vm_name = vm["name"]
-            sandbox.vm_dir = Path(vm["dir"])
-            sandbox.vm_status = vm["status"]
-
+            sandbox.vm_dir = Path(vm["dir"]) if vm.get("dir") else None
+            sandbox.vm_status = vm.get("status")
     return sandboxes
 
 
@@ -96,7 +100,112 @@ def find_keys_in_use(database_path: Path) -> set[str]:
 
 def disk_usage(path: Path) -> int:
     # VM disks are sparse, so count allocated blocks instead of file sizes
-    return sum(p.lstat().st_blocks * 512 for p in path.rglob("*"))
+    total = 0
+    for root, dirs, files in path.walk(on_error=lambda _: None):
+        for name in [*dirs, *files]:
+            try:
+                total += (root / name).lstat().st_blocks * 512
+            except OSError:
+                pass
+    return total
+
+
+def stale_keys(
+    sandboxes: dict[str, Sandbox], in_use: set[str], cutoff: float
+) -> list[str]:
+    """The sandboxes nothing uses that are stopped or missing, and were last used before
+    the cutoff. A running VM is never one."""
+    return sorted(
+        key
+        for key, sandbox in sandboxes.items()
+        if key not in in_use and sandbox.is_stale(cutoff)
+    )
+
+
+class CleanupError(Exception):
+    pass
+
+
+def stale_sandboxes(hours: float) -> tuple[dict[str, Sandbox], list[str]]:
+    """Skips saved chats and unfinished runs."""
+    try:
+        sandboxes = find_sandboxes(workspace_root())
+    except RuntimeError as e:
+        raise CleanupError(f"could not list the sandboxes: {e}") from e
+    database_path = Config().database_path
+    try:
+        # After finding the sandboxes, so it includes every chat and run they're for
+        in_use = find_keys_in_use(database_path)
+    except (SQLAlchemyError, DatabaseKeyError) as e:
+        raise CleanupError(f"{database_path} can't be read: {e}") from e
+    cutoff = time.time() - hours * 3600
+    return sandboxes, stale_keys(sandboxes, in_use, cutoff)
+
+
+def delete_stale_sandboxes(hours: float) -> list[str]:
+    """Deletes the sandboxes stopped and unused for this many hours, and returns their
+    keys. The cleanup worker runs it, so a finished task's VM and folder stay until
+    they're this old. Nothing is deleted if the database can't be read, since that's
+    what says which sandboxes are in use."""
+    if not shutil.which("limactl"):
+        raise CleanupError("limactl is required")
+    sandboxes, stale = stale_sandboxes(hours)
+    deleted = []
+    for key in stale:
+        try:
+            sandboxes[key].delete()
+        except (OSError, subprocess.CalledProcessError) as e:
+            raise CleanupError(f"{key}: {e}") from e
+        deleted.append(key)
+    return deleted
+
+
+def cleanup_sandboxes(hours: float, delete: bool) -> int:
+    """Deletes sandboxes unused for this many hours, or previews them. Returns the
+    process exit code."""
+    # Rejects nan too. A new VM is briefly "Stopped" before its first start.
+    if not hours >= 1:
+        print("cleanup-sandboxes: --hours must be at least 1", file=sys.stderr)
+        return 2
+    if not shutil.which("limactl"):
+        print("limactl is required", file=sys.stderr)
+        return 1
+    try:
+        sandboxes, stale = stale_sandboxes(hours)
+    except CleanupError as e:
+        print(f"Nothing was deleted, because {e}", file=sys.stderr)
+        return 1
+
+    total = 0
+    failed = False
+    for key in stale:
+        sandbox = sandboxes[key]
+        size = sum(disk_usage(path) for path in sandbox.paths)
+        age_hours = (time.time() - sandbox.last_used()) / 3600
+        parts = [
+            *(["VM"] if sandbox.vm_name else []),
+            *(["workspace"] if sandbox.workspaces else []),
+        ]
+        print(
+            f"{key}  {' + '.join(parts)}  {size / 1e9:.2f} GB  unused for {age_hours:.0f}h"
+        )
+        if delete:
+            try:
+                sandbox.delete()
+            except (OSError, subprocess.CalledProcessError) as e:
+                print(f"{key}  failed: {e}", file=sys.stderr)
+                failed = True
+                continue
+        total += size
+
+    kept = f"{len(sandboxes) - len(stale)} in use or recent kept"
+    if delete:
+        print(f"Deleted up to {total / 1e9:.1f} GB, {kept}")
+    else:
+        print(f"Would delete {len(stale)}, up to {total / 1e9:.1f} GB, {kept}")
+        if stale:
+            print("Run again with --delete to delete them")
+    return 1 if failed else 0
 
 
 def main():
@@ -111,54 +220,5 @@ def main():
         "--delete", action="store_true", help="delete instead of previewing"
     )
     args = parser.parse_args()
-    # Rejects nan too. A new VM is briefly "Stopped" before its first start.
-    if not args.hours >= 1:
-        parser.error("--hours must be at least 1")
-
-    if not shutil.which("limactl"):
-        sys.exit("limactl is required")
-
-    sandboxes = find_sandboxes(workspace_root())
-    database_path = Config().database_path
-    try:
-        # After finding the sandboxes, so it includes every chat and run they're for
-        in_use = find_keys_in_use(database_path)
-    except (SQLAlchemyError, DatabaseKeyError) as e:
-        sys.exit(f"Nothing was deleted, because {database_path} can't be read: {e}")
-    cutoff = time.time() - args.hours * 3600
-    stale = {
-        key: sandbox
-        for key, sandbox in sorted(sandboxes.items())
-        if key not in in_use and sandbox.is_stale(cutoff)
-    }
-
-    total = 0
-    failed = False
-    for key, sandbox in stale.items():
-        size = sum(disk_usage(path) for path in sandbox.paths)
-        age_hours = (time.time() - sandbox.last_used()) / 3600
-        parts = [
-            *(["VM"] if sandbox.vm_name else []),
-            *(["workspace"] if sandbox.workspaces else []),
-        ]
-        print(
-            f"{key}  {' + '.join(parts)}  {size / 1e9:.2f} GB  unused for {age_hours:.0f}h"
-        )
-        if args.delete:
-            try:
-                sandbox.delete()
-            except (OSError, subprocess.CalledProcessError) as e:
-                print(f"{key}  failed: {e}", file=sys.stderr)
-                failed = True
-                continue
-        total += size
-
-    count = f"{len(sandboxes) - len(stale)} in use or recent kept"
-    if args.delete:
-        print(f"Deleted up to {total / 1e9:.1f} GB, {count}")
-    else:
-        print(f"Would delete {len(stale)}, up to {total / 1e9:.1f} GB, {count}")
-        if stale:
-            print("Run again with --delete to delete them")
-    if failed:
-        sys.exit(1)
+    if code := cleanup_sandboxes(args.hours, args.delete):
+        sys.exit(code)

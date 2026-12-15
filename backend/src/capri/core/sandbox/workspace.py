@@ -1,9 +1,19 @@
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
+from ..agent_secret.dto import SecretEnv
+from ..security.redaction import redact_values
 from .lima import workspace_root
+from .secrets import (
+    leaked_secret_in_command,
+    prelude,
+    refusal,
+    secret_values,
+    with_secrets,
+)
 
 # The worker's other variables include API keys, since DeepEval loads .env into them
 ENV_NAMES = (
@@ -20,7 +30,7 @@ ENV_NAMES = (
 
 
 def _search_path() -> str:
-    path = os.environ.get("PATH", os.defpath)
+    path = os.environ.get("PATH") or "/usr/bin:/bin"
     if sys.prefix == sys.base_prefix:
         return path
     # Otherwise `python` would be the backend's, and tasks could change its packages
@@ -57,23 +67,40 @@ a cloned repository only when the work needs it.
         }
 
     def create(self, id: str):
-        (self._root / id).mkdir(parents=True, exist_ok=True)
+        (self._root / id).mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    def run_command(self, id: str, command: str) -> subprocess.CompletedProcess:
-        args = ["bash", "-lc", command]
+    def run_command(
+        self, id: str, command: str, secrets: Sequence[SecretEnv] = ()
+    ) -> subprocess.CompletedProcess:
+        """`secrets`, such as a GitHub token, are set for this command only. Saved
+        secrets never are, since the agent could read what it shouldn't here."""
+        args = ["bash", "-lc", with_secrets(secrets, command)]
         workspace = self._root / id
         if not workspace.is_dir():
             return subprocess.CompletedProcess(args, 1, "", "Create the sandbox first")
-        return subprocess.run(
-            args,
-            cwd=workspace,
-            env=self._env(),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-        )
+        if leaked := leaked_secret_in_command(command, secrets):
+            return subprocess.CompletedProcess(args, 1, "", refusal(leaked))
+        try:
+            result = subprocess.run(
+                args,
+                cwd=workspace,
+                env=self._env(),
+                input=prelude(secrets),
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=False,
+            )
+        except OSError as e:
+            return subprocess.CompletedProcess(args, 1, "", str(e))
+        values = secret_values(secrets)
+        result.stdout = redact_values(result.stdout, values)
+        result.stderr = redact_values(result.stderr, values)
+        return result
 
     def stop(self, id: str):
         """Keeps the folder, as Lima does."""
+
+    def discard(self, id: str):
+        """Has nothing to delete: the folder is the workspace, which outlives the
+        stop."""

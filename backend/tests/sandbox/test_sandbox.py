@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -160,7 +161,12 @@ def test_other_host_names_are_rejected(client, user_config_store):
 def test_lima_runs_commands_as_root_in_the_task_folder(monkeypatch, tmp_path):
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
     calls = []
-    monkeypatch.setattr(subprocess, "run", lambda args, **kwargs: calls.append(args))
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
     LimaSandboxProvider(workspace_dir=str(tmp_path)).run_command("task", "echo $HOME")
     assert calls == [
         [
@@ -173,34 +179,38 @@ def test_lima_runs_commands_as_root_in_the_task_folder(monkeypatch, tmp_path):
     ]
 
 
-@pytest.mark.parametrize("stop_fails", [False, True])
-def test_lima_vm_is_deleted_even_if_it_cannot_be_stopped(monkeypatch, stop_fails):
+@pytest.mark.parametrize(
+    "status, stopped", [("Running", True), ("Stopped", False), (None, False)]
+)
+def test_lima_stop_keeps_the_vm_and_only_stops_a_running_one(
+    monkeypatch, status, stopped
+):
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
-    running = {"capri-sandbox-task"}
+    calls = []
 
     def run(args, **kwargs):
-        _, command, *options = args
-        name = options[-1]
-        failed = command == "stop" and stop_fails
-        if command == "delete":
-            # Without --force, Lima doesn't delete a running VM
-            failed = name in running and "--force" not in options
-            if not failed:
-                vms.discard(name)
-        elif command == "stop" and not failed:
-            running.discard(name)
-        return subprocess.CompletedProcess(args, int(failed), "", "stuck")
+        calls.append(args[1])
+        vms = [{"name": "capri-sandbox-task", "status": status}] if status else []
+        output = "".join(json.dumps(vm) + "\n" for vm in vms)
+        return subprocess.CompletedProcess(args, 0, output, "")
 
-    vms = set(running)
     monkeypatch.setattr(subprocess, "run", run)
-    provider = LimaSandboxProvider()
-    if stop_fails:
-        # So that it's logged
-        with pytest.raises(RuntimeError, match="stop.*stuck"):
-            provider.stop("task")
-    else:
-        provider.stop("task")
-    assert vms == set()
+    LimaSandboxProvider().stop("task")
+    assert calls == ["list", *(["stop"] if stopped else [])]
+
+
+def test_lima_stop_raises_so_it_is_logged(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
+
+    def run(args, **kwargs):
+        if args[1] == "list":
+            vm = {"name": "capri-sandbox-task", "status": "Running"}
+            return subprocess.CompletedProcess(args, 0, json.dumps(vm), "")
+        return subprocess.CompletedProcess(args, 1, "", "stuck")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="stop.*stuck"):
+        LimaSandboxProvider().stop("task")
 
 
 @pytest.fixture
@@ -231,8 +241,8 @@ def test_delete_sandbox_removes_the_vm_and_folder(
     assert (["limactl", "delete", "--force", "capri-sandbox-task"] in calls) == has_lima
 
 
-def test_delete_sandbox_keeps_the_folder_if_the_vm_cannot_be_deleted(
-    monkeypatch, sandbox_folder
+def test_delete_sandbox_logs_a_vm_it_cannot_delete_and_still_deletes_the_folder(
+    monkeypatch, sandbox_folder, caplog
 ):
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
     monkeypatch.setattr(
@@ -240,10 +250,10 @@ def test_delete_sandbox_keeps_the_folder_if_the_vm_cannot_be_deleted(
         "run",
         lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", "stuck"),
     )
-    # So that cleanup-sandboxes can try again
-    with pytest.raises(RuntimeError, match="stuck"):
-        delete_sandbox("task")
-    assert sandbox_folder.exists()
+    delete_sandbox("task")
+    assert "Failed to discard the sandbox task" in caplog.text
+    assert "stuck" in caplog.text
+    assert not sandbox_folder.exists()
 
 
 def test_delete_sandbox_without_a_folder(monkeypatch, tmp_path):
