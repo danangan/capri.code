@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Callable
 
 import pytest
@@ -41,6 +42,8 @@ def make_task_agent(forge: dict) -> Callable[[str, str, str], TaskAgent]:
     def make(task_id: str, repo: str, instruction: str) -> TaskAgent:
         return TaskAgent(
             task_id,
+            # Each run has its own sandbox
+            uuid.uuid4().hex,
             settings.llm_model,
             [repo],
             instruction,
@@ -48,6 +51,7 @@ def make_task_agent(forge: dict) -> Callable[[str, str, str], TaskAgent]:
             context_window=settings.context_window,
             # Always isolated, whatever the app's sandbox setting
             sandbox_provider=LimaSandboxProvider(),
+            signature_ids=True,
             **forge,
         )
 
@@ -71,6 +75,7 @@ def make_chat_agent(forge: dict) -> Callable[[str, str], ChatAgent]:
             settings.llm_model,
             config=config,
             sandbox_provider=LimaSandboxProvider(),
+            signature_ids=True,
             **forge,
         )
 

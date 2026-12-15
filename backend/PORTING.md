@@ -30,6 +30,6 @@ Rules:
 | 12 | Worker and cleanup worker | worker | done (runs in threads up to the limit; SIGTERM marks runs interrupted and kills the process group, since a thread can't be cancelled mid-call; CLI entry in 14) |
 | 13 | API routers and app, ported `api_test.go` | api, api/router | done (adds /secrets, /pinned/order, /status; JSON host and internal errors) |
 | 14 | CLI entry points | cmd/capri, cmd/dbquery | done (`capri` script and `python -m capri.dbquery`) |
-| 15 | Evals on deepeval | tests/evals | todo |
+| 15 | Evals on deepeval | tests/evals | done (already deepeval; updated to the new agent APIs and Go's author identity. Collects; not run here, as it needs Docker, Lima and LLM keys) |
 | 16 | Packaging: PyInstaller sidecar, Tauri, CI, docs, skills; delete backend-go | — | todo |
 
