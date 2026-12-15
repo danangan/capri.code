@@ -1,22 +1,33 @@
+"""How the agent runs its tools, as backend-go's runTool does."""
+
 import json
 import logging
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from typing import Any
 
-from langchain.agents.middleware import AgentMiddleware, SummarizationMiddleware
-from langchain.chat_models import BaseChatModel
+from langchain.agents.middleware import AgentMiddleware
 from langchain.messages import AIMessage, ToolMessage
+from langgraph.errors import GraphBubbleUp
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
-from ..security.redaction import PLACEHOLDER, redact
-from .tools.api_integration import IntegrationError
+from ..security.redaction import PLACEHOLDER, redact, redact_values
+from .binding import ToolBinding
+from .context import AgentContext
 
 logger = logging.getLogger(__name__)
 
+INVALID_CALLS = "capri_invalid_tool_calls"
+"""additional_kwargs of a model's message: the errors of its calls whose arguments
+weren't valid JSON, by call ID."""
 
-def _truncate(text: str, max_chars: int) -> str:
-    if len(text) <= max_chars:
+Confirm = Callable[[dict], bool]
+"""Asks the user whether a tool call can go ahead."""
+
+
+def truncate_tool_output(text: str, max_chars: int) -> str:
+    """Keeps the start and end of output that's over the limit."""
+    if len(text) <= max_chars or max_chars <= 0:
         return text
     head = max_chars // 2
     tail = max_chars - head
@@ -28,136 +39,135 @@ def _truncate(text: str, max_chars: int) -> str:
     )
 
 
-def _content_text(message: ToolMessage) -> str:
-    # GitHub responses such as directory listings can pass for content blocks.
+def content_text(message: ToolMessage) -> str:
+    # GitHub responses such as directory listings can pass for content blocks
     if isinstance(message.content, str):
         return message.content
     return json.dumps(message.content, ensure_ascii=False)
 
 
-class SecretRedactionMiddleware(AgentMiddleware[Any, Any]):
-    """Removes secrets from tool results before they reach the agent's state.
+def secret_values(context: AgentContext | None) -> list[str]:
+    """What the sandbox's commands find in their environment."""
+    if context is None:
+        return []
+    return [secret.value for secret in context.secrets if secret.value]
 
-    LangChain's PIIMiddleware does it before the next model call, after the results
-    have already been logged.
-    """
+
+class ToolRunMiddleware(AgentMiddleware[Any, Any]):
+    """Answers every tool call, so a failed one is the model's to handle rather than
+    the end of the work: an unknown tool, arguments that aren't JSON, a refused
+    confirmation or an error. Removes secrets from the output and keeps it within the
+    tool calls' share of the context window."""
+
+    def __init__(
+        self, context_window: int, confirm: Callable[[], Confirm | None] = lambda: None
+    ):
+        super().__init__()
+        self._context_window = context_window
+        self._confirm = confirm
+
+    def after_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        """Calls whose arguments aren't JSON go to the tools too, which answer them,
+        since the model needs a result for each."""
+        message = state["messages"][-1]
+        if not isinstance(message, AIMessage) or not message.invalid_tool_calls:
+            return None
+        invalid = {
+            call["id"] or "": call.get("error") or "invalid JSON"
+            for call in message.invalid_tool_calls
+        }
+        calls = [
+            {
+                "id": call["id"] or "",
+                "name": call["name"] or "",
+                "args": {"input": call["args"] or ""},
+                "type": "tool_call",
+            }
+            for call in message.invalid_tool_calls
+        ]
+        fixed = message.model_copy(
+            update={
+                "tool_calls": [*message.tool_calls, *calls],
+                "invalid_tool_calls": [],
+                "additional_kwargs": message.additional_kwargs
+                | {INVALID_CALLS: invalid},
+            }
+        )
+        return {"messages": [fixed]}
 
     def wrap_tool_call(
         self,
         request: ToolCallRequest,
         handler: Callable[[ToolCallRequest], ToolMessage | Command[Any]],
     ) -> ToolMessage | Command[Any]:
-        # Otherwise, the agent could replace a real secret with the placeholder
-        if PLACEHOLDER in json.dumps(request.tool_call["args"], default=str):
+        call = request.tool_call
+        context = getattr(request.runtime, "context", None)
+
+        def message(content: str, failed: bool) -> ToolMessage:
             return ToolMessage(
-                f"Not run: {PLACEHOLDER} stands for a hidden value, so it can't be used "
-                "in a tool call. Keep the real value by only editing the text around "
-                "it, or ask the user for help.",
-                name=request.tool_call["name"],
-                tool_call_id=request.tool_call["id"],
-                status="error",
+                content,
+                name=call["name"],
+                tool_call_id=call["id"],
+                status="error" if failed else "success",
             )
 
-        result = handler(request)
-        if not isinstance(result, ToolMessage):
-            return result
-        content = _content_text(result)
-        redacted = redact(content)
-        if redacted == content:
-            return result
-        return result.model_copy(update={"content": redacted})
-
-
-class ToolOutputLimitMiddleware(AgentMiddleware[Any, Any]):
-    """Caps the combined output of the tool calls made in one model turn."""
-
-    def __init__(self, max_chars: int):
-        super().__init__()
-        self._max_chars = max_chars
-
-    def wrap_tool_call(
-        self,
-        request: ToolCallRequest,
-        handler: Callable[[ToolCallRequest], ToolMessage | Command[Any]],
-    ) -> ToolMessage | Command[Any]:
-        result = handler(request)
-        if not isinstance(result, ToolMessage):
-            return result
-
-        last_message = request.state["messages"][-1]
-        calls = (
-            len(last_message.tool_calls) if isinstance(last_message, AIMessage) else 1
+        last = request.state["messages"][-1] if request.state else None
+        invalid = (
+            last.additional_kwargs.get(INVALID_CALLS, {})
+            if isinstance(last, AIMessage)
+            else {}
         )
-        max_chars = self._max_chars // max(calls, 1)
+        if call["id"] in invalid:
+            return message(
+                f"Error: the arguments aren't valid JSON: {invalid[call['id']]}", True
+            )
+        # Otherwise, the agent could replace a real secret with the placeholder
+        if PLACEHOLDER in json.dumps(call["args"], default=str):
+            return message(
+                f"Not run: {PLACEHOLDER} stands for a hidden value, so it can't be used"
+                " in a tool call. Keep the real value by only editing the text around"
+                " it, or ask the user for help.",
+                True,
+            )
+        tool = request.tool
+        if tool is None:
+            return message(f"Error: there's no tool called {call['name']}", True)
 
-        content = _content_text(result)
-        if len(content) <= max_chars:
-            return result
-        return result.model_copy(update={"content": _truncate(content, max_chars)})
+        if isinstance(tool, ToolBinding) and tool.needs_confirmation:
+            confirm = self._confirm()
+            if confirm is not None:
+                try:
+                    confirmed = confirm(call)
+                except GraphBubbleUp:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    return message(f"Error: {e}", True)
+                if not confirmed:
+                    return message(
+                        "The user cancelled this action. Don't try it again unless"
+                        " the user asks.",
+                        False,
+                    )
 
-
-class IntegrationErrorMiddleware(AgentMiddleware[Any, Any]):
-    """Returns errors from integrations' tools to the agent. Otherwise, they'd end the task."""
-
-    def __init__(self, tool_names: Collection[str]):
-        super().__init__()
-        self._tool_names = tool_names
-
-    def wrap_tool_call(
-        self,
-        request: ToolCallRequest,
-        handler: Callable[[ToolCallRequest], ToolMessage | Command[Any]],
-    ) -> ToolMessage | Command[Any]:
-        name = request.tool_call["name"]
-        if name not in self._tool_names:
-            return handler(request)
         try:
-            return handler(request)
-        except IntegrationError as e:
-            error = str(e)
+            if isinstance(tool, ToolBinding):
+                output = tool.run_fn(context, call["args"])  # ty: ignore[invalid-argument-type]
+                failed = False
+            else:
+                result = handler(request)
+                if not isinstance(result, ToolMessage):
+                    return result
+                output, failed = content_text(result), result.status == "error"
+        except GraphBubbleUp:
+            raise
         except Exception as e:  # noqa: BLE001
             # Not logger.exception, since its message could have secrets
-            logger.error("Integration tool %s failed (%s)", name, type(e).__name__)
-            error = (
-                f"The tool failed unexpectedly ({type(e).__name__}). If it was making"
-                " a change, check whether it did before trying again"
-            )
-        return ToolMessage(
-            f"Error: {error}",
-            name=name,
-            tool_call_id=request.tool_call["id"],
-            status="error",
-        )
+            logger.info("Tool %s failed (%s)", call["name"], type(e).__name__)
+            return message(f"Error: {e}", True)
 
-
-class TaskSummarizationMiddleware(SummarizationMiddleware):
-    """Summarizes old messages but keeps the first one, the task, verbatim."""
-
-    def before_model(self, state, runtime):
-        update = super().before_model(state, runtime)
-        if update:
-            # Index 0 is the RemoveMessage that clears the history.
-            update["messages"].insert(1, state["messages"][0])
-        return update
-
-
-def create_context_middleware(
-    model: BaseChatModel,
-    context_window: int,
-    summarization: type[SummarizationMiddleware] = TaskSummarizationMiddleware,
-) -> list[AgentMiddleware[Any, Any]]:
-    return [
-        # A quarter of the window at 2 chars/token, since code and logs tokenize poorly.
-        ToolOutputLimitMiddleware(max_chars=context_window // 2),
-        # Runs on the result before the limit, which could cut a secret in half
-        SecretRedactionMiddleware(),
-        summarization(
-            model=model,
-            # The other half is for new tool output, the response, and the prompt and
-            # tool schemas, which the trigger's estimate may not include.
-            trigger=("tokens", context_window // 2),
-            keep=("tokens", context_window // 4),
-            # The default only summarizes the last 4,000 tokens of the old messages.
-            trim_tokens_to_summarize=None,
-        ),
-    ]
+        # Remove secrets before the model, and the logs, see it. The saved ones too,
+        # since a command may print one in a format redact doesn't know
+        output = redact(redact_values(output, secret_values(context)))
+        calls = len(last.tool_calls) if isinstance(last, AIMessage) else 1
+        max_chars = self._context_window // 2 // max(calls, 1)
+        return message(truncate_tool_output(output, max_chars), failed)

@@ -1,7 +1,7 @@
 import pytest
 
 from capri.core.agent.context import AgentContext
-from capri.core.agent.tools.git import _refusal
+from capri.core.agent.tools.git import refusal as _refusal
 from capri.core.git.command import refused_push
 
 PROTECTED = {"main", "dev"}

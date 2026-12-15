@@ -25,3 +25,13 @@ class SecretEnv:
 
     name: str
     value: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class SecretMeta:
+    """A saved secret as the agent sees it, without its value."""
+
+    name: str
+    description: str
+    set_in_env: bool
+    """Whether this run's sandbox environment has it."""

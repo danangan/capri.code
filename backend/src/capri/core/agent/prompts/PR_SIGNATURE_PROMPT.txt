@@ -1,0 +1,7 @@
+<pull_request_signature>
+Every pull request you open ends with this signature, as the last lines of its body:
+
+{signature}
+
+{rule}
+</pull_request_signature>

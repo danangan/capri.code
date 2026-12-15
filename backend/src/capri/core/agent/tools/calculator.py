@@ -2,8 +2,9 @@ import ast
 import math
 import operator
 from collections.abc import Callable
+from decimal import Decimal
 
-from langchain.tools import tool
+from ..binding import ToolBinding, binding, string_arg
 
 MAX_EXPRESSION_CHARS = 500
 MAX_POWER_BITS = 10_000
@@ -70,15 +71,38 @@ def _evaluate(node: ast.AST) -> float:
     raise ValueError(f"unsupported syntax: {ast.unparse(node)}")
 
 
-@tool
-def calculator(expression: str) -> str:
-    """Evaluate a math expression, e.g. `2 * (3 + 4) ^ 2`. Supports + - * / // % ^, pi, e, abs, round, sqrt, exp, ln, log (base 10), log2, sin, cos, tan (radians), floor and ceil."""
+def format_number(value: float) -> str:
+    """As Go formats a float64: whole numbers without a decimal point."""
+    value = float(value)
+    if value.is_integer() and abs(value) < 1e15:
+        return str(int(value))
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "+Inf" if value > 0 else "-Inf"
+    # strconv.FormatFloat(value, 'g', -1, 64): the shortest digits, with an exponent
+    # outside 1e-4 to 1e6
+    sign, digits, exponent = Decimal(repr(value)).normalize().as_tuple()
+    text = "".join(map(str, digits))
+    point = len(text) + int(exponent)
+    prefix = "-" if sign else ""
+    if point - 1 < -4 or point - 1 >= 6:
+        mantissa = text[0] + ("." + text[1:] if len(text) > 1 else "")
+        return f"{prefix}{mantissa}e{point - 1:+03d}"
+    if point <= 0:
+        return f"{prefix}0.{'0' * -point}{text}"
+    if point >= len(text):
+        return prefix + text + "0" * (point - len(text))
+    return f"{prefix}{text[:point]}.{text[point:]}"
+
+
+def evaluate(expression: str) -> str:
     if len(expression) > MAX_EXPRESSION_CHARS:
         return f"Error: the expression is over {MAX_EXPRESSION_CHARS} characters"
     try:
         # In Python, ^ is XOR
         tree = ast.parse(expression.strip().replace("^", "**"), mode="eval")
-        return str(_evaluate(tree.body))
+        return format_number(_evaluate(tree.body))
     except (
         ArithmeticError,
         MemoryError,
@@ -88,3 +112,9 @@ def calculator(expression: str) -> str:
         ValueError,
     ) as e:
         return f"Error: {e}"
+
+
+def calculator() -> ToolBinding:
+    return binding(
+        "calculator", lambda _, args: evaluate(string_arg(args, "expression"))
+    )

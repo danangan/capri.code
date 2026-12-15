@@ -126,6 +126,7 @@ def test_agent_uses_its_provider_and_adds_its_instructions(monkeypatch, root):
         lambda *args, **kwargs: FakeModel(messages=iter(replies)),
     )
     agent = TaskAgent(
+        "task-id",
         "task",
         "model",
         ["owner/repo"],

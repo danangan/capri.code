@@ -1,9 +1,8 @@
+import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
-from types import SimpleNamespace
 
 import pytest
-from langchain_core.tools import StructuredTool
 
 from capri.core.agent.context import AgentContext
 from capri.core.agent.tools.api_integration import (
@@ -166,8 +165,7 @@ def test_authenticated_curl_adds_the_token_and_hides_it(api_server, tmp_path):
         secret=SECRET,
     )
     discover, curl = create_api_tools([api])
-    assert isinstance(curl, StructuredTool) and curl.func
-    assert discover.invoke({}) == [
+    assert json.loads(discover.run_fn(None, {})) == [  # ty: ignore[invalid-argument-type]
         {"name": "Local", "description": "A test API", "base_url": api.base_url}
     ]
 
@@ -177,14 +175,15 @@ def test_authenticated_curl_adds_the_token_and_hides_it(api_server, tmp_path):
         None,  # ty: ignore[invalid-argument-type]
         WorkspaceSandboxProvider(tmp_path),
     )
-    runtime = SimpleNamespace(context=context)
-    output = curl.func(
-        runtime,
-        name="Local",
-        path="/items?q=a%20b",
-        method="post",
-        headers=["Content-Type: application/json"],
-        body='{"it\'s": "$HOME"}',
+    output = curl.run_fn(
+        context,
+        {
+            "name": "Local",
+            "path": "/items?q=a%20b",
+            "method": "post",
+            "headers": ["Content-Type: application/json"],
+            "body": '{"it\'s": "$HOME"}',
+        },
     )
     assert seen == [
         (
@@ -196,11 +195,12 @@ def test_authenticated_curl_adds_the_token_and_hides_it(api_server, tmp_path):
         )
     ]
     assert SECRET not in output
-    assert '"echo": "Bearer [secret]"' in output
+    # The sandbox hides the secret it was given for the command
+    assert '"echo": "Bearer [REDACTED_SECRET]"' in output
     assert "HTTP status: 201" in output
 
     with pytest.raises(IntegrationError, match="no API integration named"):
-        curl.func(runtime, name="Other", path="/")
+        curl.run_fn(context, {"name": "Other", "path": "/"})
 
 
 def test_no_tools_without_integrations():

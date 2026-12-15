@@ -1,62 +1,35 @@
-"""What chats and tasks share: the system prompt's base, and the agent loop with its
-tools."""
+"""The agent loop, which chats and tasks share."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import (
-    AgentMiddleware,
-    SummarizationMiddleware,
-    TodoListMiddleware,
-)
+from langchain.agents.middleware import AgentMiddleware
 from langchain.chat_models import BaseChatModel
 
-from ..api_integration.dto import ApiIntegration
-from ..skills.dto import Skill
+from .binding import ToolBinding
 from .context import AgentContext
-from .middleware import IntegrationErrorMiddleware, create_context_middleware
-from .prompts import BASE_PROMPT, INTEGRATION_PROMPT, SKILL_PROMPT
-from .tools import api_integration
-from .tools.tools import create_tools
-
-
-def _join_prompts(
-    mode: Sequence[str],
-    sandbox: str,
-    api_integrations: Sequence[ApiIntegration],
-    skills: Sequence[Skill],
-    end: Sequence[str] = (),
-) -> str:
-    """BASE_PROMPT comes first and states its own precedence, so later parts, such as the
-    user's own instructions, can't remove it."""
-    parts = [BASE_PROMPT, *mode, sandbox]
-    if api_integrations:
-        parts.append(INTEGRATION_PROMPT)
-    if skills:
-        # The agent searches them with its tools, so the prompt doesn't list them
-        parts.append(SKILL_PROMPT)
-    parts.extend(end)
-    return "\n\n".join(part.strip() for part in parts if part.strip())
+from .middleware import Confirm, ToolRunMiddleware
+from .summarize import SummarizationMiddleware
 
 
 def build_agent(
     model: BaseChatModel,
     system_prompt: str,
-    api_integrations: Sequence[ApiIntegration],
-    skills: Sequence[Skill],
+    tools: Sequence[ToolBinding],
     context_window: int,
-    summarization: type[SummarizationMiddleware],
+    keep_first: bool = False,
+    confirm: Callable[[], Confirm | None] = lambda: None,
 ):
+    """There's no step limit: a task stops at its timeout, a chat when the user stops
+    it."""
     middleware: list[AgentMiddleware[Any, Any]] = [
-        TodoListMiddleware(),
-        *create_context_middleware(model, context_window, summarization),
-        # Last, so the others also apply to the errors
-        IntegrationErrorMiddleware(api_integration.TOOL_NAMES),
+        SummarizationMiddleware(model, context_window, system_prompt, keep_first),
+        ToolRunMiddleware(context_window, confirm),
     ]
     return create_agent(
         model=model,
-        tools=create_tools(model, context_window, api_integrations, skills),
+        tools=list(tools),
         system_prompt=system_prompt,
         middleware=middleware,
         context_schema=AgentContext,

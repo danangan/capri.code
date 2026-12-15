@@ -212,6 +212,7 @@ def test_agent_uses_the_task_model(monkeypatch):
     )
     with pytest.raises(StopEarly):
         TaskAgent(
+            "task-id",
             "run-id",
             "p/model-b",
             ["owner/repo"],

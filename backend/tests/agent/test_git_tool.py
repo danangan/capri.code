@@ -3,7 +3,6 @@ git_identity_test.go."""
 
 import shutil
 import subprocess
-from types import SimpleNamespace
 
 import pytest
 
@@ -44,7 +43,10 @@ class RecordingSandbox:
     def stop(self, id):
         pass
 
-    def run_command(self, id, command):
+    def discard(self, id):
+        pass
+
+    def run_command(self, id, command, secrets=()):
         self.commands.append(command)
         return subprocess.CompletedProcess(command, 0, "", "")
 
@@ -56,7 +58,7 @@ class ShellSandbox(RecordingSandbox):
         super().__init__()
         self.folder = folder
 
-    def run_command(self, id, command):
+    def run_command(self, id, command, secrets=()):
         return subprocess.run(
             ["sh", "-c", command],
             cwd=self.folder,
@@ -67,8 +69,7 @@ class ShellSandbox(RecordingSandbox):
 
 
 def run(context: AgentContext, command: str, **kwargs) -> str:
-    runtime = SimpleNamespace(context=context)
-    return run_github_command.func(runtime, command, **kwargs)  # ty: ignore[call-non-callable]
+    return run_github_command().run_fn(context, {"command": command, **kwargs})
 
 
 def context(sandbox=None, helper=None, repo="o/r") -> AgentContext:

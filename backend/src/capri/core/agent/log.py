@@ -1,52 +1,75 @@
-from collections.abc import Iterable, Iterator
+"""A run's log: each message as backend-go logs it, from its saved form."""
 
-from langchain.messages import AIMessage, ToolMessage
-from langchain_core.messages import BaseMessage
+from collections import Counter
+from collections.abc import Iterable
+
+_TYPES = {"assistant": "ai", "user": "human", "tool": "tool", "system": "system"}
 
 
-def _to_log(message: BaseMessage) -> dict:
-    if message.additional_kwargs.get("lc_source") == "summarization":
-        return {"type": "summary", "content": str(message.text)}
-
-    log: dict = {"type": message.type, "content": str(message.text)}
-    if isinstance(message, AIMessage):
-        log["reasoning"] = "\n\n".join(
-            block.get("reasoning", "")
-            for block in message.content_blocks
-            if block["type"] == "reasoning"
-        )
+def to_log(message: dict) -> dict:
+    """`message` is as llm.history saves it."""
+    content = message.get("content") or ""
+    if message.get("name") == "summary":
+        return {"type": "summary", "content": content}
+    role = message.get("role") or ""
+    log: dict = {"type": _TYPES.get(role, role), "content": content}
+    if role == "assistant":
+        log["reasoning"] = message.get("reasoning") or ""
         log["tool_calls"] = [
-            {"id": call["id"], "name": call["name"], "args": call["args"]}
-            for call in message.tool_calls
-        ] + [
-            # args is the text that couldn't be parsed
             {
-                "id": call["id"],
-                "name": call["name"],
-                "args": call["args"],
-                "error": call["error"],
+                "id": call.get("id") or "",
+                "name": call.get("name") or "",
+                "args": call.get("args") or "",
             }
-            for call in message.invalid_tool_calls
+            for call in message.get("tool_calls") or []
         ]
-        if usage := message.usage_metadata:
-            log["input_tokens"] = usage["input_tokens"]
-            log["output_tokens"] = usage["output_tokens"]
-    elif isinstance(message, ToolMessage):
-        log["name"] = message.name
-        log["tool_call_id"] = message.tool_call_id
-        log["failed"] = message.status == "error"
+        if message.get("input_tokens"):
+            log["input_tokens"] = message["input_tokens"]
+        if message.get("output_tokens"):
+            log["output_tokens"] = message["output_tokens"]
+    elif role == "tool":
+        log["name"] = message.get("name") or ""
+        log["tool_call_id"] = message.get("tool_call_id") or ""
+        log["failed"] = bool(message.get("failed"))
     return log
+
+
+def _fingerprint(message: dict) -> str:
+    calls = ",".join(
+        f"{call.get('id') or ''}:{call.get('name') or ''}"
+        for call in message.get("tool_calls") or []
+    )
+    failed = "true" if message.get("failed") else "false"
+    return "|".join(
+        [
+            message.get("role") or "",
+            message.get("name") or "",
+            message.get("tool_call_id") or "",
+            calls,
+            failed,
+            message.get("content") or "",
+        ]
+    )
 
 
 class MessageLogger:
     """Logs each message once. Summarizing removes messages from the agent's history,
-    but the ones it keeps have the same ID."""
+    but the ones it keeps have the same content."""
 
     def __init__(self):
-        self._logged: set[str | None] = set()
+        self._seen: Counter[str] = Counter()
 
-    def new_logs(self, messages: Iterable[BaseMessage]) -> Iterator[dict]:
+    def mark(self, messages: Iterable[dict]):
+        """Records messages as logged, such as a resumed run's history, which was
+        logged before the interruption."""
         for message in messages:
-            if message.id not in self._logged:
-                self._logged.add(message.id)
-                yield _to_log(message)
+            self._seen[_fingerprint(message)] += 1
+
+    def new_logs(self, messages: Iterable[dict]) -> list[dict]:
+        logs = []
+        for message in messages:
+            key = _fingerprint(message)
+            self._seen[key] += 1
+            if self._seen[key] == 1:
+                logs.append(to_log(message))
+        return logs

@@ -3,13 +3,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import messages_to_dict
 from shared import do_run, start_next_run, task_service, worker_config
 
 from capri.core.agent.prompts import RESUME_PROMPT
 from capri.core.agent.task import TaskAgent
 from capri.core.db.engine import connect
 from capri.core.llm import Endpoint
+from capri.core.llm.history import to_history
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
 from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from capri.core.tasks.run_store import RunStore
@@ -175,11 +175,11 @@ def test_a_continued_agent_answers_interrupted_tool_calls(tmp_path, monkeypatch)
         lambda *args, **kwargs: Model(messages=iter([AIMessage("Done")])),
     )
     call = {"name": "run_command", "args": {"command": "ls"}, "id": "call"}
-    history = messages_to_dict(
-        [HumanMessage("Task", id="h"), AIMessage("", tool_calls=[call], id="a")]
-    )
+    # As backend-go saves it
+    history = to_history([HumanMessage("Task"), AIMessage("", tool_calls=[call])])
     saved = []
     agent = TaskAgent(
+        "task",
         "run",
         "model",
         ["owner/repo"],
@@ -199,4 +199,10 @@ def test_a_continued_agent_answers_interrupted_tool_calls(tmp_path, monkeypatch)
     # Only new messages, without the system prompt
     assert [log["type"] for log in logs] == ["tool", "human", "ai"]
     assert logs[-1]["content"] == "Done"
-    assert [m["type"] for m in saved[-1]] == ["human", "ai", "tool", "human", "ai"]
+    assert [m["role"] for m in saved[-1]] == [
+        "user",
+        "assistant",
+        "tool",
+        "user",
+        "assistant",
+    ]

@@ -12,6 +12,7 @@ from capri.core.agent.prompts import (
     TASK_RULES_PROMPT,
     TITLE_PROMPT,
 )
+from capri.core.agent.signature import task_run_signature
 from capri.core.agent.task import TaskAgent
 from capri.core.api_integration.dto import ApiIntegration
 from capri.core.llm import Endpoint
@@ -51,7 +52,9 @@ class VMProvider:
 
     def stop(self, id): ...
 
-    def run_command(self, id, command): ...
+    def discard(self, id): ...
+
+    def run_command(self, id, command, secrets=()): ...
 
 
 @pytest.fixture
@@ -109,6 +112,7 @@ def make_agent(monkeypatch, tmp_path, seen):
                 skills=skills,
             )
         return TaskAgent(
+            "task",
             "id",
             "model",
             list(repos),
@@ -139,16 +143,15 @@ def test_every_task_prompt_starts_with_the_base_rules(
 ):
     agent = make_agent(sandbox_off, extras, repos=repos, system_prompt=custom)
     logs = list(agent.start())
-    # TodoListMiddleware adds its own text to what the model gets
     system = logs[0]["content"]
-    assert seen["system"].startswith(system)
+    assert seen["system"] == system
     instructions = TASK_PROMPT if custom is None else WRAPPED_CUSTOM
 
     assert system.startswith(f"{BASE_PROMPT}\n\n{instructions}\n\n{TASK_RULES_PROMPT}")
     assert system.count("<base_rules>") == 1
     assert system.count("<task_rules>") == 1
     assert (TASK_PROMPT in system) == (custom is None)
-    assert system.endswith(RESULTS_PROMPT)
+    assert system.endswith(task_run_signature("task", "id", False).strip())
     assert ("<no_sandbox>" in system) == sandbox_off
     assert (VMProvider.instructions in system) == (not sandbox_off)
     assert ("discover_api_integrations" in system) == extras

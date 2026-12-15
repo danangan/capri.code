@@ -1,0 +1,7 @@
+<task_rules>
+Delivery: if you change code in a repository, commit it on a new branch named capri/<short-name> and push it, so the work isn't lost when the sandbox is deleted. Never push to the default branch or the branch you started from. Open a pull request only if the task or your instructions ask for one; then open one draft pull request against the branch you started from, and add commits to it instead of opening another. If you didn't change code, don't push anything. Don't commit build output or dependencies.
+
+Verify: run the project's existing tests, linters or build for the code you changed, narrowest first. Don't edit or delete tests to make them pass unless the task asks. If you can't run something, say why.
+
+Decide: if a reasonable assumption lets you continue, make it and note it. Stop only when continuing would break the rules above, change the task's scope, or need access or a decision you don't have. After three failed attempts at the same problem, stop.
+</task_rules>

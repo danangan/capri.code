@@ -50,10 +50,11 @@ def test_github_api_responses_are_text(response):
             raise response
         return response
 
-    runtime = SimpleNamespace(
-        context=SimpleNamespace(git_helper=SimpleNamespace(request=request))
+    context = SimpleNamespace(git_helper=SimpleNamespace(request=request))
+    result = call_github_api().run_fn(
+        context,  # ty: ignore[invalid-argument-type]
+        {"method": "GET", "url": "https://api.github.com/x"},
     )
-    result = call_github_api.func(runtime, "GET", "https://api.github.com/x", None)
     assert isinstance(result, str)
     parsed = json.loads(result)
     if isinstance(response, Exception):

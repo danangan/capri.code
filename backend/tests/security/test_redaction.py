@@ -2,15 +2,15 @@ import json
 import time
 
 import pytest
-from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain.tools import tool
 from shared import start_next_run, task_service
 from test_context_middleware import CONTEXT_WINDOW, FakeModel
 
-from capri.core.agent.chat import _describe
+from capri.core.agent.base import build_agent
+from capri.core.agent.chat import describe_call
 from capri.core.agent.log import MessageLogger
-from capri.core.agent.middleware import create_context_middleware
+from capri.core.llm.history import to_history
 from capri.core.security.redaction import (
     PLACEHOLDER,
     redact,
@@ -145,7 +145,7 @@ def test_every_stored_log_is_redacted(tmp_path):
 
 def test_chat_steps_redact_before_shortening():
     command = "x" * 280 + " " + GITHUB
-    step = _describe({"name": "run", "args": {"command": command}, "id": "1"})
+    step = describe_call({"name": "run", "args": {"command": command}, "id": "1"}, [])
     assert GITHUB[:10] not in step
 
 
@@ -160,14 +160,10 @@ def run(tool_, args=None):
             return result
 
     model, logs = Model(turns=1, tool_name=tool_.name), []
-    agent = create_agent(
-        model=model,
-        tools=[tool_],
-        middleware=create_context_middleware(model, CONTEXT_WINDOW),
-    )
+    agent = build_agent(model, "", [tool_], CONTEXT_WINDOW)
     logger = MessageLogger()
     for state in agent.stream({"messages": [HumanMessage("Go")]}, stream_mode="values"):
-        logs.extend(logger.new_logs(state["messages"]))
+        logs.extend(logger.new_logs(to_history(state["messages"])))
     result = model.requests[-1][-1]
     assert isinstance(model.requests[-1][-2], AIMessage)
     assert isinstance(result, ToolMessage)
@@ -252,3 +248,10 @@ def test_redact_values_replaces_only_the_exact_values():
     assert redact_values(text, ["hunter2"]) == (
         "the password is [REDACTED_SECRET] and the key is sk-test"
     )
+
+
+def test_chat_steps_hide_the_saved_secrets():
+    step = describe_call(
+        {"name": "run", "args": {"command": "echo hunter2"}, "id": "1"}, ["hunter2"]
+    )
+    assert step == "run echo [REDACTED_SECRET]"

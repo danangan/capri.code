@@ -1,20 +1,21 @@
 """Tools for the user's API integrations: the agent writes the request, and the tool adds
 the secret, so the agent never sees it."""
 
+import json
 import re
-import shlex
+from collections.abc import Sequence
 from urllib.parse import urlsplit
 
-from langchain.tools import BaseTool, ToolRuntime, tool
-
+from ...agent_secret.dto import SecretEnv
 from ...api_integration.dto import ApiIntegration
+from ...git.guard import shell_quote
+from ..binding import ToolBinding, binding, string_arg
 from ..context import AgentContext
 from .sandbox import ensure_sandbox
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 TIMEOUT_SECONDS = 120
 HEADER = re.compile(r"^[A-Za-z0-9-]+:[^\r\n]*$")
-TOOL_NAMES = ("discover_api_integrations", "authenticated_curl")
 STATUS_MARKER = "\nHTTP status: "
 
 
@@ -43,6 +44,9 @@ def build_url(integration: ApiIntegration, path: str) -> str:
     return url
 
 
+API_AUTH_ENV = "CAPRI_API_INTEGRATION_BEARER"
+
+
 def build_command(
     integration: ApiIntegration,
     url: str,
@@ -50,12 +54,16 @@ def build_command(
     headers: list[str],
     body: str | None,
 ) -> str:
+    """The secret is in API_AUTH_ENV, which the sandbox sets from stdin, so it's never
+    in the command or the host's process arguments."""
     method = method.upper()
     if method not in METHODS:
         raise IntegrationError(f"Use one of these methods: {', '.join(METHODS)}")
     for header in headers:
         if not HEADER.match(header):
-            raise IntegrationError(f"Not a header: {header!r}. Use 'Name: value'")
+            raise IntegrationError(
+                f"Not a header: {_go_quote(header)}. Use 'Name: value'"
+            )
         if header.split(":", 1)[0].strip().lower() == "authorization":
             raise IntegrationError("The tool adds the Authorization header itself")
     args = [
@@ -70,56 +78,65 @@ def build_command(
         str(TIMEOUT_SECONDS),
         "--request",
         method,
-        "--header",
-        f"Authorization: Bearer {integration.secret}",
     ]
+    quoted = [shell_quote(arg) for arg in args]
+    # Double-quoted so the shell expands it. The name is a constant, so nothing can be
+    # injected.
+    quoted += ["--header", f'"Authorization: Bearer ${{{API_AUTH_ENV}}}"']
     for header in headers:
-        args += ["--header", header]
+        quoted += ["--header", shell_quote(header)]
     if body is not None:
-        args += ["--data-binary", body]
-    args += ["--write-out", STATUS_MARKER + "%{http_code}\\n", "--", url]
-    return " ".join(shlex.quote(arg) for arg in args)
+        quoted += ["--data-binary", shell_quote(body)]
+    quoted += [
+        "--write-out",
+        shell_quote(STATUS_MARKER + "%{http_code}\n"),
+        "--",
+        shell_quote(url),
+    ]
+    return " ".join(quoted)
+
+
+def _go_quote(text: str) -> str:
+    """As Go's %q prints a string."""
+    return json.dumps(text, ensure_ascii=False)
 
 
 def _redact(text: str, secret: str) -> str:
     return text.replace(secret, "[secret]") if secret else text
 
 
-def create_api_tools(integrations: list[ApiIntegration]) -> list[BaseTool]:
+def create_api_tools(integrations: Sequence[ApiIntegration]) -> list[ToolBinding]:
     """None without integrations."""
     if not integrations:
         return []
     by_name = {integration.name: integration for integration in integrations}
 
-    @tool
-    def discover_api_integrations() -> list[dict]:
-        """List the APIs the user connected: each one's name, description and base URL. Call them with authenticated_curl."""
-        return [
-            {"name": i.name, "description": i.description, "base_url": i.base_url}
-            for i in integrations
-        ]
+    def discover_api_integrations(context: AgentContext, args: dict) -> str:
+        return json.dumps(
+            [
+                {"name": i.name, "description": i.description, "base_url": i.base_url}
+                for i in integrations
+            ],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
 
-    @tool
-    def authenticated_curl(
-        runtime: ToolRuntime[AgentContext],
-        name: str,
-        path: str,
-        method: str = "GET",
-        headers: list[str] | None = None,
-        body: str | None = None,
-    ) -> str:
-        """Send an HTTP request with curl, in the sandbox, to an API from discover_api_integrations, and return its response body and HTTP status. The tool adds the API's authentication, so never add an Authorization header. `name` is the integration's name, `path` is relative to its base URL (such as /projects?per_page=5) or a full URL under it, `headers` are 'Name: value' strings (such as 'Content-Type: application/json'), and `body` is sent as is. Only make changes through the API if the user or the task asks for them."""
+    def authenticated_curl(context: AgentContext, args: dict) -> str:
+        name = string_arg(args, "name")
         integration = by_name.get(name)
         if integration is None:
             raise IntegrationError(
-                f"There's no API integration named {name!r}. Choose one of:"
+                f"There's no API integration named {_go_quote(name)}. Choose one of:"
                 f" {', '.join(by_name)}"
             )
-        url = build_url(integration, path)
-        command = build_command(integration, url, method, headers or [], body)
-        ensure_sandbox(runtime.context)
-        result = runtime.context.sandbox_provider.run_command(
-            runtime.context.task_id, command
+        url = build_url(integration, string_arg(args, "path"))
+        headers = [h for h in args.get("headers") or [] if isinstance(h, str)]
+        body = args.get("body") if isinstance(args.get("body"), str) else None
+        method = string_arg(args, "method") or "GET"
+        command = build_command(integration, url, method, headers, body)
+        ensure_sandbox(context)
+        result = context.sandbox_provider.run_command(
+            context.task_id, command, [SecretEnv(API_AUTH_ENV, integration.secret)]
         )
         output = result.stdout
         if result.returncode != 0:
@@ -128,4 +145,7 @@ def create_api_tools(integrations: list[ApiIntegration]) -> list[BaseTool]:
             )
         return _redact(output, integration.secret)
 
-    return [discover_api_integrations, authenticated_curl]
+    return [
+        binding("discover_api_integrations", discover_api_integrations),
+        binding("authenticated_curl", authenticated_curl),
+    ]

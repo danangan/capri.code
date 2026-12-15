@@ -2,7 +2,7 @@ import logging
 import re
 
 from ..db.store import Row
-from .dto import AgentSecretUpdate, NewAgentSecret, SecretEnv
+from .dto import AgentSecretUpdate, NewAgentSecret, SecretEnv, SecretMeta
 from .store import AgentSecretStore, DuplicateNameError
 
 __all__ = ["AgentSecretNotFoundError", "AgentSecretService", "DuplicateNameError"]
@@ -39,6 +39,14 @@ class AgentSecretService:
                 continue
             environment.append(SecretEnv(name=secret.name, value=secret.value))
         return environment
+
+    def metas(self) -> list[SecretMeta]:
+        """The saved secrets for the agent's list_secrets, without their values."""
+        names = {secret.name for secret in self.environment()}
+        return [
+            SecretMeta(row.name, row.description, row.name in names)
+            for row in self.list_secrets()
+        ]
 
     def create(self, secret: NewAgentSecret) -> Row:
         """Raises DuplicateNameError if another one has its name."""

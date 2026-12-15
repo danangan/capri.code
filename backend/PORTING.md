@@ -26,7 +26,7 @@ Rules:
 | 8 | Chats: service, confirmations, pinning, tokens | chats | done (routes and Go-format history too; task tools and secrets reach the chat agent in 11) |
 | 9 | Git and GitHub | git | done (shell parser, push and identity guards, httpx GitHub client) |
 | 10 | Sandbox: Lima, kept VM, cleanup | sandbox | done (secrets reach commands, which backend-go's `unset` prevented; wired to tools in 11) |
-| 11 | Agent and tools on LangChain | agent, agent/tools | todo |
+| 11 | Agent and tools on LangChain | agent, agent/tools | done (Go-style tool bindings run by middleware; Go's summarizer, prompts, logs and history formats) |
 | 12 | Worker and cleanup worker | worker | todo |
 | 13 | API routers and app, ported `api_test.go` | api, api/router | todo |
 | 14 | CLI entry points | cmd/capri, cmd/dbquery | todo |

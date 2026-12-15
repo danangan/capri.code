@@ -3,12 +3,13 @@ import time
 
 import pytest
 
+from capri.core.agent.tools.skills import skill_tool_bindings
 from capri.core.skills.dto import FolderNotFoundError, InvalidFolderError, Skill
 from capri.core.skills.frontmatter import parse_front_matter
 from capri.core.skills.scanner import SKILL_FILE_NAME
 from capri.core.skills.service import SkillService
 from capri.core.skills.store import SkillStore
-from capri.core.skills.tool import MAX_MATCHES, SkillTools, create_skill_tools
+from capri.core.skills.tool import MAX_MATCHES, SkillTools
 
 
 def write_skill(directory, front_matter, body=""):
@@ -289,8 +290,10 @@ def test_load_skills_lists_and_reads_its_other_files(tmp_path):
 
 
 def test_the_agent_gets_three_tools_with_their_arguments(test_skills):
-    tools = {t.name: t for t in create_skill_tools(test_skills, 1000)}
+    bindings = skill_tool_bindings(SkillTools(test_skills, 1000))
+    tools = {t.name: t for t in bindings}
     assert set(tools) == {"list_all_skills", "find_skills", "load_skills"}
     assert set(tools["load_skills"].args) == {"skill_name", "file", "part"}
     assert "The skill's name" in str(tools["load_skills"].args["skill_name"])
-    assert "review-code" in tools["find_skills"].invoke({"search": "review"})
+    found = tools["find_skills"].run_fn(None, {"search": "review"})  # ty: ignore[invalid-argument-type]
+    assert "review-code" in found

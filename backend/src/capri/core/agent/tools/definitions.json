@@ -1,0 +1,596 @@
+[
+  {
+    "name": "write_todos",
+    "description": "Create or update the todo list for the work in progress. Each todo has content and a status of pending, in_progress or completed. Use it for work with several steps.",
+    "parameters": {
+      "properties": {
+        "todos": {
+          "items": {
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "completed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "content",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "todos"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "run_github_command",
+    "description": "Run a git command in the sandbox and return its exit code and output. Chained commands (&&, ;, |) work. Capri's commit identity is added to each git command; with require_creds, so are the git host's credentials. Set require_creds to true for clone, fetch, push, or any command that needs the git host. Set repo to the repository (owner/name) you push to when the task doesn't name one. Pushes must name the branch, and force-pushes, deleting remote branches or tags, and pushes to the base or default branch are refused. Pass command as it would be typed in a shell, without quotes around the whole command. Use run_gh_command for gh, and call_github_api for REST calls.",
+    "parameters": {
+      "properties": {
+        "command": {
+          "description": "The git command to run, without quotes around it",
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repository (owner/name) you push to, when the task doesn't name one",
+          "type": "string"
+        },
+        "require_creds": {
+          "default": false,
+          "description": "Add the GitHub token and Capri's commit identity to each git command",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "call_github_api",
+    "description": "Call the git host's REST API (base URL given in the instructions) and return the JSON response. Doesn't need the sandbox. Use it to read a few files (GET <base>/repos/<repo>/contents/<path>?ref=<branch>, base64 content up to 1 MB, or a directory listing), issues and pull requests without cloning.",
+    "parameters": {
+      "properties": {
+        "method": {
+          "description": "The HTTP method",
+          "type": "string"
+        },
+        "payload": {
+          "description": "The JSON body, if any",
+          "type": "object"
+        },
+        "url": {
+          "description": "The full API URL",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "url"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "run_gh_command",
+    "description": "Run the GitHub CLI (gh) in the sandbox, authenticated as the user, and return its exit code and output. Pass gh's arguments as a list, without `gh` and without quotes around each argument; they aren't run through a shell, so pipes don't work. It runs in an empty folder, so always pass -R owner/name. Keep output small with --json <fields>, --jq and --limit, e.g. [\"issue\", \"list\", \"-R\", \"owner/name\", \"--state\", \"open\", \"--limit\", \"50\", \"--json\", \"number,title,labels\"]. Allowed commands: api, issue, label, pr, release, repo, run, search, status, workflow. Use run_github_command for git (clone, checkout, push), and call_github_api for REST calls.",
+    "parameters": {
+      "properties": {
+        "args": {
+          "description": "gh's arguments, each without quotes, e.g. [\"issue\", \"list\", \"-R\", \"owner/name\"]",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "args"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "run_command",
+    "description": "Run a shell command in the sandbox and return its exit code and output. Use it to edit files, run code or tests, or search many files. git and gh work, but use run_github_command for git commands that need credentials and run_gh_command for gh commands that need the user's token. The first command starts the sandbox, which can take a while. Pass the command as it would be typed in a shell, without quotes around the whole command.",
+    "parameters": {
+      "properties": {
+        "command": {
+          "description": "The shell command to run, without quotes around it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "calculator",
+    "description": "Evaluate a math expression, e.g. `2 * (3 + 4) ^ 2`. Supports + - * / // % ^, pi, e, abs, round, sqrt, exp, ln, log (base 10), log2, sin, cos, tan (radians), floor and ceil.",
+    "parameters": {
+      "properties": {
+        "expression": {
+          "description": "The expression to evaluate",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expression"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "web_browser",
+    "description": "Read a web page, such as documentation, and answer a question about it. Leave question empty for a summary. Needs a full http(s) URL to a public site, and doesn't need the sandbox. Can't run JavaScript or sign in.",
+    "parameters": {
+      "properties": {
+        "question": {
+          "description": "What to answer about the page, or empty to summarize",
+          "type": "string"
+        },
+        "url": {
+          "description": "The full http(s) URL",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "discover_api_integrations",
+    "description": "List the APIs the user connected: each one's name, description and base URL. Call them with authenticated_curl.",
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "authenticated_curl",
+    "description": "Send an HTTP request with curl, in the sandbox, to an API from discover_api_integrations, and return its response body and HTTP status. The tool adds the API's authentication, so never add an Authorization header. `name` is the integration's name, `path` is relative to its base URL (such as /projects?per_page=5) or a full URL under it, `headers` are 'Name: value' strings (such as 'Content-Type: application/json'), and `body` is sent as is. Only make changes through the API if the user or the task asks for them.",
+    "parameters": {
+      "properties": {
+        "body": {
+          "description": "The request body",
+          "type": "string"
+        },
+        "headers": {
+          "description": "'Name: value' headers",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "method": {
+          "default": "GET",
+          "description": "The HTTP method",
+          "type": "string"
+        },
+        "name": {
+          "description": "The integration's name",
+          "type": "string"
+        },
+        "path": {
+          "description": "The path under the base URL, or a full URL under it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "list_all_skills",
+    "description": "List the user's skills, which are instructions for certain kinds of work, with their descriptions. Use find_skills instead when you know what kind of work you need one for.",
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "find_skills",
+    "description": "Search the user's skills by their names and descriptions. Search before you start, and get a fitting one with load_skills before you follow it.",
+    "parameters": {
+      "properties": {
+        "search": {
+          "description": "The words to look for, such as 'review' or 'release notes'. A skill matches if it has all of them",
+          "type": "string"
+        }
+      },
+      "required": [
+        "search"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "load_skills",
+    "description": "Get one of the user's skills, from list_all_skills or find_skills, as its instructions, with a list of the other files in its folder. Long ones have several parts: get all of them before you start. To read one of its other files, such as a reference the instructions mention, give its path as file. These files are on the user's computer, not in your sandbox, so you can read them but not run them.",
+    "parameters": {
+      "properties": {
+        "file": {
+          "description": "One of the skill's other files, by the path load_skills listed. Leave it out for the instructions",
+          "type": "string"
+        },
+        "part": {
+          "default": 1,
+          "description": "Which part, starting at 1",
+          "type": "integer"
+        },
+        "skill_name": {
+          "description": "The skill's name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "skill_name"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "list_secrets",
+    "description": "List the secrets the user saved in Settings: each secret's name (the environment variable), its description, and whether it is set in this run's environment. Values are never returned. Use the name as an environment variable in commands (for example $OPENAI_API_KEY) instead of asking the user for the value.",
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "create_task",
+    "description": "Create a task, once or on a schedule. It returns the new task's ID and title. Describe the change to the user, then use it; don't create a task the user didn't ask for.",
+    "parameters": {
+      "properties": {
+        "instruction": {
+          "description": "What the task should do, as specific as the user would be with a teammate",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model the run uses, such as the chat's model",
+          "type": "string"
+        },
+        "repos": {
+          "description": "Optional: the repositories to work in, each as owner/name",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "schedule": {
+          "description": "Optional: a 5-field cron schedule, such as '0 9 * * 1' for Mondays at 09:00. Without it the task runs once.",
+          "type": "string"
+        },
+        "system_prompt": {
+          "description": "Optional: instructions to give the agent a role or an output format, 1 to 20000 characters",
+          "type": "string"
+        },
+        "timeout_minutes": {
+          "default": 15,
+          "description": "Optional: how long a run may take, 1 to 720 minutes",
+          "type": "integer"
+        },
+        "timezone": {
+          "description": "Optional: the IANA time zone the schedule is in, such as 'Europe/Berlin'. Defaults to UTC.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Optional: a short name for the task, 1 to 80 characters",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instruction",
+        "model"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "edit_task",
+    "description": "Change the fields you pass on an existing task, from list_tasks or get_task. The other fields keep their value, and it returns the updated task. Use it to tune a task the user described; don't change a task they didn't name.",
+    "parameters": {
+      "properties": {
+        "instruction": {
+          "description": "What the task should do",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model the next run uses",
+          "type": "string"
+        },
+        "repos": {
+          "description": "The repositories to work in, each as owner/name. An empty list removes them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "schedule": {
+          "description": "A 5-field cron schedule, such as '0 9 * * 1' for Mondays at 09:00. An empty string makes it a one-time task.",
+          "type": "string"
+        },
+        "system_prompt": {
+          "description": "Instructions that give the agent a role or an output format, 1 to 20000 characters",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "The task's ID, from list_tasks",
+          "type": "string"
+        },
+        "timeout_minutes": {
+          "description": "How long a run may take, 1 to 720 minutes",
+          "type": "integer"
+        },
+        "timezone": {
+          "description": "The IANA time zone the schedule is in, such as 'Europe/Berlin'. Defaults to UTC.",
+          "type": "string"
+        },
+        "title": {
+          "description": "A short name for the task, 1 to 80 characters",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "list_tasks",
+    "description": "List other tasks in this workspace, newest first. Use it to discover what tasks exist, then list_task_runs/get_task_run to inspect them. Returns each task's id, title, status, schedule, repo(s) and whether it is pinned.",
+    "parameters": {
+      "properties": {
+        "limit": {
+          "default": 20,
+          "description": "How many to list, up to 50",
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many to skip",
+          "type": "integer"
+        },
+        "scheduled": {
+          "description": "Only scheduled tasks when true, or only one-time tasks when false",
+          "type": "boolean"
+        },
+        "search": {
+          "description": "Only tasks whose title, instruction, or repo contains this text",
+          "type": "string"
+        },
+        "status": {
+          "description": "Only tasks with this status",
+          "enum": [
+            "scheduled",
+            "pending",
+            "running",
+            "success",
+            "failed",
+            "cancelling",
+            "cancelled",
+            "interrupted"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_task",
+    "description": "Get one task by ID (from list_tasks): its instruction, schedule, repo(s), model, status, and timestamps.",
+    "parameters": {
+      "properties": {
+        "task_id": {
+          "description": "The task's ID, from list_tasks",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "list_task_runs",
+    "description": "List runs for a task, newest first by default. Use it to see a task's run history, then get_task_run for the result or get_task_run_logs for its logs.",
+    "parameters": {
+      "properties": {
+        "limit": {
+          "default": 20,
+          "description": "How many to list, up to 50",
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many to skip",
+          "type": "integer"
+        },
+        "order": {
+          "description": "Sort by start time: desc (newest first, default) or asc",
+          "enum": [
+            "desc",
+            "asc"
+          ],
+          "type": "string"
+        },
+        "status": {
+          "description": "Only runs with this status",
+          "enum": [
+            "running",
+            "success",
+            "failed",
+            "cancelling",
+            "cancelled",
+            "interrupted"
+          ],
+          "type": "string"
+        },
+        "task_id": {
+          "description": "The task's ID, from list_tasks",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_task_run",
+    "description": "Get one run by ID: its task, status, times, token usage, and final result. The result can be out of date, so check the repository before relying on it.",
+    "parameters": {
+      "properties": {
+        "run_id": {
+          "description": "The run's ID, from list_task_runs",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "search_task_run_logs",
+    "description": "Search one run's logs for text (case-insensitive) and return the matching entries. Use it to find an error or a line in a long run without paging through the whole log. Results are capped.",
+    "parameters": {
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "How many matching entries to return, up to 100",
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many matches to skip",
+          "type": "integer"
+        },
+        "run_id": {
+          "description": "The run's ID, from list_task_runs",
+          "type": "string"
+        },
+        "text": {
+          "description": "The text to find (matched case-insensitively)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_task_run_logs",
+    "description": "Get a page of a run's logs (the agent's messages/tool output) in order. Use it to inspect what a run did. Logs may be large; use limit/offset to page through them.",
+    "parameters": {
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "How many log entries to return, up to 100",
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many to skip",
+          "type": "integer"
+        },
+        "order": {
+          "description": "Log order: asc (oldest first, default) or desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        },
+        "run_id": {
+          "description": "The run's ID, from list_task_runs",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_current_run",
+    "description": "Get this run: its ID, its task's ID, its status, when it started and how long it has been running. An earlier run may have changed things, so check get_previous_runs before repeating work.",
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_previous_runs",
+    "description": "List this task's earlier runs, newest first, without this one: each ID, status, and when it started and finished. Use get_run_detail for what one of them resulted in.",
+    "parameters": {
+      "properties": {
+        "limit": {
+          "default": 10,
+          "description": "How many to list, up to 50",
+          "type": "integer"
+        },
+        "status": {
+          "description": "Only runs with this status",
+          "enum": [
+            "running",
+            "success",
+            "failed",
+            "cancelling",
+            "cancelled",
+            "interrupted"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_run_detail",
+    "description": "Get one of this task's runs, from get_previous_runs: when it started and finished, its status, the tokens it used, and its final result. A result can be out of date, so check the repository before you rely on it.",
+    "parameters": {
+      "properties": {
+        "id": {
+          "description": "The run's ID, from get_previous_runs",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  }
+]

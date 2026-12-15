@@ -74,7 +74,7 @@ def test_run_stores_the_result(tasks, runs, tmp_path, monkeypatch):
     # Not the task's ID, so runs don't share a folder
     assert run.id != task_id
     [(args, kwargs)] = created
-    assert args == (run.id, "model-a", ["owner/repo"], "Fix the bug")
+    assert args == (task_id, run.id, "model-a", ["owner/repo"], "Fix the bug")
     assert kwargs["system_prompt"] is None
     assert len(agent.calls) == 1
     saved = runs.list_runs(task_id, 1)["items"][0]

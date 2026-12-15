@@ -9,6 +9,8 @@ from threading import Thread
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..agent.task import TaskAgent
+from ..agent_secret.service import AgentSecretService
+from ..agent_secret.store import AgentSecretStore
 from ..api_integration.service import ApiIntegrationService
 from ..api_integration.store import ApiIntegrationStore
 from ..config import Config
@@ -20,8 +22,10 @@ from ..security.redaction import redact
 from ..settings.store import open_cipher, open_user_config_store
 from ..skills.store import SkillStore
 from ..tasks.dto import RunDTO, RunStatus
+from ..tasks.run_context import RunContextTools
 from ..tasks.run_store import RunStore
 from ..tasks.service import TaskService
+from ..tasks.task_discovery import TaskDiscoveryTools
 from ..tasks.task_store import TaskStore
 from .process_lock import process_lock
 
@@ -128,8 +132,11 @@ class Worker:
             ApiIntegrationStore(path, open_cipher(path))
         ).list_for_agent()
         endpoint = load_endpoint(path)
+        secrets = AgentSecretService(AgentSecretStore(path, open_cipher(path)))
         return TaskAgent(
-            # Not the task's ID, since each run needs an empty folder and its own VM
+            run.task_id,
+            # The run's ID is the sandbox's, since each run needs an empty folder and
+            # its own VM
             run.id,
             run.model,
             run.repos,
@@ -150,6 +157,11 @@ class Worker:
             api_integrations=api_integrations,
             skills=SkillStore(path).list_skills(),
             history=run.history,
+            secrets=secrets.environment(),
+            secret_metas=secrets.metas(),
+            signature_ids=user_config_store.signature_ids(),
+            run_tools=RunContextTools(self._task_service, run.id),
+            discovery=TaskDiscoveryTools(self._task_service),
         )
 
     def _stop(self, *_):

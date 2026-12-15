@@ -478,7 +478,7 @@ class FakeModel(GenericFakeChatModel):
 class Provider(WorkspaceSandboxProvider):
     def __init__(self, root, error=None):
         super().__init__(root)
-        self.stopped = []
+        self.stopped, self.discarded = [], []
         self._error = error
 
     def create(self, id):
@@ -488,6 +488,9 @@ class Provider(WorkspaceSandboxProvider):
 
     def stop(self, id):
         self.stopped.append(id)
+
+    def discard(self, id):
+        self.discarded.append(id)
 
 
 def tool_call(name, **args):
@@ -550,10 +553,11 @@ def test_real_agent_keeps_tool_results_and_files_between_replies(
     )
 
     chat = send(chat_service, chat["id"], "Is it there?")
-    # The sandbox lasts as long as the agent
-    assert provider.stopped == []
+    # The sandbox lasts as long as the agent, which then deletes it, since the next
+    # agent for the chat starts a new one
+    assert provider.discarded == []
     chat_service.close()
-    assert provider.stopped == [chat["id"]]
+    assert (provider.discarded, provider.stopped) == ([chat["id"]], [])
     assert last(chat)["content"] == "It's there"
     assert len(model.seen) == 5
 
@@ -563,13 +567,20 @@ def test_real_agent_keeps_tool_results_and_files_between_replies(
     assert any(isinstance(m, ToolMessage) and "saved" in m.text for m in model.seen[-1])
 
 
-def test_a_sandbox_that_fails_to_start_fails_the_reply(
+def test_a_sandbox_that_fails_to_start_is_the_agents_to_handle(
     chat_service, make_agent, tmp_path
 ):
     provider = Provider(tmp_path, error="VM failed to start")
-    agent, _ = make_agent(provider, tool_call("run_command", command="ls"))
+    agent, model = make_agent(
+        provider,
+        tool_call("run_command", command="ls"),
+        AIMessage("The sandbox didn't start"),
+    )
     chat = create(chat_service.use(agent))
-    assert last(chat)["content"] == "VM failed to start"
+    assert last(chat)["content"] == "The sandbox didn't start"
+    # The reply's second call; the title's comes after it
+    [result] = [m for m in model.seen[1] if isinstance(m, ToolMessage)]
+    assert (result.text, result.status) == ("Error: VM failed to start", "error")
 
 
 def test_real_agent_streams_its_reply(monkeypatch, tmp_path):

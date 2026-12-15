@@ -15,6 +15,7 @@ from langchain_core.messages import BaseMessage
 from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
 from ..agent.usage import TokenUsage
+from ..agent_secret.service import AgentSecretService
 from ..api_integration.service import ApiIntegrationService
 from ..db.store import Page, Row
 from ..llm.gateway import Endpoint
@@ -23,6 +24,9 @@ from ..sandbox.provider import create_sandbox_provider, delete_sandbox
 from ..security.redaction import redact
 from ..settings.store import UserConfigStore
 from ..skills.store import SkillStore
+from ..tasks.service import TaskService
+from ..tasks.task_discovery import TaskDiscoveryTools
+from ..tasks.task_tools import TaskTools
 from .dto import MAX_TITLE_CHARS, ChatContext, ChatRepos, NewChat, ReplyStatus
 from .store import ChatStore, default_title
 
@@ -92,7 +96,11 @@ class ChatService:
         get_context_window: Callable[[str], int],
         get_endpoint: Callable[[], Endpoint],
         debug: bool = False,
+        task_service: TaskService | None = None,
+        agent_secret_service: AgentSecretService | None = None,
     ):
+        """With a task service, the agent can create, edit and read tasks. With an
+        agent secret service, its sandbox gets the user's secrets."""
         self._chat_store = chat_store
         self._get_context_window = get_context_window
         self._get_endpoint = get_endpoint
@@ -101,6 +109,8 @@ class ChatService:
         self._git_helper = git_helper
         self._api_integration_service = api_integration_service
         self._skill_store = skill_store
+        self._task_service = task_service
+        self._agent_secret_service = agent_secret_service
         self._lock = threading.Lock()
         # By chat ID, while replying
         self._replies: dict[str, _Reply] = {}
@@ -378,6 +388,7 @@ class ChatService:
         if cached:
             agent = cached.agent
         else:
+            secrets, tasks = self._agent_secret_service, self._task_service
             agent = ChatAgent(
                 context.chat_id,
                 context.repos or ([context.repo] if context.repo else []),
@@ -392,6 +403,12 @@ class ChatService:
                 sandbox_provider=create_sandbox_provider(self._user_config_store),
                 api_integrations=self._api_integration_service.list_for_agent(),
                 skills=self._skill_store.list_skills(),
+                # As of now, so a new reply gets the secrets the user changed since
+                secrets=secrets.environment() if secrets else (),
+                secret_metas=secrets.metas() if secrets else (),
+                signature_ids=signature_ids,
+                task_tools=TaskTools(tasks) if tasks else None,
+                discovery=TaskDiscoveryTools(tasks) if tasks else None,
             )
         with self._lock:
             self._agents[context.chat_id] = CachedAgent(

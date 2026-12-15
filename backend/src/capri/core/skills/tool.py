@@ -5,8 +5,6 @@ how it finds one. load_skills reads the file, so edits show without a rescan."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from langchain.tools import BaseTool, tool
-
 from .dto import Skill
 from .scanner import read_instructions
 from .skill_files import SkillFileError, describe_skill_files, read_skill_file
@@ -84,34 +82,3 @@ class SkillTools:
             narrower = narrower or "Use find_skills to see the rest."
             text += f"\n\nThere are {more} more. {narrower}"
         return text
-
-
-def create_skill_tools(skills: Sequence[Skill], max_chars: int) -> list[BaseTool]:
-    skill_tools = SkillTools(skills, max_chars)
-
-    @tool(parse_docstring=True)
-    def list_all_skills() -> str:
-        """List the user's skills, which are instructions for certain kinds of work, with their descriptions. Use find_skills instead when you know what kind of work you need one for."""
-        return skill_tools.list_all()
-
-    @tool(parse_docstring=True)
-    def find_skills(search: str) -> str:
-        """Search the user's skills by their names and descriptions. Search before you start, and get a fitting one with load_skills before you follow it.
-
-        Args:
-            search: The words to look for, such as 'review' or 'release notes'. A skill matches if it has all of them
-        """
-        return skill_tools.find(search)
-
-    @tool(parse_docstring=True)
-    def load_skills(skill_name: str, file: str = "", part: int = 1) -> str:
-        """Get one of the user's skills, from list_all_skills or find_skills, as its instructions, with a list of the other files in its folder. Long ones have several parts: get all of them before you start. To read one of its other files, such as a reference the instructions mention, give its path as file. These files are on the user's computer, not in your sandbox, so you can read them but not run them.
-
-        Args:
-            skill_name: The skill's name
-            file: One of the skill's other files, by the path load_skills listed. Leave it out for the instructions
-            part: Which part, starting at 1
-        """
-        return skill_tools.load(skill_name, file, part)
-
-    return [list_all_skills, find_skills, load_skills]

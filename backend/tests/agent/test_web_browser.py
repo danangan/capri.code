@@ -57,7 +57,10 @@ def model():
 
 def browser_for(model, max_chars=10_000):
     browser = create_web_browser(model, max_chars)
-    return lambda url, question="": browser.func(url, question)
+    return lambda url, question="": browser.run_fn(
+        None,  # ty: ignore[invalid-argument-type]
+        {"url": url, "question": question},
+    )
 
 
 @pytest.fixture
@@ -157,8 +160,9 @@ def test_redirects_to_local_addresses_are_refused(server, model, monkeypatch):
     checked = []
 
     def first_only(ip):
+        """The first URL's lookup and connection"""
         checked.append(ip)
-        return len(checked) == 1
+        return len(checked) <= 2
 
     monkeypatch.setattr(module, "address_allowed", first_only)
     server.pages["/go"] = (302, {"Location": f"{server.url}/admin"}, b"")
@@ -199,7 +203,7 @@ def test_agent_has_the_tools(model):
     assert {"calculator", "web_browser"} <= names
     browser = next(t for t in create_tools(model, 1000) if t.name == "web_browser")
     # What the model sees: no runtime argument
-    assert set(browser.tool_call_schema.model_json_schema()["properties"]) == {
+    assert set(browser.args) == {
         "url",
         "question",
     }

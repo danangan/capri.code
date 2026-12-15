@@ -1,14 +1,14 @@
 import pytest
-from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from shared import make_task
 from test_context_middleware import CONTEXT_WINDOW, TASK, FakeModel, big_output
 
+from capri.core.agent.base import build_agent
 from capri.core.agent.log import MessageLogger
-from capri.core.agent.middleware import create_context_middleware
 from capri.core.agent.task import TaskAgent
 from capri.core.llm import Endpoint
+from capri.core.llm.history import to_history
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
 from capri.core.tasks.dto import TaskStatus
 from capri.core.tasks.run_store import RunStore
@@ -19,40 +19,28 @@ def contents(logs):
 
 
 def test_message_details():
-    logs = list(
-        MessageLogger().new_logs(
-            [
-                AIMessage(
-                    [
-                        {"type": "reasoning", "reasoning": "Hmm"},
-                        {"type": "text", "text": "Checking"},
-                    ],
-                    id="1",
-                    tool_calls=[{"name": "run", "args": {"command": "ls"}, "id": "a"}],
-                    invalid_tool_calls=[
-                        {"name": "run", "args": "{bad", "id": "b", "error": "not JSON"}
-                    ],
-                    usage_metadata={
-                        "input_tokens": 10,
-                        "output_tokens": 2,
-                        "total_tokens": 12,
-                    },
-                ),
-                ToolMessage(
-                    "oops", id="2", name="run", tool_call_id="a", status="error"
-                ),
-            ]
-        )
+    history = to_history(
+        [
+            AIMessage(
+                "Checking",
+                tool_calls=[{"name": "run", "args": {"command": "ls"}, "id": "a"}],
+                additional_kwargs={"reasoning": "Hmm"},
+                usage_metadata={
+                    "input_tokens": 10,
+                    "output_tokens": 2,
+                    "total_tokens": 12,
+                },
+            ),
+            ToolMessage("oops", name="run", tool_call_id="a", status="error"),
+            AIMessage("[Summary]", name="summary"),
+        ]
     )
-    assert logs == [
+    assert MessageLogger().new_logs(history) == [
         {
             "type": "ai",
             "content": "Checking",
             "reasoning": "Hmm",
-            "tool_calls": [
-                {"id": "a", "name": "run", "args": {"command": "ls"}},
-                {"id": "b", "name": "run", "args": "{bad", "error": "not JSON"},
-            ],
+            "tool_calls": [{"id": "a", "name": "run", "args": '{"command":"ls"}'}],
             "input_tokens": 10,
             "output_tokens": 2,
         },
@@ -63,23 +51,28 @@ def test_message_details():
             "tool_call_id": "a",
             "failed": True,
         },
+        {"type": "summary", "content": "[Summary]"},
     ]
+
+
+def test_marked_messages_are_not_logged_again():
+    history = to_history([HumanMessage("Fix"), AIMessage("done")])
+    logger = MessageLogger()
+    logger.mark(history[:1])
+    assert contents(logger.new_logs(history)) == ["done"]
+    assert logger.new_logs(history) == []
 
 
 def test_summarized_messages_stay_in_the_logs_once():
     model, logs = FakeModel(turns=30), []
-    agent = create_agent(
-        model=model,
-        tools=[big_output],
-        middleware=create_context_middleware(model, CONTEXT_WINDOW),
-    )
+    agent = build_agent(model, "", [big_output], CONTEXT_WINDOW, keep_first=True)
     logger = MessageLogger()
     for state in agent.stream(
         {"messages": [HumanMessage(TASK)]},
         {"recursion_limit": 200},
         stream_mode="values",
     ):
-        logs.extend(logger.new_logs(state["messages"]))
+        logs.extend(logger.new_logs(to_history(state["messages"])))
 
     types = [log["type"] for log in logs]
     assert contents(logs).count(TASK) == 1
@@ -109,6 +102,7 @@ def test_agent_logs_each_step_before_the_next_one(monkeypatch, tmp_path):
     )
     agent = TaskAgent(
         "task",
+        "run",
         "model",
         ["owner/repo"],
         "Fix",

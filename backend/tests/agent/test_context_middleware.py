@@ -1,16 +1,17 @@
 from typing import Any
 
 import pytest
-from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain.tools import tool
 from langchain_core.language_models import BaseChatModel
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
-from capri.core.agent.middleware import create_context_middleware
+from capri.core.agent.base import build_agent
+from capri.core.agent.binding import ToolBinding
 
 CONTEXT_WINDOW = 32_768
+SYSTEM = "You fix bugs."
 TASK = "Repository: owner/repo\nBase branch: main\n\nTask:\nFix the bug"
 
 
@@ -31,9 +32,9 @@ class FakeModel(BaseChatModel):
         return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        if "Context Extraction Assistant" in messages[0].text:
-            self.summary_prompts.append(messages[0].text)
-            message = AIMessage("SUMMARY")
+        if "Summarize the conversation so far" in messages[0].text:
+            self.summary_prompts.append(messages[1].text)
+            message = AIMessage(f"SUMMARY {len(self.summary_prompts)}")
         else:
             self.requests.append(messages)
             turn = len(self.requests)
@@ -49,10 +50,12 @@ class FakeModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
-@tool
-def big_output() -> str:
-    """Return far more text than fits in the context window."""
-    return "HEAD" + "x" * 1_000_000 + "TAIL"
+big_output = ToolBinding(
+    name="big_output",
+    description="Return far more text than fits in the context window.",
+    args_schema={"type": "object", "properties": {}},
+    run_fn=lambda context, args: "HEAD" + "x" * 1_000_000 + "TAIL",
+)
 
 
 @tool
@@ -62,10 +65,8 @@ def file_listing() -> list[dict]:
 
 
 def run(model: FakeModel):
-    agent = create_agent(
-        model=model,
-        tools=[big_output, file_listing],
-        middleware=create_context_middleware(model, CONTEXT_WINDOW),
+    agent = build_agent(
+        model, SYSTEM, [big_output, file_listing], CONTEXT_WINDOW, keep_first=True
     )
     return agent.invoke({"messages": [HumanMessage(TASK)]}, {"recursion_limit": 200})
 
@@ -103,9 +104,10 @@ def test_long_runs_are_summarized_and_keep_the_task():
 
     assert result["messages"][-1].text == "done"
     assert len(model.summary_prompts) > 1
-    assert all("Fix the bug" in prompt for prompt in model.summary_prompts)
+    # The task stays as it is, so it isn't summarized
+    assert not any("Fix the bug" in prompt for prompt in model.summary_prompts)
     for request in model.requests:
-        assert request[0].text == TASK
+        assert [m.text for m in request[:2]] == [SYSTEM, TASK]
         assert [m.text for m in request].count(TASK) == 1
         # Within the window even at 3 characters per token
         assert chars(request) < CONTEXT_WINDOW * 3

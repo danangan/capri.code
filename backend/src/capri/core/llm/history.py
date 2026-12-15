@@ -28,6 +28,8 @@ def _to_dict(message: BaseMessage) -> dict:
     saved: dict = {"role": _ROLES.get(message.type, message.type)}
     saved["content"] = message.text
     if isinstance(message, AIMessage):
+        if message.name:
+            saved["name"] = message.name
         if reasoning := message.additional_kwargs.get("reasoning"):
             saved["reasoning"] = reasoning
         if message.tool_calls:
@@ -61,6 +63,7 @@ def _from_dict(saved: dict) -> BaseMessage:
             content,
             tool_calls=[_tool_call(call) for call in saved.get("tool_calls") or []],
             additional_kwargs=kwargs,
+            name=saved.get("name") or None,
         )
         input_tokens = saved.get("input_tokens") or 0
         output_tokens = saved.get("output_tokens") or 0

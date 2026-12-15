@@ -9,6 +9,8 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
+from ..agent_secret.service import AgentSecretService
+from ..agent_secret.store import AgentSecretStore
 from ..api_integration.service import ApiIntegrationService
 from ..api_integration.store import ApiIntegrationStore
 from ..chats.service import ChatService
@@ -89,6 +91,13 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         get_endpoint,
         lambda: user_config_store.get().agent.context_windows,
     )
+    cache = CacheStore(database)
+    task_service = TaskService(
+        TaskStore(database),
+        RunStore(database),
+        context_window=context_windows.get,
+        cache=cache,
+    )
     chat_service = ChatService(
         ChatStore(database),
         user_config_store,
@@ -98,6 +107,10 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         context_windows.get,
         get_endpoint,
         config.debug,
+        task_service=task_service,
+        agent_secret_service=AgentSecretService(
+            AgentSecretStore(database, open_cipher(database))
+        ),
     )
 
     # Stops the chats' sandboxes
@@ -125,13 +138,6 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     # Skill files may have changed while the app was closed
     threading.Thread(target=_rescan_skills, args=(skill_service,), daemon=True).start()
     router.include_router(create_skill_router(skill_service))
-    cache = CacheStore(database)
-    task_service = TaskService(
-        TaskStore(database),
-        RunStore(database),
-        context_window=context_windows.get,
-        cache=cache,
-    )
     router.include_router(create_task_router(task_service))
     router.include_router(
         create_usage_router(UsageService(UsageStore(database), cache=cache))
