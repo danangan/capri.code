@@ -9,6 +9,7 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/chats"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/gin-gonic/gin"
 )
 
 type chatMessageRequest struct {
@@ -51,216 +52,215 @@ func trimMessage(value string) (string, bool) {
 	return trimmed, trimmed != ""
 }
 
-func validateRepos(w http.ResponseWriter, repos []string) bool {
+func validateRepos(c *gin.Context, repos []string) bool {
 	for _, repo := range repos {
 		if !tasks.ValidRepo(repo) {
-			WriteValidation(w, "repo must be owner/name")
+			WriteValidation(c, "repo must be owner/name")
 			return false
 		}
 	}
 	return true
 }
 
-// CreateChatRouter serves /chats. Replies stream as OpenAI
+// AddChatRoutes serves /chats. Replies stream as OpenAI
 // chat.completion.chunk server-sent events, see ChatService.Reply.
-func CreateChatRouter(service *chats.ChatService) *Router {
-	r := New()
-	r.Handle(http.MethodPost, "/chats", func(w http.ResponseWriter, request *http.Request, params Params) {
+func AddChatRoutes(r gin.IRoutes, service *chats.ChatService) {
+	r.POST("/chats", func(c *gin.Context) {
 		var body chatRequest
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		message, ok := trimMessage(body.Message)
 		if !ok {
-			WriteValidation(w, "message must not be empty")
+			WriteValidation(c, "message must not be empty")
 			return
 		}
 		repos := body.Repos
 		if len(repos) == 0 && body.Repo != nil {
 			repos = []string{*body.Repo}
 		}
-		if !validateRepos(w, repos) {
+		if !validateRepos(c, repos) {
 			return
 		}
 		if strings.TrimSpace(body.Model) == "" {
-			WriteValidation(w, "model must not be empty")
+			WriteValidation(c, "model must not be empty")
 			return
 		}
 		baseBranch := strings.TrimSpace(body.BaseBranch)
 		if baseBranch == "" {
 			baseBranch = "main"
 		}
-		events, err := service.CreateChat(request.Context(), chats.NewChat{
+		events, err := service.CreateChat(c.Request.Context(), chats.NewChat{
 			ChatRepos: chats.ChatRepos{Repos: repos, BaseBranch: baseBranch},
 			Message:   message, Model: strings.TrimSpace(body.Model),
 		})
 		if err != nil {
-			writeChatError(w, request, err)
+			writeChatError(c, err)
 			return
 		}
-		streamChatEvents(w, events)
+		streamChatEvents(c, events)
 	})
 
-	r.Handle(http.MethodGet, "/chats", func(w http.ResponseWriter, request *http.Request, params Params) {
-		limit, offset, ok := pagination(w, request)
+	r.GET("/chats", func(c *gin.Context) {
+		limit, offset, ok := pagination(c)
 		if !ok {
 			return
 		}
-		search := request.URL.Query().Get("search")
+		search := c.Query("search")
 		if len(search) > 200 {
-			WriteValidation(w, "search must be at most 200 characters")
+			WriteValidation(c, "search must be at most 200 characters")
 			return
 		}
 		var hasRepo *bool
-		if raw := request.URL.Query().Get("has_repo"); raw != "" {
+		if raw := c.Query("has_repo"); raw != "" {
 			value, err := strconv.ParseBool(raw)
 			if err != nil {
-				WriteValidation(w, "has_repo must be a boolean")
+				WriteValidation(c, "has_repo must be a boolean")
 				return
 			}
 			hasRepo = &value
 		}
 		var pinned *bool
-		if raw := request.URL.Query().Get("pinned"); raw != "" {
+		if raw := c.Query("pinned"); raw != "" {
 			value, err := strconv.ParseBool(raw)
 			if err != nil {
-				WriteValidation(w, "pinned must be a boolean")
+				WriteValidation(c, "pinned must be a boolean")
 				return
 			}
 			pinned = &value
 		}
-		page, err := service.ListChats(request.Context(), limit, offset, strings.TrimSpace(search), hasRepo, pinned)
+		page, err := service.ListChats(c.Request.Context(), limit, offset, strings.TrimSpace(search), hasRepo, pinned)
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, page)
+		WriteJSON(c, http.StatusOK, page)
 	})
 
-	r.Handle(http.MethodGet, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		chat, err := service.GetChat(request.Context(), params["chat_id"])
+	r.GET("/chats/:chat_id", func(c *gin.Context) {
+		chat, err := service.GetChat(c.Request.Context(), c.Param("chat_id"))
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
 		if chat == nil {
-			WriteError(w, http.StatusNotFound, "Chat not found")
+			WriteError(c, http.StatusNotFound, "Chat not found")
 			return
 		}
-		WriteJSON(w, http.StatusOK, chat)
+		WriteJSON(c, http.StatusOK, chat)
 	})
 
-	r.Handle(http.MethodPatch, "/chats/{chat_id}/model", func(w http.ResponseWriter, request *http.Request, params Params) {
-		model := strings.TrimSpace(request.URL.Query().Get("model"))
+	r.PATCH("/chats/:chat_id/model", func(c *gin.Context) {
+		model := strings.TrimSpace(c.Query("model"))
 		if model == "" {
-			WriteValidation(w, "model must not be empty")
+			WriteValidation(c, "model must not be empty")
 			return
 		}
-		chat, err := service.UpdateModel(request.Context(), params["chat_id"], model)
+		chat, err := service.UpdateModel(c.Request.Context(), c.Param("chat_id"), model)
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
 		if chat == nil {
-			WriteError(w, http.StatusNotFound, "Chat not found")
+			WriteError(c, http.StatusNotFound, "Chat not found")
 			return
 		}
-		WriteJSON(w, http.StatusOK, chat)
+		WriteJSON(c, http.StatusOK, chat)
 	})
 
-	r.Handle(http.MethodPatch, "/chats/{chat_id}/repos", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PATCH("/chats/:chat_id/repos", func(c *gin.Context) {
 		var body chatReposRequest
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
-		if !validateRepos(w, body.Repos) {
+		if !validateRepos(c, body.Repos) {
 			return
 		}
 		baseBranch := strings.TrimSpace(body.BaseBranch)
 		if baseBranch == "" {
 			baseBranch = "main"
 		}
-		chat, err := service.UpdateRepos(request.Context(), params["chat_id"], chats.ChatRepos{Repos: body.Repos, BaseBranch: baseBranch})
+		chat, err := service.UpdateRepos(c.Request.Context(), c.Param("chat_id"), chats.ChatRepos{Repos: body.Repos, BaseBranch: baseBranch})
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
 		if chat == nil {
-			WriteError(w, http.StatusNotFound, "Chat not found")
+			WriteError(c, http.StatusNotFound, "Chat not found")
 			return
 		}
-		WriteJSON(w, http.StatusOK, chat)
+		WriteJSON(c, http.StatusOK, chat)
 	})
 
-	r.Handle(http.MethodPost, "/chats/{chat_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
-		chat, err := service.SetPinned(request.Context(), params["chat_id"], true)
-		writeChatResult(w, request, chat, err)
+	r.POST("/chats/:chat_id/pin", func(c *gin.Context) {
+		chat, err := service.SetPinned(c.Request.Context(), c.Param("chat_id"), true)
+		writeChatResult(c, chat, err)
 	})
 
-	r.Handle(http.MethodPost, "/chats/{chat_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
-		chat, err := service.SetPinned(request.Context(), params["chat_id"], false)
-		writeChatResult(w, request, chat, err)
+	r.POST("/chats/:chat_id/unpin", func(c *gin.Context) {
+		chat, err := service.SetPinned(c.Request.Context(), c.Param("chat_id"), false)
+		writeChatResult(c, chat, err)
 	})
 
-	r.Handle(http.MethodPatch, "/chats/{chat_id}/title", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PATCH("/chats/:chat_id/title", func(c *gin.Context) {
 		var body chatTitleRequest
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		title, ok := trimMessage(body.Title)
 		if !ok || len(title) > chats.MaxTitleChars {
-			WriteValidation(w, fmt.Sprintf("title must be between 1 and %d characters", chats.MaxTitleChars))
+			WriteValidation(c, fmt.Sprintf("title must be between 1 and %d characters", chats.MaxTitleChars))
 			return
 		}
-		chat, err := service.RenameChat(request.Context(), params["chat_id"], title)
+		chat, err := service.RenameChat(c.Request.Context(), c.Param("chat_id"), title)
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
 		if chat == nil {
-			WriteError(w, http.StatusNotFound, "Chat not found")
+			WriteError(c, http.StatusNotFound, "Chat not found")
 			return
 		}
-		WriteJSON(w, http.StatusOK, chat)
+		WriteJSON(c, http.StatusOK, chat)
 	})
 
-	r.Handle(http.MethodPost, "/chats/{chat_id}/messages", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.POST("/chats/:chat_id/messages", func(c *gin.Context) {
 		var body chatMessageRequest
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		message, ok := trimMessage(body.Message)
 		if !ok {
-			WriteValidation(w, "message must not be empty")
+			WriteValidation(c, "message must not be empty")
 			return
 		}
-		events, err := service.Reply(request.Context(), params["chat_id"], message)
+		events, err := service.Reply(c.Request.Context(), c.Param("chat_id"), message)
 		if err != nil {
-			writeChatError(w, request, err)
+			writeChatError(c, err)
 			return
 		}
-		streamChatEvents(w, events)
+		streamChatEvents(c, events)
 	})
 
-	r.Handle(http.MethodPost, "/chats/{chat_id}/confirmations/{confirmation_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.POST("/chats/:chat_id/confirmations/:confirmation_id", func(c *gin.Context) {
 		var body confirmationRequest
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
-		if !service.Confirm(params["chat_id"], params["confirmation_id"], body.Confirmed) {
-			WriteError(w, http.StatusNotFound, "Confirmation not found")
+		if !service.Confirm(c.Param("chat_id"), c.Param("confirmation_id"), body.Confirmed) {
+			WriteError(c, http.StatusNotFound, "Confirmation not found")
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodPost, "/chats/bulk-delete", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.POST("/chats/bulk-delete", func(c *gin.Context) {
 		var body bulkDeleteChatRequest
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if len(body.IDs) < 1 || len(body.IDs) > 100 {
-			WriteValidation(w, "ids must have between 1 and 100 items")
+			WriteValidation(c, "ids must have between 1 and 100 items")
 			return
 		}
 		seen := map[string]bool{}
@@ -270,88 +270,82 @@ func CreateChatRouter(service *chats.ChatService) *Router {
 			}
 			seen[chatID] = true
 			if _, err := service.DeleteChat(chatID); err != nil {
-				WriteInternalError(w, request, err)
+				WriteInternalError(c, err)
 				return
 			}
 		}
-		WriteJSON(w, http.StatusOK, bulkDeleteChatResult{Kept: []string{}})
+		WriteJSON(c, http.StatusOK, bulkDeleteChatResult{Kept: []string{}})
 	})
 
-	r.Handle(http.MethodDelete, "/chats/{chat_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		deleted, err := service.DeleteChat(params["chat_id"])
+	r.DELETE("/chats/:chat_id", func(c *gin.Context) {
+		deleted, err := service.DeleteChat(c.Param("chat_id"))
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
 		if !deleted {
-			WriteError(w, http.StatusNotFound, "Chat not found")
+			WriteError(c, http.StatusNotFound, "Chat not found")
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
-	return r
 }
 
-func writeChatResult(w http.ResponseWriter, request *http.Request, chat *chats.Chat, err error) {
+func writeChatResult(c *gin.Context, chat *chats.Chat, err error) {
 	if err != nil {
-		WriteInternalError(w, request, err)
+		WriteInternalError(c, err)
 		return
 	}
 	if chat == nil {
-		WriteError(w, http.StatusNotFound, "Chat not found")
+		WriteError(c, http.StatusNotFound, "Chat not found")
 		return
 	}
-	WriteJSON(w, http.StatusOK, chat)
+	WriteJSON(c, http.StatusOK, chat)
 }
 
-func writeChatError(w http.ResponseWriter, request *http.Request, err error) {
+func writeChatError(c *gin.Context, err error) {
 	switch err.(type) {
 	case *chats.ChatBusyError:
-		WriteError(w, http.StatusConflict, "Wait for the current reply to finish")
+		WriteError(c, http.StatusConflict, "Wait for the current reply to finish")
 	case *chats.ChatNotFoundError:
-		WriteError(w, http.StatusNotFound, "Chat not found")
+		WriteError(c, http.StatusNotFound, "Chat not found")
 	default:
-		WriteInternalError(w, request, err)
+		WriteInternalError(c, err)
 	}
 }
 
-func streamChatEvents(w http.ResponseWriter, events <-chan map[string]any) {
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	flusher, _ := w.(http.Flusher)
+func streamChatEvents(c *gin.Context, events <-chan map[string]any) {
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Status(http.StatusOK)
+	w := c.Writer
 	for event := range events {
 		data, err := json.Marshal(event)
 		if err != nil {
 			continue
 		}
 		fmt.Fprintf(w, "data: %s\n\n", data)
-		if flusher != nil {
-			flusher.Flush()
-		}
+		w.Flush()
 	}
 	fmt.Fprint(w, "data: [DONE]\n\n")
-	if flusher != nil {
-		flusher.Flush()
-	}
+	w.Flush()
 }
 
-func pagination(w http.ResponseWriter, request *http.Request) (int, int, bool) {
-	query := request.URL.Query()
+func pagination(c *gin.Context) (int, int, bool) {
 	limit := 10
 	offset := 0
-	if raw := query.Get("limit"); raw != "" {
+	if raw := c.Query("limit"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 1 || parsed > 100 {
-			WriteValidation(w, "limit must be between 1 and 100")
+			WriteValidation(c, "limit must be between 1 and 100")
 			return 0, 0, false
 		}
 		limit = parsed
 	}
-	if raw := query.Get("offset"); raw != "" {
+	if raw := c.Query("offset"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 0 {
-			WriteValidation(w, "offset must be at least 0")
+			WriteValidation(c, "offset must be at least 0")
 			return 0, 0, false
 		}
 		offset = parsed

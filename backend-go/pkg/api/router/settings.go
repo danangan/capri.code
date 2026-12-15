@@ -7,6 +7,7 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/llm"
 	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/gin-gonic/gin"
 )
 
 // providerPublic never has the key.
@@ -81,23 +82,22 @@ type contextWindows struct {
 	Default  int            `json:"default"`
 }
 
-func CreateConfigRouter(service *settings.SettingsService) *Router {
-	r := New()
+func AddConfigRoutes(r gin.IRoutes, service *settings.SettingsService) {
 	AddProviderRoutes(r, service)
-	r.Handle(http.MethodGet, "/config", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.GET("/config", func(c *gin.Context) {
 		config := service.GetConfig()
-		WriteJSON(w, http.StatusOK, publicConfig(config))
+		WriteJSON(c, http.StatusOK, publicConfig(config))
 	})
 
-	r.Handle(http.MethodPut, "/config/github", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/github", func(c *gin.Context) {
 		var body githubConfigUpdate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if body.APIToken != nil {
 			token := strings.TrimSpace(*body.APIToken)
 			if token == "" {
-				WriteValidation(w, "api_token must not be empty")
+				WriteValidation(c, "api_token must not be empty")
 				return
 			}
 			body.APIToken = &token
@@ -105,85 +105,85 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 		update := settings.GitHubConfigUpdate{APIToken: body.APIToken, SignatureIDs: body.SignatureIDs}
 		if err := service.UpdateGitHub(update); err != nil {
 			if settingsError, ok := err.(*settings.SettingsError); ok {
-				WriteError(w, http.StatusUnprocessableEntity, settingsError.Message)
+				WriteError(c, http.StatusUnprocessableEntity, settingsError.Message)
 				return
 			}
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodPut, "/config/sandbox", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/sandbox", func(c *gin.Context) {
 		var body sandboxConfig
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if err := service.UpdateSandbox(settings.SandboxConfig{Enabled: body.Enabled}); err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodPut, "/config/worker", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/worker", func(c *gin.Context) {
 		var body workerConfigUpdate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if err := service.UpdateWorker(settings.WorkerConfig{MaxConcurrentRuns: body.MaxConcurrentRuns}); err != nil {
 			if settingsError, ok := err.(*settings.SettingsError); ok {
-				WriteValidation(w, settingsError.Message)
+				WriteValidation(c, settingsError.Message)
 				return
 			}
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodPut, "/config/updater", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/updater", func(c *gin.Context) {
 		var body updaterConfig
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if err := service.UpdateUpdater(settings.UpdaterConfig{Enabled: body.Enabled}); err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodPut, "/config/quit-warning", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/quit-warning", func(c *gin.Context) {
 		var body quitWarningConfig
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if err := service.UpdateQuitWarning(settings.QuitWarningConfig{Disabled: body.Disabled}); err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodPost, "/config/updater/check", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.POST("/config/updater/check", func(c *gin.Context) {
 		check, err := service.CheckUpdater()
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]bool{"check": check})
+		WriteJSON(c, http.StatusOK, map[string]bool{"check": check})
 	})
 
-	r.Handle(http.MethodPut, "/config/agent", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/agent", func(c *gin.Context) {
 		var body agentConfigUpdate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if body.DefaultModel != nil {
 			model := strings.TrimSpace(*body.DefaultModel)
 			if model == "" {
-				WriteValidation(w, "default_model must not be empty")
+				WriteValidation(c, "default_model must not be empty")
 				return
 			}
 			body.DefaultModel = &model
@@ -192,18 +192,17 @@ func CreateConfigRouter(service *settings.SettingsService) *Router {
 		for model, window := range body.ContextWindows {
 			model = strings.TrimSpace(model)
 			if model == "" || window <= 0 {
-				WriteValidation(w, "context_windows needs a model and a positive number of tokens")
+				WriteValidation(c, "context_windows needs a model and a positive number of tokens")
 				return
 			}
 			windows[model] = window
 		}
 		if err := service.UpdateAgent(settings.AgentConfig{DefaultModel: body.DefaultModel, ContextWindows: windows}); err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
-	return r
 }
 
 func publicConfig(config settings.UserConfig) userConfigPublic {
@@ -228,18 +227,16 @@ func publicConfig(config settings.UserConfig) userConfigPublic {
 	return public
 }
 
-// CreateModelRouter lists every provider's models and their context windows.
-func CreateModelRouter(client *llm.LLMClient, windows *llm.ContextWindowResolver) *Router {
-	r := New()
-	r.Handle(http.MethodGet, "/models", func(w http.ResponseWriter, request *http.Request, params Params) {
-		WriteJSON(w, http.StatusOK, listModels(client))
+// AddModelRoutes lists every provider's models and their context windows.
+func AddModelRoutes(r gin.IRoutes, client *llm.LLMClient, windows *llm.ContextWindowResolver) {
+	r.GET("/models", func(c *gin.Context) {
+		WriteJSON(c, http.StatusOK, listModels(client))
 	})
-	r.Handle(http.MethodGet, "/models/context-windows", func(w http.ResponseWriter, request *http.Request, params Params) {
-		WriteJSON(w, http.StatusOK, contextWindows{
+	r.GET("/models/context-windows", func(c *gin.Context) {
+		WriteJSON(c, http.StatusOK, contextWindows{
 			Detected: windows.Detected(), Default: llm.DefaultContextWindow,
 		})
 	})
-	return r
 }
 
 // listModels is also the health check: it reaches every provider through the gateway.

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/gin-gonic/gin"
 )
 
 type providerCreate struct {
@@ -22,10 +23,10 @@ type providerUpdate struct {
 
 // AddProviderRoutes adds the LLM providers' routes. A provider's key is only written,
 // never returned.
-func AddProviderRoutes(r *Router, service *settings.SettingsService) {
-	r.Handle(http.MethodPost, "/config/providers", func(w http.ResponseWriter, request *http.Request, params Params) {
+func AddProviderRoutes(r gin.IRoutes, service *settings.SettingsService) {
+	r.POST("/config/providers", func(c *gin.Context) {
 		var body providerCreate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		provider := settings.LLMProvider{
@@ -37,40 +38,40 @@ func AddProviderRoutes(r *Router, service *settings.SettingsService) {
 		if provider.Type == "" {
 			provider.Type = settings.ProviderOpenAI
 		}
-		writeProviderResult(w, request, service.AddProvider(provider), http.StatusCreated)
+		writeProviderResult(c, service.AddProvider(provider), http.StatusCreated)
 	})
 
-	r.Handle(http.MethodPut, "/config/providers/{name}", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/config/providers/:name", func(c *gin.Context) {
 		var body providerUpdate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		update := settings.LLMProviderUpdate{Type: strings.TrimSpace(body.Type), APIURL: strings.TrimSpace(body.APIURL)}
 		if body.APIKey != nil {
 			key := strings.TrimSpace(*body.APIKey)
 			if key == "" {
-				WriteValidation(w, "api_key must not be empty")
+				WriteValidation(c, "api_key must not be empty")
 				return
 			}
 			update.APIKey = &key
 		}
-		writeProviderResult(w, request, service.UpdateProvider(params["name"], update), http.StatusNoContent)
+		writeProviderResult(c, service.UpdateProvider(c.Param("name"), update), http.StatusNoContent)
 	})
 
-	r.Handle(http.MethodDelete, "/config/providers/{name}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		writeProviderResult(w, request, service.DeleteProvider(params["name"]), http.StatusNoContent)
+	r.DELETE("/config/providers/:name", func(c *gin.Context) {
+		writeProviderResult(c, service.DeleteProvider(c.Param("name")), http.StatusNoContent)
 	})
 }
 
-func writeProviderResult(w http.ResponseWriter, request *http.Request, err error, status int) {
+func writeProviderResult(c *gin.Context, err error, status int) {
 	switch typed := err.(type) {
 	case nil:
-		w.WriteHeader(status)
+		c.Status(status)
 	case *settings.SettingsError:
-		WriteError(w, http.StatusUnprocessableEntity, typed.Message)
+		WriteError(c, http.StatusUnprocessableEntity, typed.Message)
 	case *settings.NotFoundError:
-		WriteError(w, http.StatusNotFound, typed.Message)
+		WriteError(c, http.StatusNotFound, typed.Message)
 	default:
-		WriteInternalError(w, request, err)
+		WriteInternalError(c, err)
 	}
 }

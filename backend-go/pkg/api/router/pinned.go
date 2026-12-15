@@ -7,6 +7,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/chats"
 	"github.com/danangan/capri/backend-go/pkg/db"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/gin-gonic/gin"
 )
 
 type pinnedOrderItem struct {
@@ -18,16 +19,15 @@ type pinnedOrderBody struct {
 	Items []pinnedOrderItem `json:"items"`
 }
 
-// CreatePinnedRouter reorders the shared pinned-items section.
-func CreatePinnedRouter(chatStore *chats.ChatStore, taskStore *tasks.TaskStore) *Router {
-	r := New()
-	r.Handle(http.MethodPut, "/pinned/order", func(w http.ResponseWriter, request *http.Request, params Params) {
+// AddPinnedRoutes reorders the shared pinned-items section.
+func AddPinnedRoutes(r gin.IRoutes, chatStore *chats.ChatStore, taskStore *tasks.TaskStore) {
+	r.PUT("/pinned/order", func(c *gin.Context) {
 		var body pinnedOrderBody
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if len(body.Items) == 0 {
-			WriteValidation(w, "items must not be empty")
+			WriteValidation(c, "items must not be empty")
 			return
 		}
 		base := time.Now().UTC()
@@ -36,20 +36,19 @@ func CreatePinnedRouter(chatStore *chats.ChatStore, taskStore *tasks.TaskStore) 
 			switch item.Kind {
 			case "chat":
 				if err := chatStore.SetPinnedAt(item.ID, when); err != nil {
-					WriteInternalError(w, request, err)
+					WriteInternalError(c, err)
 					return
 				}
 			case "task":
 				if err := taskStore.SetPinnedAt(item.ID, when); err != nil {
-					WriteInternalError(w, request, err)
+					WriteInternalError(c, err)
 					return
 				}
 			default:
-				WriteValidation(w, "kind must be chat or task")
+				WriteValidation(c, "kind must be chat or task")
 				return
 			}
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
-	return r
 }

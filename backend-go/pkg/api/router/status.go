@@ -5,16 +5,16 @@ import (
 
 	"github.com/danangan/capri/backend-go/pkg/chats"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/gin-gonic/gin"
 )
 
 type statusResponse struct {
 	Running bool `json:"running"`
 }
 
-// CreateStatusRouter reports whether work is in progress.
-func CreateStatusRouter(chatService *chats.ChatService, taskService *tasks.TaskService) *Router {
-	r := New()
-	r.Handle(http.MethodGet, "/status", func(w http.ResponseWriter, request *http.Request, params Params) {
+// AddStatusRoutes reports whether work is in progress.
+func AddStatusRoutes(r gin.IRoutes, chatService *chats.ChatService, taskService *tasks.TaskService) {
+	r.GET("/status", func(c *gin.Context) {
 		running := false
 		if chatService != nil && chatService.HasActiveReply() {
 			running = true
@@ -24,7 +24,6 @@ func CreateStatusRouter(chatService *chats.ChatService, taskService *tasks.TaskS
 				running = true
 			}
 		}
-		WriteJSON(w, http.StatusOK, statusResponse{Running: running})
+		WriteJSON(c, http.StatusOK, statusResponse{Running: running})
 	})
-	return r
 }

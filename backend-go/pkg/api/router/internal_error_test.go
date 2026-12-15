@@ -17,6 +17,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/skills"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 	"github.com/danangan/capri/backend-go/pkg/usage"
+	"github.com/gin-gonic/gin"
 )
 
 // An unexpected failure, such as a closed database, must answer with the generic message
@@ -27,40 +28,40 @@ func TestUnexpectedFailuresDoNotEchoInternalErrors(t *testing.T) {
 		method string
 		path   string
 		body   string
-		build  func(t *testing.T) *Router
+		build  func(t *testing.T) *gin.Engine
 	}{
 		{"task list", http.MethodGet, "/tasks", "", failingTasksRouter},
 		{"task create", http.MethodPost, "/tasks", `{"instruction":"Do it","model":"gpt-5"}`, failingTasksRouter},
-		{"chat list", http.MethodGet, "/chats", "", func(t *testing.T) *Router {
+		{"chat list", http.MethodGet, "/chats", "", func(t *testing.T) *gin.Engine {
 			store, err := chats.NewChatStore(filepath.Join(t.TempDir(), "chats.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			service := chats.NewChatService(store, nil, nil, nil, nil, nil, nil, nil, false)
 			t.Cleanup(service.Close)
-			router := CreateChatRouter(service)
+			router := serve(func(r gin.IRoutes) { AddChatRoutes(r, service) })
 			_ = store.Engine.Close()
 			return router
 		}},
-		{"settings", http.MethodPut, "/config/agent", `{"default_model":"gpt-4o","context_windows":{}}`, func(t *testing.T) *Router {
+		{"settings", http.MethodPut, "/config/agent", `{"default_model":"gpt-4o","context_windows":{}}`, func(t *testing.T) *gin.Engine {
 			store, err := settings.OpenUserConfigStore(filepath.Join(t.TempDir(), "settings.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := CreateConfigRouter(settings.NewSettingsService(store))
+			router := serve(func(r gin.IRoutes) { AddConfigRoutes(r, settings.NewSettingsService(store)) })
 			_ = store.Engine.Close()
 			return router
 		}},
-		{"skills", http.MethodGet, "/skills", "", func(t *testing.T) *Router {
+		{"skills", http.MethodGet, "/skills", "", func(t *testing.T) *gin.Engine {
 			store, err := skills.NewSkillStore(filepath.Join(t.TempDir(), "skills.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := CreateSkillRouter(skills.NewSkillService(store))
+			router := serve(func(r gin.IRoutes) { AddSkillRoutes(r, skills.NewSkillService(store)) })
 			_ = store.Engine.Close()
 			return router
 		}},
-		{"api integrations", http.MethodGet, "/api-integrations", "", func(t *testing.T) *Router {
+		{"api integrations", http.MethodGet, "/api-integrations", "", func(t *testing.T) *gin.Engine {
 			path := filepath.Join(t.TempDir(), "integrations.db")
 			cipher, err := settings.OpenCipher(path)
 			if err != nil {
@@ -70,11 +71,11 @@ func TestUnexpectedFailuresDoNotEchoInternalErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := CreateApiIntegrationRouter(api_integration.NewApiIntegrationService(store))
+			router := serve(func(r gin.IRoutes) { AddApiIntegrationRoutes(r, api_integration.NewApiIntegrationService(store)) })
 			_ = store.Engine.Close()
 			return router
 		}},
-		{"secrets", http.MethodGet, "/secrets", "", func(t *testing.T) *Router {
+		{"secrets", http.MethodGet, "/secrets", "", func(t *testing.T) *gin.Engine {
 			path := filepath.Join(t.TempDir(), "secrets.db")
 			cipher, err := settings.OpenCipher(path)
 			if err != nil {
@@ -84,11 +85,11 @@ func TestUnexpectedFailuresDoNotEchoInternalErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := CreateAgentSecretRouter(agent_secret.NewAgentSecretService(store))
+			router := serve(func(r gin.IRoutes) { AddAgentSecretRoutes(r, agent_secret.NewAgentSecretService(store)) })
 			_ = store.Engine.Close()
 			return router
 		}},
-		{"pinned order", http.MethodPut, "/pinned/order", `{"items":[{"kind":"chat","id":"chat-1"}]}`, func(t *testing.T) *Router {
+		{"pinned order", http.MethodPut, "/pinned/order", `{"items":[{"kind":"chat","id":"chat-1"}]}`, func(t *testing.T) *gin.Engine {
 			path := filepath.Join(t.TempDir(), "pinned.db")
 			chatStore, err := chats.NewChatStore(path)
 			if err != nil {
@@ -98,16 +99,16 @@ func TestUnexpectedFailuresDoNotEchoInternalErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := CreatePinnedRouter(chatStore, taskStore)
+			router := serve(func(r gin.IRoutes) { AddPinnedRoutes(r, chatStore, taskStore) })
 			_ = chatStore.Engine.Close()
 			return router
 		}},
-		{"usage", http.MethodGet, "/usage", "", func(t *testing.T) *Router {
+		{"usage", http.MethodGet, "/usage", "", func(t *testing.T) *gin.Engine {
 			store, err := usage.NewStore(filepath.Join(t.TempDir(), "usage.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := CreateUsageRouter(usage.NewUsageService(store))
+			router := serve(func(r gin.IRoutes) { AddUsageRoutes(r, usage.NewUsageService(store)) })
 			_ = store.Engine.Close()
 			return router
 		}},
@@ -174,7 +175,7 @@ func TestKnownErrorsKeepTheirMessages(t *testing.T) {
 }
 
 // failingTasksRouter has a closed database, so every query fails unexpectedly.
-func failingTasksRouter(t *testing.T) *Router {
+func failingTasksRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "tasks.db")
 	taskStore, err := tasks.NewTaskStore(path)
@@ -185,7 +186,7 @@ func failingTasksRouter(t *testing.T) *Router {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := CreateTaskRouter(tasks.NewTaskService(taskStore, runStore))
+	router := serve(func(r gin.IRoutes) { AddTaskRoutes(r, tasks.NewTaskService(taskStore, runStore)) })
 	_ = taskStore.Engine.Close()
 	return router
 }

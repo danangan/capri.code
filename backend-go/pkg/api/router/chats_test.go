@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/chats"
+	"github.com/gin-gonic/gin"
 )
 
-func newChatsRouter(t *testing.T) (*Router, *chats.ChatStore) {
+func newChatsRouter(t *testing.T) (*gin.Engine, *chats.ChatStore) {
 	t.Helper()
 	store, err := chats.NewChatStore(filepath.Join(t.TempDir(), "chats.db"))
 	if err != nil {
@@ -19,7 +20,7 @@ func newChatsRouter(t *testing.T) (*Router, *chats.ChatStore) {
 	}
 	service := chats.NewChatService(store, nil, nil, nil, nil, nil, nil, nil, false)
 	t.Cleanup(service.Close)
-	return CreateChatRouter(service), store
+	return serve(func(r gin.IRoutes) { AddChatRoutes(r, service) }), store
 }
 
 func TestPatchChatModelRejectsEmptyOrWhitespace(t *testing.T) {

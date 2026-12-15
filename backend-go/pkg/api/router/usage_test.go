@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"github.com/danangan/capri/backend-go/pkg/usage"
+	"github.com/gin-gonic/gin"
 )
 
-func usageRouter(t *testing.T, now time.Time) *Router {
+func usageRouter(t *testing.T, now time.Time) *gin.Engine {
 	t.Helper()
 	store, err := usage.NewStore(filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
@@ -19,10 +20,10 @@ func usageRouter(t *testing.T, now time.Time) *Router {
 	}
 	service := usage.NewUsageService(store)
 	service.Now = func() time.Time { return now }
-	return CreateUsageRouter(service)
+	return serve(func(r gin.IRoutes) { AddUsageRoutes(r, service) })
 }
 
-func getJSON(t *testing.T, router *Router, path string) *httptest.ResponseRecorder {
+func getJSON(t *testing.T, router *gin.Engine, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))

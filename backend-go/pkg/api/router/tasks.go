@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/gin-gonic/gin"
 )
 
 type bulkDeleteTaskBody struct {
@@ -15,273 +16,268 @@ type bulkDeleteTaskBody struct {
 // parseTaskBody validates a task the way the tasks package does for the chat's task
 // tools. current is the task's saved schedule, which an update may keep even if CheckCron
 // no longer accepts it.
-func parseTaskBody(w http.ResponseWriter, body tasks.TaskFields, current *string) (tasks.TaskDTO, bool) {
+func parseTaskBody(c *gin.Context, body tasks.TaskFields, current *string) (tasks.TaskDTO, bool) {
 	dto, err := tasks.ValidateTask(body, current)
 	if err != nil {
-		WriteValidation(w, err.Error())
+		WriteValidation(c, err.Error())
 		return tasks.TaskDTO{}, false
 	}
 	return dto, true
 }
 
-func CreateTaskRouter(service *tasks.TaskService) *Router {
-	r := New()
-	r.Handle(http.MethodPost, "/tasks", func(w http.ResponseWriter, request *http.Request, params Params) {
+func AddTaskRoutes(r gin.IRoutes, service *tasks.TaskService) {
+	r.POST("/tasks", func(c *gin.Context) {
 		var body tasks.TaskFields
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
-		dto, ok := parseTaskBody(w, body, nil)
+		dto, ok := parseTaskBody(c, body, nil)
 		if !ok {
 			return
 		}
 		taskID, err := service.CreateTask(dto)
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusAccepted, map[string]string{"id": taskID})
+		WriteJSON(c, http.StatusAccepted, map[string]string{"id": taskID})
 	})
 
-	r.Handle(http.MethodGet, "/tasks", func(w http.ResponseWriter, request *http.Request, params Params) {
-		limit, offset, ok := pagination(w, request)
+	r.GET("/tasks", func(c *gin.Context) {
+		limit, offset, ok := pagination(c)
 		if !ok {
 			return
 		}
-		query := request.URL.Query()
-		search := query.Get("search")
+		search := c.Query("search")
 		if len(search) > 200 {
-			WriteValidation(w, "search must be at most 200 characters")
+			WriteValidation(c, "search must be at most 200 characters")
 			return
 		}
 		var statuses []tasks.TaskStatus
-		if raw := query.Get("status"); raw != "" {
+		if raw := c.Query("status"); raw != "" {
 			status := tasks.TaskStatus(raw)
 			if !validTaskStatus(status) {
-				WriteValidation(w, "status is not a task status")
+				WriteValidation(c, "status is not a task status")
 				return
 			}
 			statuses = []tasks.TaskStatus{status}
 		}
 		var scheduled *bool
-		if raw := query.Get("scheduled"); raw != "" {
+		if raw := c.Query("scheduled"); raw != "" {
 			value, err := strconv.ParseBool(raw)
 			if err != nil {
-				WriteValidation(w, "scheduled must be a boolean")
+				WriteValidation(c, "scheduled must be a boolean")
 				return
 			}
 			scheduled = &value
 		}
 		var pinned *bool
-		if raw := query.Get("pinned"); raw != "" {
+		if raw := c.Query("pinned"); raw != "" {
 			value, err := strconv.ParseBool(raw)
 			if err != nil {
-				WriteValidation(w, "pinned must be a boolean")
+				WriteValidation(c, "pinned must be a boolean")
 				return
 			}
 			pinned = &value
 		}
-		page, err := service.ListTasks(request.Context(), limit, offset, strings.TrimSpace(search), statuses, scheduled, pinned)
+		page, err := service.ListTasks(c.Request.Context(), limit, offset, strings.TrimSpace(search), statuses, scheduled, pinned)
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, page)
+		WriteJSON(c, http.StatusOK, page)
 	})
 
-	r.Handle(http.MethodGet, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		task, err := service.GetTask(request.Context(), params["task_id"])
+	r.GET("/tasks/:task_id", func(c *gin.Context) {
+		task, err := service.GetTask(c.Request.Context(), c.Param("task_id"))
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, task)
+		WriteJSON(c, http.StatusOK, task)
 	})
 
-	r.Handle(http.MethodGet, "/tasks/{task_id}/tokens", func(w http.ResponseWriter, request *http.Request, params Params) {
-		tokens, err := service.GetTaskTokens(request.Context(), params["task_id"])
+	r.GET("/tasks/:task_id/tokens", func(c *gin.Context) {
+		tokens, err := service.GetTaskTokens(c.Request.Context(), c.Param("task_id"))
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, tokens)
+		WriteJSON(c, http.StatusOK, tokens)
 	})
 
-	r.Handle(http.MethodPatch, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PATCH("/tasks/:task_id", func(c *gin.Context) {
 		var body tasks.TaskFields
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
-		existing, err := service.GetTask(request.Context(), params["task_id"])
+		existing, err := service.GetTask(c.Request.Context(), c.Param("task_id"))
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		dto, ok := parseTaskBody(w, body, existing.Schedule)
+		dto, ok := parseTaskBody(c, body, existing.Schedule)
 		if !ok {
 			return
 		}
-		task, err := service.UpdateTask(request.Context(), params["task_id"], dto)
+		task, err := service.UpdateTask(c.Request.Context(), c.Param("task_id"), dto)
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, task)
+		WriteJSON(c, http.StatusOK, task)
 	})
 
-	r.Handle(http.MethodPost, "/tasks/{task_id}/pin", func(w http.ResponseWriter, request *http.Request, params Params) {
-		task, err := service.SetPinned(params["task_id"], true)
+	r.POST("/tasks/:task_id/pin", func(c *gin.Context) {
+		task, err := service.SetPinned(c.Param("task_id"), true)
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, task)
+		WriteJSON(c, http.StatusOK, task)
 	})
 
-	r.Handle(http.MethodPost, "/tasks/{task_id}/unpin", func(w http.ResponseWriter, request *http.Request, params Params) {
-		task, err := service.SetPinned(params["task_id"], false)
+	r.POST("/tasks/:task_id/unpin", func(c *gin.Context) {
+		task, err := service.SetPinned(c.Param("task_id"), false)
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, task)
+		WriteJSON(c, http.StatusOK, task)
 	})
 
-	r.Handle(http.MethodGet, "/tasks/{task_id}/runs", func(w http.ResponseWriter, request *http.Request, params Params) {
-		limit, offset, ok := pagination(w, request)
+	r.GET("/tasks/:task_id/runs", func(c *gin.Context) {
+		limit, offset, ok := pagination(c)
 		if !ok {
 			return
 		}
-		query := request.URL.Query()
 		var status *tasks.RunStatus
-		if raw := query.Get("status"); raw != "" {
+		if raw := c.Query("status"); raw != "" {
 			value := tasks.RunStatus(raw)
 			if !validRunStatus(value) {
-				WriteValidation(w, "status is not a run status")
+				WriteValidation(c, "status is not a run status")
 				return
 			}
 			status = &value
 		}
-		order := query.Get("order")
+		order := c.Query("order")
 		if order == "" {
 			order = "desc"
 		}
 		if order != "asc" && order != "desc" {
-			WriteValidation(w, "order must be asc or desc")
+			WriteValidation(c, "order must be asc or desc")
 			return
 		}
-		page, err := service.ListRuns(request.Context(), params["task_id"], limit, offset, status, order)
+		page, err := service.ListRuns(c.Request.Context(), c.Param("task_id"), limit, offset, status, order)
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, page)
+		WriteJSON(c, http.StatusOK, page)
 	})
 
-	r.Handle(http.MethodGet, "/runs/{run_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		run, err := service.GetRunDetail(request.Context(), params["run_id"])
+	r.GET("/runs/:run_id", func(c *gin.Context) {
+		run, err := service.GetRunDetail(c.Request.Context(), c.Param("run_id"))
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, run)
+		WriteJSON(c, http.StatusOK, run)
 	})
 
-	r.Handle(http.MethodGet, "/runs/{run_id}/logs", func(w http.ResponseWriter, request *http.Request, params Params) {
-		limit, offset, ok := pagination(w, request)
+	r.GET("/runs/:run_id/logs", func(c *gin.Context) {
+		limit, offset, ok := pagination(c)
 		if !ok {
 			return
 		}
-		query := request.URL.Query()
-		order := query.Get("order")
+		order := c.Query("order")
 		if order == "" {
 			order = "asc"
 		}
 		if order != "asc" && order != "desc" {
-			WriteValidation(w, "order must be asc or desc")
+			WriteValidation(c, "order must be asc or desc")
 			return
 		}
-		search := query.Get("search")
+		search := c.Query("search")
 		if len(search) > 200 {
-			WriteValidation(w, "search must be at most 200 characters")
+			WriteValidation(c, "search must be at most 200 characters")
 			return
 		}
-		page, err := service.GetRunLogs(request.Context(), params["run_id"], limit, offset, order, search)
+		page, err := service.GetRunLogs(c.Request.Context(), c.Param("run_id"), limit, offset, order, search)
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, page)
+		WriteJSON(c, http.StatusOK, page)
 	})
 
-	r.Handle(http.MethodGet, "/runs/{run_id}/logs/latest", func(w http.ResponseWriter, request *http.Request, params Params) {
-		log, err := service.GetLatestRunLog(request.Context(), params["run_id"])
+	r.GET("/runs/:run_id/logs/latest", func(c *gin.Context) {
+		log, err := service.GetLatestRunLog(c.Request.Context(), c.Param("run_id"))
 		if err != nil {
-			writeTaskError(w, request, err)
+			writeTaskError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, log)
+		WriteJSON(c, http.StatusOK, log)
 	})
 
 	for _, action := range []string{"retry", "cancel", "disable", "enable"} {
 		action := action
-		r.Handle(http.MethodPost, "/tasks/{task_id}/"+action, func(w http.ResponseWriter, request *http.Request, params Params) {
+		r.POST("/tasks/:task_id/"+action, func(c *gin.Context) {
 			var err error
 			switch action {
 			case "retry":
-				err = service.RetryTask(params["task_id"])
+				err = service.RetryTask(c.Param("task_id"))
 			case "cancel":
-				err = service.CancelTask(params["task_id"])
+				err = service.CancelTask(c.Param("task_id"))
 			case "disable":
-				err = service.DisableTask(params["task_id"])
+				err = service.DisableTask(c.Param("task_id"))
 			case "enable":
-				err = service.EnableTask(params["task_id"])
+				err = service.EnableTask(c.Param("task_id"))
 			}
 			if err != nil {
-				writeTaskError(w, request, err)
+				writeTaskError(c, err)
 				return
 			}
-			WriteJSON(w, http.StatusAccepted, nil)
+			WriteJSON(c, http.StatusAccepted, nil)
 		})
 	}
 
-	r.Handle(http.MethodPost, "/tasks/bulk-delete", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.POST("/tasks/bulk-delete", func(c *gin.Context) {
 		var body bulkDeleteTaskBody
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
 		if len(body.IDs) < 1 || len(body.IDs) > 100 {
-			WriteValidation(w, "ids must have between 1 and 100 items")
+			WriteValidation(c, "ids must have between 1 and 100 items")
 			return
 		}
 		kept, err := service.DeleteTasks(body.IDs)
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string][]string{"kept": kept})
+		WriteJSON(c, http.StatusOK, map[string][]string{"kept": kept})
 	})
 
-	r.Handle(http.MethodDelete, "/tasks/{task_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		if err := service.DeleteTask(params["task_id"]); err != nil {
-			writeTaskError(w, request, err)
+	r.DELETE("/tasks/:task_id", func(c *gin.Context) {
+		if err := service.DeleteTask(c.Param("task_id")); err != nil {
+			writeTaskError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
-	return r
 }
 
-func writeTaskError(w http.ResponseWriter, request *http.Request, err error) {
+func writeTaskError(c *gin.Context, err error) {
 	switch typed := err.(type) {
 	case *tasks.TaskNotFoundError:
-		WriteError(w, http.StatusNotFound, "Task not found")
+		WriteError(c, http.StatusNotFound, "Task not found")
 	case *tasks.RunNotFoundError:
-		WriteError(w, http.StatusNotFound, "Run not found")
+		WriteError(c, http.StatusNotFound, "Run not found")
 	case *tasks.TaskConflictError:
-		WriteError(w, http.StatusConflict, typed.Message)
+		WriteError(c, http.StatusConflict, typed.Message)
 	default:
-		WriteInternalError(w, request, err)
+		WriteInternalError(c, err)
 	}
 }
 

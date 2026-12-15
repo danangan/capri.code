@@ -26,6 +26,7 @@ import (
 	"github.com/danangan/capri/backend-go/pkg/skills"
 	"github.com/danangan/capri/backend-go/pkg/tasks"
 	"github.com/danangan/capri/backend-go/pkg/usage"
+	"github.com/gin-gonic/gin"
 )
 
 const shutdownTimeoutSeconds = 5
@@ -119,37 +120,31 @@ func CreateApp(configuration config.Config, apiToken string) (*App, error) {
 	usageService.Cache = usageCache
 	taskService.Cache = usageCache
 
-	protected := router.New()
-	protected.Add(router.CreateChatRouter(chatService))
-	protected.Add(router.CreateConfigRouter(settings.NewSettingsService(userConfigStore)))
-	protected.Add(router.CreateApiIntegrationRouter(integrationService))
-	protected.Add(router.CreateAgentSecretRouter(agentSecretService))
-	protected.Add(router.CreateSkillRouter(skillService))
-	protected.Add(router.CreateTaskRouter(taskService))
-	protected.Add(router.CreateUsageRouter(usageService))
-	protected.Add(router.CreateModelRouter(llmClient, contextWindows))
-	protected.Add(router.CreateRepositoryRouter(github))
-	protected.Add(router.CreatePinnedRouter(chatStore, taskStore))
-	protected.Add(router.CreateStatusRouter(chatService, taskService))
+	engine := router.New(BearerTokenCheck(apiToken))
+	engine.Use(HostAndCORSCheck(configuration))
+	router.AddHealthRoutes(engine, getEndpoint)
 
-	health := router.CreateHealthRouter(getEndpoint)
-	withToken := BearerTokenCheck(apiToken, protected)
+	protected := engine.Group("", BearerTokenCheck(apiToken))
+	router.AddChatRoutes(protected, chatService)
+	router.AddConfigRoutes(protected, settings.NewSettingsService(userConfigStore))
+	router.AddApiIntegrationRoutes(protected, integrationService)
+	router.AddAgentSecretRoutes(protected, agentSecretService)
+	router.AddSkillRoutes(protected, skillService)
+	router.AddTaskRoutes(protected, taskService)
+	router.AddUsageRoutes(protected, usageService)
+	router.AddModelRoutes(protected, llmClient, contextWindows)
+	router.AddRepositoryRoutes(protected, github)
+	router.AddPinnedRoutes(protected, chatStore, taskStore)
+	router.AddStatusRoutes(protected, chatService, taskService)
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		if request.URL.Path == "/healthz" {
-			health.ServeHTTP(w, request)
-			return
-		}
-		withToken.ServeHTTP(w, request)
-	})
-	return &App{Handler: WithMiddleware(configuration, handler), ChatService: chatService, TaskService: taskService}, nil
+	return &App{Handler: engine, ChatService: chatService, TaskService: taskService}, nil
 }
 
-// WithMiddleware adds the CORS and allowed-host checks.
-func WithMiddleware(configuration config.Config, next http.Handler) http.Handler {
+// HostAndCORSCheck rejects hosts that aren't allowed and answers CORS preflights.
+func HostAndCORSCheck(configuration config.Config) gin.HandlerFunc {
 	originPattern, _ := regexp.Compile(configuration.CORSOriginRegex)
-	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		host := request.Host
+	return func(c *gin.Context) {
+		host := c.Request.Host
 		if hostname, _, err := net.SplitHostPort(host); err == nil {
 			host = hostname
 		}
@@ -160,22 +155,20 @@ func WithMiddleware(configuration config.Config, next http.Handler) http.Handler
 			}
 		}
 		if !allowed {
-			router.WriteError(w, http.StatusBadRequest, "Invalid host header")
+			router.WriteError(c, http.StatusBadRequest, "Invalid host header")
 			return
 		}
 
-		origin := request.Header.Get("Origin")
+		origin := c.GetHeader("Origin")
 		if origin != "" && originPattern != nil && originPattern.MatchString(origin) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Methods", "*")
-			w.Header().Set("Access-Control-Allow-Headers", "*")
+			c.Header("Access-Control-Allow-Origin", origin)
+			c.Header("Access-Control-Allow-Methods", "*")
+			c.Header("Access-Control-Allow-Headers", "*")
 		}
-		if request.Method == http.MethodOptions && origin != "" {
-			w.WriteHeader(http.StatusNoContent)
-			return
+		if c.Request.Method == http.MethodOptions && origin != "" {
+			c.AbortWithStatus(http.StatusNoContent)
 		}
-		next.ServeHTTP(w, request)
-	})
+	}
 }
 
 // Run starts the API. It stops on SIGTERM or SIGINT, waiting this long for open

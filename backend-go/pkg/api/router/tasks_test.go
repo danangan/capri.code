@@ -10,9 +10,10 @@ import (
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/tasks"
+	"github.com/gin-gonic/gin"
 )
 
-func newTasksRouter(t *testing.T) *Router {
+func newTasksRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "tasks.db")
 	taskStore, err := tasks.NewTaskStore(path)
@@ -23,10 +24,10 @@ func newTasksRouter(t *testing.T) *Router {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return CreateTaskRouter(tasks.NewTaskService(taskStore, runStore))
+	return serve(func(r gin.IRoutes) { AddTaskRoutes(r, tasks.NewTaskService(taskStore, runStore)) })
 }
 
-func postTask(t *testing.T, r *Router, body map[string]any) *httptest.ResponseRecorder {
+func postTask(t *testing.T, r *gin.Engine, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	data, err := json.Marshal(body)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/danangan/capri/backend-go/pkg/agent_secret"
+	"github.com/gin-gonic/gin"
 )
 
 // An environment variable's name: a letter or an underscore, then letters, digits and
@@ -25,48 +26,47 @@ type agentSecretUpdate struct {
 	Value       *string `json:"value"`
 }
 
-// CreateAgentSecretRouter serves /secrets.
-func CreateAgentSecretRouter(service *agent_secret.AgentSecretService) *Router {
-	r := New()
-	r.Handle(http.MethodGet, "/secrets", func(w http.ResponseWriter, request *http.Request, params Params) {
+// AddAgentSecretRoutes serves /secrets.
+func AddAgentSecretRoutes(r gin.IRoutes, service *agent_secret.AgentSecretService) {
+	r.GET("/secrets", func(c *gin.Context) {
 		secrets, err := service.ListSecrets()
 		if err != nil {
-			WriteInternalError(w, request, err)
+			WriteInternalError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, secrets)
+		WriteJSON(c, http.StatusOK, secrets)
 	})
 
-	r.Handle(http.MethodPost, "/secrets", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.POST("/secrets", func(c *gin.Context) {
 		var body agentSecretCreate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
-		secret, ok := parseAgentSecret(w, body.Name, body.Description)
+		secret, ok := parseAgentSecret(c, body.Name, body.Description)
 		if !ok {
 			return
 		}
 		value := strings.TrimSpace(body.Value)
 		if value == "" || len(value) > 20000 || strings.ContainsAny(value, "\x00\r\n") {
-			WriteValidation(w, "value must be one line of up to 20,000 characters")
+			WriteValidation(c, "value must be one line of up to 20,000 characters")
 			return
 		}
 		created, err := service.Create(agent_secret.NewAgentSecret{
 			Name: secret.Name, Description: secret.Description, Value: value,
 		})
 		if err != nil {
-			writeAgentSecretError(w, request, err)
+			writeAgentSecretError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusCreated, created)
+		WriteJSON(c, http.StatusCreated, created)
 	})
 
-	r.Handle(http.MethodPut, "/secrets/{secret_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
+	r.PUT("/secrets/:secret_id", func(c *gin.Context) {
 		var body agentSecretUpdate
-		if !DecodeJSON(w, request, &body) {
+		if !DecodeJSON(c, &body) {
 			return
 		}
-		secret, ok := parseAgentSecret(w, body.Name, body.Description)
+		secret, ok := parseAgentSecret(c, body.Name, body.Description)
 		if !ok {
 			return
 		}
@@ -74,27 +74,26 @@ func CreateAgentSecretRouter(service *agent_secret.AgentSecretService) *Router {
 		if body.Value != nil {
 			value := strings.TrimSpace(*body.Value)
 			if value == "" || len(value) > 20000 || strings.ContainsAny(value, "\x00\r\n") {
-				WriteValidation(w, "value must be one line of up to 20,000 characters")
+				WriteValidation(c, "value must be one line of up to 20,000 characters")
 				return
 			}
 			update.Value = &value
 		}
-		updated, err := service.Update(params["secret_id"], update)
+		updated, err := service.Update(c.Param("secret_id"), update)
 		if err != nil {
-			writeAgentSecretError(w, request, err)
+			writeAgentSecretError(c, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, updated)
+		WriteJSON(c, http.StatusOK, updated)
 	})
 
-	r.Handle(http.MethodDelete, "/secrets/{secret_id}", func(w http.ResponseWriter, request *http.Request, params Params) {
-		if err := service.Delete(params["secret_id"]); err != nil {
-			writeAgentSecretError(w, request, err)
+	r.DELETE("/secrets/:secret_id", func(c *gin.Context) {
+		if err := service.Delete(c.Param("secret_id")); err != nil {
+			writeAgentSecretError(c, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		c.Status(http.StatusNoContent)
 	})
-	return r
 }
 
 type checkedSecret struct {
@@ -102,28 +101,28 @@ type checkedSecret struct {
 	Description string
 }
 
-func parseAgentSecret(w http.ResponseWriter, rawName, rawDescription string) (checkedSecret, bool) {
+func parseAgentSecret(c *gin.Context, rawName, rawDescription string) (checkedSecret, bool) {
 	name := strings.TrimSpace(rawName)
 	if !secretNamePattern.MatchString(name) {
-		WriteValidation(w, "name must be an environment variable's name, such as OPENAI_API_KEY, of up to 128 characters")
+		WriteValidation(c, "name must be an environment variable's name, such as OPENAI_API_KEY, of up to 128 characters")
 		return checkedSecret{}, false
 	}
 	description := oneLine(rawDescription)
 	if description == "" || utf8.RuneCountInString(description) > 500 {
-		WriteValidation(w, "description must be between 1 and 500 characters")
+		WriteValidation(c, "description must be between 1 and 500 characters")
 		return checkedSecret{}, false
 	}
 	return checkedSecret{Name: name, Description: description}, true
 }
 
-func writeAgentSecretError(w http.ResponseWriter, request *http.Request, err error) {
+func writeAgentSecretError(c *gin.Context, err error) {
 	switch err.(type) {
 	case *agent_secret.AgentSecretNotFoundError:
-		WriteError(w, http.StatusNotFound, "Secret not found")
+		WriteError(c, http.StatusNotFound, "Secret not found")
 	case *agent_secret.DuplicateNameError:
-		WriteError(w, http.StatusConflict, "Another secret has this name")
+		WriteError(c, http.StatusConflict, "Another secret has this name")
 	default:
-		WriteInternalError(w, request, err)
+		WriteInternalError(c, err)
 	}
 }
 
