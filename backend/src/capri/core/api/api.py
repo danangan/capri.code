@@ -5,9 +5,9 @@ from collections.abc import Callable
 from types import FrameType
 
 import uvicorn
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 
 from ..agent_secret.service import AgentSecretService
 from ..agent_secret.store import AgentSecretStore
@@ -39,12 +39,16 @@ from .router import (
     create_task_router,
     create_usage_router,
 )
+from .router.agent_secrets import create_agent_secret_router
 from .router.common import ValidationFailed, validation
+from .router.pinned import create_pinned_router
+from .router.status import create_status_router
 from .token import create_bearer_token_check, take_token
 
 logger = logging.getLogger(__name__)
 
 SHUTDOWN_TIMEOUT_SECONDS = 5
+INTERNAL_ERROR = "Internal server error"
 
 
 class _Server(uvicorn.Server):
@@ -92,14 +96,18 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         lambda: user_config_store.get().agent.context_windows,
     )
     cache = CacheStore(database)
+    task_store, chat_store = TaskStore(database), ChatStore(database)
+    agent_secret_service = AgentSecretService(
+        AgentSecretStore(database, open_cipher(database))
+    )
     task_service = TaskService(
-        TaskStore(database),
+        task_store,
         RunStore(database),
         context_window=context_windows.get,
         cache=cache,
     )
     chat_service = ChatService(
-        ChatStore(database),
+        chat_store,
         user_config_store,
         github,
         api_integration_service,
@@ -108,9 +116,7 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         get_endpoint,
         config.debug,
         task_service=task_service,
-        agent_secret_service=AgentSecretService(
-            AgentSecretStore(database, open_cipher(database))
-        ),
+        agent_secret_service=agent_secret_service,
     )
 
     # Stops the chats' sandboxes
@@ -124,7 +130,25 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         allow_headers=["*"],
     )
 
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
+    allowed_hosts = {host.lower() for host in config.allowed_hosts}
+
+    @app.middleware("http")
+    async def check_host(request: Request, call_next):
+        host = request.headers.get("host", "").rsplit(":", 1)[0].strip("[]")
+        if host.lower() not in allowed_hosts:
+            return JSONResponse({"detail": "Invalid host header"}, status_code=400)
+        return await call_next(request)
+
+    @app.exception_handler(Exception)
+    async def internal_error(request: Request, e: Exception):
+        # The error may name a path, a query or a driver's message
+        logger.error(
+            "The API could not serve %s %s",
+            request.method,
+            request.url.path,
+            exc_info=e,
+        )
+        return JSONResponse({"detail": INTERNAL_ERROR}, status_code=500)
 
     app.include_router(create_health_router(get_endpoint))
 
@@ -144,6 +168,9 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     )
     router.include_router(create_model_router(llm_client, context_windows))
     router.include_router(create_repository_router(github))
+    router.include_router(create_agent_secret_router(agent_secret_service))
+    router.include_router(create_pinned_router(chat_store, task_store))
+    router.include_router(create_status_router(chat_service, task_service))
 
     # Last, since it copies the router's routes
     app.include_router(router)
