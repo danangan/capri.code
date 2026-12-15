@@ -7,8 +7,8 @@ from test_context_middleware import CONTEXT_WINDOW, TASK, FakeModel, big_output
 from capri.core.agent.log import MessageLogger
 from capri.core.agent.middleware import create_context_middleware
 from capri.core.agent.task import TaskAgent
+from capri.core.llm import Endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
-from capri.core.settings.dto import LLMConfig
 
 
 def contents(logs):
@@ -99,17 +99,17 @@ def test_agent_logs_each_step_before_the_next_one(monkeypatch, tmp_path):
 
     call = {"name": "create_sandbox", "args": {}, "id": "1"}
     monkeypatch.setattr(
-        "capri.core.agent.task.init_chat_model",
-        lambda **kwargs: Model(messages=iter([AIMessage("", tool_calls=[call])])),
+        "capri.core.agent.task.create_chat_model",
+        lambda *args, **kwargs: Model(
+            messages=iter([AIMessage("", tool_calls=[call])])
+        ),
     )
     agent = TaskAgent(
         "task",
         "model",
         ["owner/repo"],
         "Fix",
-        llm_config=LLMConfig.model_validate(
-            {"api_url": "http://localhost", "api_key": "x"}
-        ),
+        endpoint=Endpoint(url="http://localhost", token="x"),
         context_window=CONTEXT_WINDOW,
         git_helper=None,  # ty: ignore[invalid-argument-type]
         sandbox_provider=WorkspaceSandboxProvider(tmp_path),

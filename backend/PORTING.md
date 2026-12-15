@@ -18,9 +18,9 @@ Rules:
 |---|-------|-------------|--------|
 | 1 | DB: user_version migrations 0001–0014, models, cache store | db | done |
 | 2 | Config, logging, version, security | config, logging, version, security | done |
-| 3 | Settings: providers, GitHub, worker, updater, quit warning, agent | settings | done (old `llm` section removed in 5) |
+| 3 | Settings: providers, GitHub, worker, updater, quit warning, agent | settings | done |
 | 4 | API integrations, agent secrets, skill folders | api_integration, agent_secret, skills | done (secrets reach the sandbox in 10) |
-| 5 | LLM client, context windows, LLM gateway sidecar | llm, llm_gateway | todo |
+| 5 | LLM client, context windows, LLM gateway sidecar | llm, llm_gateway | done (config and model routes too; streaming retries in 11) |
 | 6 | Tasks: stores, service, cron schedule, discovery, run context | tasks | todo |
 | 7 | Usage | usage | todo |
 | 8 | Chats: service, confirmations, pinning, tokens | chats | todo |

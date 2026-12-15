@@ -12,9 +12,9 @@ from ..agent.task import TaskAgent
 from ..api_integration.service import ApiIntegrationService
 from ..api_integration.store import ApiIntegrationStore
 from ..config import Config
-from ..context_window import ContextWindowResolver
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
+from ..llm import ContextWindowResolver, load_endpoint
 from ..sandbox.provider import create_sandbox_provider, discard_sandbox
 from ..security.redaction import redact
 from ..settings.store import open_cipher, open_user_config_store
@@ -127,15 +127,16 @@ class Worker:
         api_integrations = ApiIntegrationService(
             ApiIntegrationStore(path, open_cipher(path))
         ).list_for_agent()
+        endpoint = load_endpoint(path)
         return TaskAgent(
             # Not the task's ID, since each run needs an empty folder and its own VM
             run.id,
             run.model,
             run.repos,
             run.instruction,
-            llm_config=user_config_store.get_llm(),
+            endpoint=endpoint,
             context_window=ContextWindowResolver(
-                user_config_store.get_llm,
+                lambda: endpoint,
                 lambda: user_config_store.get().agent.context_windows,
             ).get(run.model),
             git_helper=GitHubHelper(

@@ -9,10 +9,11 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from capri.core.agent.task import TaskAgent
+from capri.core.llm import Endpoint
 from capri.core.sandbox.lima import GUEST_WORKSPACE_DIR, LimaSandboxProvider
 from capri.core.sandbox.provider import create_sandbox_provider, delete_sandbox
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
-from capri.core.settings.dto import LLMConfig, SandboxConfig
+from capri.core.settings.dto import SandboxConfig
 
 
 @pytest.fixture
@@ -120,17 +121,15 @@ def test_agent_uses_its_provider_and_adds_its_instructions(monkeypatch, root):
         AIMessage("done"),
     ]
     monkeypatch.setattr(
-        "capri.core.agent.task.init_chat_model",
-        lambda **kwargs: FakeModel(messages=iter(replies)),
+        "capri.core.agent.task.create_chat_model",
+        lambda *args, **kwargs: FakeModel(messages=iter(replies)),
     )
     agent = TaskAgent(
         "task",
         "model",
         ["owner/repo"],
         "Fix",
-        llm_config=LLMConfig.model_validate(
-            {"api_url": "http://localhost", "api_key": "x"}
-        ),
+        endpoint=Endpoint(url="http://localhost", token="x"),
         context_window=32_768,
         git_helper=None,  # ty: ignore[invalid-argument-type]
         sandbox_provider=WorkspaceSandboxProvider(root),
@@ -141,7 +140,8 @@ def test_agent_uses_its_provider_and_adds_its_instructions(monkeypatch, root):
 
 
 def test_sandbox_setting_api(client, user_config_store):
-    assert client.put("/config/sandbox", json={}).status_code == 422
+    # As in backend-go, which decodes a missing field as false
+    assert client.put("/config/sandbox", json={"enabled": "maybe"}).status_code == 422
     assert client.put("/config/sandbox", json={"enabled": False}).status_code == 204
     assert client.get("/config").json()["sandbox"] == {"enabled": False}
     assert not user_config_store.get().sandbox.enabled

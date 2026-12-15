@@ -1,16 +1,20 @@
 import httpx
 import pytest
 
-from capri.core import context_window as module
-from capri.core.context_window import (
+from capri.core.llm import (
     DEFAULT_CONTEXT_WINDOW,
     ContextWindowResolver,
-    detect_context_windows,
+    Endpoint,
+    GatewayModel,
+    GatewayModels,
+    GatewayNotRunningError,
+    LLMUnavailableError,
 )
-from capri.core.settings.dto import AgentConfig, LLMConfig
-from capri.core.settings.store import NotConfiguredError
+from capri.core.llm import context_window as module
+from capri.core.llm.context_window import detect_context_windows
+from capri.core.settings.dto import AgentConfig
 
-LLM = LLMConfig.model_validate({"api_url": "http://llm/v1", "api_key": "k"})
+URL, KEY = "http://llm/v1", "k"
 
 
 def detect(responses: dict[str, object]) -> dict[str, int]:
@@ -24,7 +28,7 @@ def detect(responses: dict[str, object]) -> dict[str, int]:
             return httpx.Response(200, json=responses[request.url.path])
         return httpx.Response(404)
 
-    windows = detect_context_windows(LLM, httpx.MockTransport(handle))
+    windows = detect_context_windows(URL, KEY, httpx.MockTransport(handle))
     assert seen == ["/v1/models", "/api/ps", "/api/v0/models", "/props"]
     return windows
 
@@ -87,59 +91,80 @@ def test_an_unreachable_server_reports_nothing():
     def fail(request):
         raise httpx.ConnectError("down")
 
-    assert detect_context_windows(LLM, httpx.MockTransport(fail)) == {}
+    assert detect_context_windows(URL, KEY, httpx.MockTransport(fail)) == {}
 
 
-def resolver(detected, overrides=None, llm=LLM):
+def resolver(models, overrides=None, monkeypatch=None, endpoint=None):
+    """Resolves with a gateway that lists `models` (id -> window), or fails if it is
+    an exception."""
     calls = []
+    endpoint = endpoint or Endpoint(url="http://gateway/v1", token="t")
 
-    def get_llm():
-        if llm is None:
-            raise NotConfiguredError("no LLM")
-        return llm
+    def get_endpoint():
+        if isinstance(endpoint, Exception):
+            raise endpoint
+        return endpoint
 
-    def fake_detect(config):
-        calls.append(config.api_url)
-        return detected
+    def list_models(at, timeout):
+        calls.append(at.url)
+        if isinstance(models, Exception):
+            raise models
+        data = [
+            GatewayModel(id=id, owned_by="p", context_length=window)
+            for id, window in models.items()
+        ]
+        return GatewayModels(data=data)
 
-    resolver = ContextWindowResolver(get_llm, lambda: overrides or {}, fake_detect)
-    return resolver, calls
-
-
-def test_a_setting_wins_over_the_server_then_the_default():
-    windows, _ = resolver({"a": 8_192, "b": 4_096}, overrides={"a": 65_536})
-    assert windows.get("a") == 65_536
-    assert windows.get("b") == 4_096
-    assert windows.get("c") == DEFAULT_CONTEXT_WINDOW
-
-
-def test_a_server_wide_window_applies_to_unlisted_models():
-    windows, _ = resolver({"*": 16_384, "a": 8_192})
-    assert (windows.get("a"), windows.get("b")) == (8_192, 16_384)
+    monkeypatch.setattr(module, "list_gateway_models", list_models)
+    return ContextWindowResolver(get_endpoint, lambda: overrides or {}), calls
 
 
-def test_detection_is_cached_per_server():
-    llm = LLM.model_copy()
-    windows, calls = resolver({"a": 8_192}, llm=llm)
-    windows.get("a")
-    windows.get("b")
-    llm.api_url = "http://other/v1"
-    windows.get("a")
-    assert calls == ["http://llm/v1", "http://other/v1"]
+def test_a_setting_wins_over_the_provider_then_the_default(monkeypatch):
+    windows, _ = resolver(
+        {"p/a": 8_192, "p/b": 4_096, "p/c": 0},
+        overrides={"p/a": 65_536},
+        monkeypatch=monkeypatch,
+    )
+    assert windows.get("p/a") == 65_536
+    assert windows.get("p/b") == 4_096
+    assert windows.get("p/c") == DEFAULT_CONTEXT_WINDOW
+    assert windows.detected() == {"p/a": 8_192, "p/b": 4_096}
+
+
+def test_detection_is_cached_per_gateway(monkeypatch):
+    endpoint = Endpoint(url="http://gateway/v1", token="t")
+    windows, calls = resolver(
+        {"p/a": 8_192}, monkeypatch=monkeypatch, endpoint=endpoint
+    )
+    windows.get("p/a")
+    windows.get("p/b")
+    endpoint.url = "http://other/v1"
+    windows.get("p/a")
+    assert calls == ["http://gateway/v1", "http://other/v1"]
 
 
 def test_the_cache_expires(monkeypatch):
     monkeypatch.setattr(module, "CACHE_SECONDS", -1)
-    windows, calls = resolver({"a": 8_192})
-    windows.get("a")
-    windows.get("a")
+    windows, calls = resolver({"p/a": 8_192}, monkeypatch=monkeypatch)
+    windows.get("p/a")
+    windows.get("p/a")
     assert len(calls) == 2
 
 
-def test_without_an_llm_server_the_default_is_used():
-    windows, calls = resolver({"a": 8_192}, llm=None)
-    assert windows.get("a") == DEFAULT_CONTEXT_WINDOW
+def test_without_a_gateway_the_default_is_used(monkeypatch):
+    windows, calls = resolver(
+        {"p/a": 8_192},
+        monkeypatch=monkeypatch,
+        endpoint=GatewayNotRunningError("not running"),
+    )
+    assert windows.get("p/a") == DEFAULT_CONTEXT_WINDOW
     assert calls == []
+
+
+def test_an_unreachable_gateway_reports_nothing(monkeypatch):
+    windows, _ = resolver(LLMUnavailableError("down"), monkeypatch=monkeypatch)
+    assert windows.detected() == {}
+    assert windows.get("p/a") == DEFAULT_CONTEXT_WINDOW
 
 
 def test_windows_are_saved_and_listed(client, user_config_store, monkeypatch):

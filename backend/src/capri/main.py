@@ -11,6 +11,10 @@ def main():
             from capri.core.api import run
 
             run()
+        case ["llm-gateway", "start"]:
+            from capri.core.llm_gateway.run import run
+
+            sys.exit(run())
         case ["worker", "start"]:
             from capri.core.worker.worker import run
 
@@ -20,7 +24,9 @@ def main():
 
             migrate()
         case _:
-            sys.exit("usage: main api start | worker start | db migrate")
+            sys.exit(
+                "usage: main api start | llm-gateway start | worker start | db migrate"
+            )
 
 
 if __name__ == "__main__":

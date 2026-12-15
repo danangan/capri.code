@@ -5,28 +5,28 @@ from collections.abc import Callable
 
 import httpx
 
-from .settings.dto import LLMConfig
-from .settings.store import NotConfiguredError
+from .errors import LLMUnavailableError
+from .gateway import Endpoint, list_gateway_models
 
 logger = logging.getLogger(__name__)
 
-# Used when neither Settings nor the LLM server gives a model's window
-DEFAULT_CONTEXT_WINDOW = 32_768
+DEFAULT_CONTEXT_WINDOW = 200_000
+"""Used when neither Settings nor the LLM provider gives a model's window."""
 PROBE_TIMEOUT_SECONDS = 3
-# Servers load and unload models, which changes what they report
 CACHE_SECONDS = 60
+"""Servers load and unload models, which changes what they report."""
 
 
 def detect_context_windows(
-    llm: LLMConfig, transport: httpx.BaseTransport | None = None
+    api_url: str, api_key: str, transport: httpx.BaseTransport | None = None
 ) -> dict[str, int]:
-    """The windows the LLM server reports, by model ID, with "*" for one that applies
-    to every model. Only the window a server runs with counts, not a model's trained
-    maximum, which can be far more than fits. A server that reports none gives {}."""
-    base = llm.api_url.rstrip("/")
+    """The windows an upstream server reports, by its own model IDs, with "*" for one
+    that applies to every model. Only the window a server runs with counts, not a
+    model's trained maximum, which can be far more than fits."""
+    base = api_url.rstrip("/")
     # Native endpoints sit next to the OpenAI-compatible /v1
     root = base.removesuffix("/v1")
-    headers = {"Authorization": f"Bearer {llm.api_key.get_secret_value()}"}
+    headers = {"Authorization": f"Bearer {api_key}"}
     windows: dict[str, int] = {}
     with httpx.Client(
         timeout=PROBE_TIMEOUT_SECONDS, headers=headers, transport=transport
@@ -51,7 +51,7 @@ def detect_context_windows(
             window = _positive(entry.get("context_length"))
             _add(windows, entry.get("name"), window)
             _add(windows, entry.get("model"), window)
-        # LM Studio: max_context_length is the trained maximum, so only loaded ones
+        # LM Studio: only loaded ones
         for entry in _entries(get(f"{root}/api/v0/models"), "data"):
             _add(
                 windows, entry.get("id"), _positive(entry.get("loaded_context_length"))
@@ -81,53 +81,53 @@ def _add(windows: dict[str, int], model: object, window: int | None):
 
 def _positive(value: object) -> int | None:
     # bool is an int, but never a window
-    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-        return value
-    return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+        return None
+    return int(value)
 
 
 class ContextWindowResolver:
-    """A model's window: the one set in Settings, else the one the LLM server reports,
-    else DEFAULT_CONTEXT_WINDOW."""
+    """A model's window: the one set in Settings, else the one its provider reports
+    through the gateway, else DEFAULT_CONTEXT_WINDOW."""
 
     def __init__(
         self,
-        get_llm_config: Callable[[], LLMConfig],
+        get_endpoint: Callable[[], Endpoint],
         get_overrides: Callable[[], dict[str, int]],
-        detect: Callable[[LLMConfig], dict[str, int]] = detect_context_windows,
     ):
-        self._get_llm_config = get_llm_config
+        self._get_endpoint = get_endpoint
         self._get_overrides = get_overrides
-        self._detect = detect
         self._lock = threading.Lock()
         self._cache: tuple[str, float, dict[str, int]] | None = None
 
     def detected(self) -> dict[str, int]:
-        """What the LLM server reports, cached for CACHE_SECONDS. {} if it can't be
-        reached. The key "*" applies to every model."""
+        """What the providers report, by "provider/model" id, cached for
+        CACHE_SECONDS. {} if the gateway can't be reached."""
         try:
-            llm = self._get_llm_config()
-        except NotConfiguredError:
+            endpoint = self._get_endpoint()
+        except LLMUnavailableError:
             return {}
         with self._lock:
             cache = self._cache
-            if cache and cache[0] == llm.api_url and cache[1] > time.monotonic():
+            if cache and cache[0] == endpoint.url and cache[1] > time.monotonic():
                 return cache[2]
-        windows = self._detect(llm)
+        try:
+            models = list_gateway_models(endpoint, PROBE_TIMEOUT_SECONDS * 2)
+            windows = {m.id: m.context_length for m in models.data if m.context_length}
+        except LLMUnavailableError:
+            windows = {}
         with self._lock:
-            self._cache = (llm.api_url, time.monotonic() + CACHE_SECONDS, windows)
+            self._cache = (endpoint.url, time.monotonic() + CACHE_SECONDS, windows)
         return windows
 
     def get(self, model: str) -> int:
         if override := self._get_overrides().get(model):
             return override
-        detected = self.detected()
-        if window := detected.get(model) or detected.get("*"):
+        if window := self.detected().get(model):
             return window
-        logger.info(
-            "The LLM server doesn't report %s's context window, using %d. Set it in"
-            " Settings if that's wrong.",
-            model,
-            DEFAULT_CONTEXT_WINDOW,
+        logger.warning(
+            "The LLM provider doesn't report the model's context window, so the"
+            " default is used. Set it in Settings if that's wrong.",
+            extra={"model": model, "context_window": DEFAULT_CONTEXT_WINDOW},
         )
         return DEFAULT_CONTEXT_WINDOW

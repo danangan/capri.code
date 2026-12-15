@@ -16,7 +16,13 @@ from capri.core.config import Config
 from capri.core.db.store import BaseStore
 from capri.core.git.dto import Repository
 from capri.core.git.github import GitHubUnavailableError
-from capri.core.llm import LLMUnavailableError, pick_default_model
+from capri.core.llm import (
+    GatewayModel,
+    GatewayModels,
+    LLMUnavailableError,
+    ProviderError,
+    pick_default_model,
+)
 from capri.core.settings.store import open_cipher, open_user_config_store
 from capri.core.skills.store import SkillStore
 from capri.core.tasks.dto import TaskStatus
@@ -124,16 +130,25 @@ class FakeLLMClient:
     error_type = LLMUnavailableError
     models = (DEFAULT_MODEL, "model-a", "model-b")
 
+    def __init__(self):
+        self.provider_errors: dict[str, str] = {}
+
     def list_models(self):
         if self.error:
             raise self.error_type(self.error)
-        return list(self.models)
+        return GatewayModels(
+            data=[GatewayModel(id=id, owned_by="p") for id in self.models],
+            errors=[
+                ProviderError(provider=name, message=message)
+                for name, message in self.provider_errors.items()
+            ],
+        )
 
     def get_preferred_model(self):
         return None
 
     def get_default_model(self):
-        return pick_default_model(self.list_models(), self.get_preferred_model())
+        return pick_default_model(self.list_models().ids(), self.get_preferred_model())
 
     def use(self, get_preferred_model):
         self.get_preferred_model = get_preferred_model
@@ -237,7 +252,11 @@ def client(
     # It also has the runs
     monkeypatch.setattr(app, "RunStore", lambda path: task_store)
     monkeypatch.setattr(
-        app, "LLMClient", lambda get_llm, get_preferred: llm_client.use(get_preferred)
+        app,
+        "LLMClient",
+        lambda get_endpoint, has_providers, get_preferred: llm_client.use(
+            get_preferred
+        ),
     )
     monkeypatch.setattr(app, "GitHubHelper", lambda *args: git_client)
     config = Config(

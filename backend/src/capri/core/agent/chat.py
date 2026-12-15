@@ -3,12 +3,13 @@ from dataclasses import dataclass
 from typing import Final
 
 from langchain.agents.middleware import SummarizationMiddleware
-from langchain.chat_models import init_chat_model
 from langchain.messages import HumanMessage, SystemMessage, ToolCall
 from langchain_core.globals import set_debug
 from langchain_core.messages import BaseMessage
 
 from ..api_integration.dto import ApiIntegration
+from ..llm.chat_model import create_chat_model
+from ..llm.gateway import Endpoint
 from ..security.redaction import redact_log
 from ..skills.dto import Skill
 from .base import _join_prompts, build_agent
@@ -55,8 +56,7 @@ class Done:
 @dataclass(frozen=True)
 class ChatAgentConfig:
     context_window: int
-    api_url: str
-    api_key: str
+    endpoint: Endpoint
     debug: bool = False
 
 
@@ -103,17 +103,7 @@ class ChatAgent:
         else:
             prompt += CHAT_NO_REPO_PROMPT.format(**base_urls)
         self._agent = build_agent(
-            init_chat_model(
-                model_provider="openai",
-                model=model,
-                base_url=config.api_url,
-                api_key=config.api_key,
-                default_headers=(
-                    {"x-opencode-session": chat_id}
-                    if "opencode" in config.api_url.lower()
-                    else None
-                ),
-            ),
+            create_chat_model(config.endpoint, model, chat_id),
             _join_prompts(
                 [prompt], sandbox_provider.instructions, api_integrations, skills
             ),
@@ -147,11 +137,10 @@ class ChatAgent:
 
     def write_title(self, message: str, reply: str) -> str:
         """Returns the model's raw answer, which may need cleaning up."""
-        chat_model = init_chat_model(
-            model_provider="openai",
-            model=self._model,
-            base_url=self._config.api_url,
-            api_key=self._config.api_key,
+        chat_model = create_chat_model(
+            self._config.endpoint,
+            self._model,
+            self._chat_id,
             timeout=TITLE_TIMEOUT_SECONDS,
             max_retries=0,
         )

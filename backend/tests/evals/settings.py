@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from capri.core.settings.dto import LLMConfig
+from capri.core.llm import Endpoint
 
 EVALS_DIR = Path(__file__).parent
 DATASET_PATH = EVALS_DIR / ".dataset.json"
@@ -32,8 +32,9 @@ class AgentSettings(EnvSettings):
     api_base_url: str
     context_window: PositiveInt = 32_768
 
-    def to_config(self) -> LLMConfig:
-        return LLMConfig(api_url=self.api_base_url, api_key=self.api_key)
+    def to_endpoint(self) -> Endpoint:
+        """The server itself in place of the gateway, which takes the same requests."""
+        return Endpoint(url=self.api_base_url, token=self.api_key.get_secret_value())
 
 
 class TaskAgentSettings(AgentSettings):

@@ -7,10 +7,7 @@ from pydantic import (
     Field,
     PositiveInt,
     SecretStr,
-    StringConstraints,
 )
-
-ApiKey = Annotated[SecretStr, Field(min_length=1)]
 
 
 def _strip_api_token(token: SecretStr) -> SecretStr:
@@ -21,24 +18,6 @@ def _strip_api_token(token: SecretStr) -> SecretStr:
 
 
 ApiToken = Annotated[SecretStr, AfterValidator(_strip_api_token)]
-
-
-ApiUrl = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^https?://\S+$")
-]
-
-
-class LLMConfig(BaseModel):
-    """An OpenAI-compatible server."""
-
-    api_url: ApiUrl
-    api_key: ApiKey
-
-
-class LLMConfigUpdate(BaseModel):
-    api_url: ApiUrl
-    api_key: ApiKey | None
-    """None keeps the saved key, which is only allowed for the same URL."""
 
 
 class LLMProvider(BaseModel):
@@ -109,7 +88,6 @@ class QuitWarningConfig(BaseModel):
 
 
 class UserConfig(BaseModel):
-    llm: LLMConfig | None = None
     providers: list[LLMProvider] = []
     github: GitHubConfig | None = None
     sandbox: SandboxConfig = SandboxConfig(enabled=True)

@@ -14,10 +14,9 @@ from ..api_integration.store import ApiIntegrationStore
 from ..chats.service import ChatService
 from ..chats.store import ChatStore
 from ..config import Config
-from ..context_window import ContextWindowResolver
 from ..db.schema import needs_upgrade
 from ..git.github import GitHubHelper
-from ..llm import LLMClient
+from ..llm import ContextWindowResolver, LLMClient, load_endpoint
 from ..settings.service import SettingsService
 from ..settings.store import open_cipher, open_user_config_store
 from ..skills.service import SkillService
@@ -65,8 +64,13 @@ def _rescan_skills(skill_service: SkillService):
 def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     database = config.database_path
     user_config_store = open_user_config_store(database)
+
+    def get_endpoint():
+        return load_endpoint(database)
+
     llm_client = LLMClient(
-        user_config_store.get_llm,
+        get_endpoint,
+        lambda: bool(user_config_store.get_providers()),
         lambda: user_config_store.get().agent.default_model,
     )
     api_integration_service = ApiIntegrationService(
@@ -78,7 +82,7 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         user_config_store.get_github, config.gh_author_name, config.gh_author_email
     )
     context_windows = ContextWindowResolver(
-        user_config_store.get_llm,
+        get_endpoint,
         lambda: user_config_store.get().agent.context_windows,
     )
     chat_service = ChatService(
@@ -88,6 +92,7 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
         api_integration_service,
         skill_store,
         context_windows.get,
+        get_endpoint,
         config.debug,
     )
 
@@ -103,7 +108,7 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
 
-    app.include_router(create_health_router())
+    app.include_router(create_health_router(get_endpoint))
 
     router = APIRouter(dependencies=[Depends(create_bearer_token_check(api_token))])
 

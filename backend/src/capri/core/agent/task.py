@@ -1,12 +1,12 @@
 from collections.abc import Callable, Iterator, Sequence
 
-from langchain.chat_models import init_chat_model
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.globals import set_debug
 from langchain_core.messages import BaseMessage, messages_from_dict, messages_to_dict
 
 from ..api_integration.dto import ApiIntegration
-from ..settings.dto import LLMConfig
+from ..llm.chat_model import create_chat_model
+from ..llm.gateway import Endpoint
 from ..skills.dto import Skill
 from .base import _join_prompts, build_agent
 from .context import GitHelperProtocol, SandboxProviderProtocol, agent_context
@@ -34,7 +34,7 @@ class TaskAgent:
         model: str,
         repos: list[str],
         instruction: str,
-        llm_config: LLMConfig,
+        endpoint: Endpoint,
         context_window: int,
         git_helper: GitHelperProtocol,
         sandbox_provider: SandboxProviderProtocol,
@@ -73,17 +73,7 @@ class TaskAgent:
             end=[RESULTS_PROMPT],
         )
         self._agent = build_agent(
-            init_chat_model(
-                model_provider="openai",
-                model=model,
-                base_url=llm_config.api_url,
-                api_key=llm_config.api_key.get_secret_value(),
-                default_headers=(
-                    {"x-opencode-session": task_id}
-                    if "opencode" in (llm_config.api_url or "").lower()
-                    else None
-                ),
-            ),
+            create_chat_model(endpoint, model, task_id),
             self._system_prompt,
             api_integrations,
             skills,

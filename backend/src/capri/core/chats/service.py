@@ -15,9 +15,9 @@ from ..agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
 from ..agent.context import GitHelperProtocol
 from ..api_integration.service import ApiIntegrationService
 from ..db.store import Page, Row
+from ..llm.gateway import Endpoint
 from ..sandbox.provider import create_sandbox_provider, delete_sandbox
 from ..security.redaction import redact
-from ..settings.dto import LLMConfig
 from ..settings.store import UserConfigStore
 from ..skills.store import SkillStore
 from .dto import MAX_TITLE_CHARS, ChatContext, ChatRepos, NewChat, ReplyStatus
@@ -68,10 +68,12 @@ class ChatService:
         api_integration_service: ApiIntegrationService,
         skill_store: SkillStore,
         get_context_window: Callable[[str], int],
+        get_endpoint: Callable[[], Endpoint],
         debug: bool = False,
     ):
         self._chat_store = chat_store
         self._get_context_window = get_context_window
+        self._get_endpoint = get_endpoint
         self._debug = debug
         self._user_config_store = user_config_store
         self._git_helper = git_helper
@@ -145,10 +147,10 @@ class ChatService:
         """The chat's agent, if it was used in the last AGENT_TTL_SECONDS and the chat's
         model and LLM server haven't changed since, or else a new one. Skills and API
         integrations changed in between apply after that."""
-        llm = self._user_config_store.get_llm()
+        endpoint = self._get_endpoint()
 
         context_window = self._get_context_window(context.model)
-        checksum = self._checksum(context, llm, context_window)
+        checksum = self._checksum(context, endpoint, context_window)
 
         with self._lock:
             expired = self._pop_expired()
@@ -172,8 +174,7 @@ class ChatService:
                 context.model,
                 config=ChatAgentConfig(
                     context_window=context_window,
-                    api_url=llm.api_url,
-                    api_key=llm.api_key.get_secret_value(),
+                    endpoint=endpoint,
                     debug=self._debug,
                 ),
                 git_helper=self._git_helper,
@@ -359,13 +360,13 @@ class ChatService:
         return [cached.agent] if cached else []
 
     @staticmethod
-    def _checksum(context: ChatContext, llm: LLMConfig, context_window: int) -> str:
-        key_hash = hashlib.sha256(llm.api_key.get_secret_value().encode()).hexdigest()
+    def _checksum(context: ChatContext, endpoint: Endpoint, context_window: int) -> str:
+        token_hash = hashlib.sha256(endpoint.token.encode()).hexdigest()
         parts = [
             context.chat_id,
             context.model,
-            llm.api_url,
-            key_hash,
+            endpoint.url,
+            token_hash,
             *context.repos,
             context.base_branch or "",
             str(context_window),

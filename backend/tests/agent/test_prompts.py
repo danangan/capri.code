@@ -15,8 +15,8 @@ from capri.core.agent.prompts import (
 from capri.core.agent.task import TaskAgent
 from capri.core.api.router.tasks import Task as TaskRequest
 from capri.core.api_integration.dto import ApiIntegration
+from capri.core.llm import Endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
-from capri.core.settings.dto import LLMConfig
 from capri.core.skills.dto import Skill
 from capri.core.tasks.dto import RunStatus, TaskDTO
 from capri.core.tasks.run_store import RunStore
@@ -72,13 +72,13 @@ def make_agent(monkeypatch, tmp_path, seen):
             return super()._generate(messages, *args, **kwargs)
 
     monkeypatch.setattr(
-        "capri.core.agent.task.init_chat_model",
-        lambda **kwargs: Model(messages=iter([AIMessage("done")])),
+        "capri.core.agent.task.create_chat_model",
+        lambda *args, **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
     monkeypatch.setattr(
-        "capri.core.agent.chat.init_chat_model",
-        lambda **kwargs: Model(messages=iter([AIMessage("done")])),
+        "capri.core.agent.chat.create_chat_model",
+        lambda *args, **kwargs: Model(messages=iter([AIMessage("done")])),
     )
 
     def make(
@@ -100,7 +100,8 @@ def make_agent(monkeypatch, tmp_path, seen):
                 "main" if chat_repos else None,
                 "model",
                 config=ChatAgentConfig(
-                    context_window=32_768, api_url="http://localhost", api_key="x"
+                    context_window=32_768,
+                    endpoint=Endpoint(url="http://localhost", token="x"),
                 ),
                 git_helper=None,  # ty: ignore[invalid-argument-type]
                 sandbox_provider=provider,  # ty: ignore[invalid-argument-type]
@@ -112,9 +113,7 @@ def make_agent(monkeypatch, tmp_path, seen):
             "model",
             list(repos),
             instruction,
-            llm_config=LLMConfig.model_validate(
-                {"api_url": "http://localhost", "api_key": "x"}
-            ),
+            endpoint=Endpoint(url="http://localhost", token="x"),
             context_window=32_768,
             git_helper=None,  # ty: ignore[invalid-argument-type]
             sandbox_provider=provider,  # ty: ignore[invalid-argument-type]

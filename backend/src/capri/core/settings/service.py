@@ -7,8 +7,6 @@ from .dto import (
     AgentConfig,
     GitHubConfig,
     GitHubConfigUpdate,
-    LLMConfig,
-    LLMConfigUpdate,
     LLMProvider,
     LLMProviderUpdate,
     QuitWarningConfig,
@@ -38,18 +36,6 @@ class SettingsService:
 
     def get_config(self) -> UserConfig:
         return self._user_config_store.get()
-
-    def update_llm(self, update: LLMConfigUpdate):
-        if update.api_key is not None:
-            self._user_config_store.save_llm(
-                LLMConfig(api_url=update.api_url, api_key=update.api_key)
-            )
-            return
-        # Reusing the key for a new URL would let anyone who can reach the API send
-        # the key to their own server
-        saved = self._user_config_store.get().llm
-        if saved is None or saved.api_url != update.api_url:
-            raise SettingsError("Enter the API key, which is required for a new URL")
 
     def update_github(self, update: GitHubConfigUpdate):
         """Keeps what the update leaves out, so the token and the signature setting,

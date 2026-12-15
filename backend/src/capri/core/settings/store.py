@@ -16,7 +16,6 @@ from .db_models import UserConfigRow
 from .dto import (
     AgentConfig,
     GitHubConfig,
-    LLMConfig,
     LLMProvider,
     QuitWarningConfig,
     SandboxConfig,
@@ -28,7 +27,7 @@ from .dto import (
 logger = logging.getLogger(__name__)
 
 # Section -> its encrypted fields
-SECRET_FIELDS = {"llm": ("api_key",), "github": ("api_token",)}
+SECRET_FIELDS = {"github": ("api_token",)}
 
 UPDATER_CHECK_INTERVAL = timedelta(hours=24)
 
@@ -78,11 +77,6 @@ class UserConfigStore(BaseStore):
         user_config.providers = self._decode_providers(saved_providers)
         return user_config
 
-    def get_llm(self) -> LLMConfig:
-        if (llm := self.get().llm) is None:
-            raise NotConfiguredError("Set up the LLM server in Settings")
-        return llm
-
     def get_providers(self) -> list[LLMProvider]:
         """Every provider whose key can be decrypted."""
         return self._decode_providers(self._read().get(providers.SECTION))
@@ -98,9 +92,6 @@ class UserConfigStore(BaseStore):
         setting existed."""
         github = self.get().github
         return github is None or github.signature_ids is not False
-
-    def save_llm(self, llm: LLMConfig):
-        self._save("llm", llm)
 
     def save_providers(self, saved: list[LLMProvider]):
         values = [

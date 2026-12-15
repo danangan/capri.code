@@ -8,8 +8,7 @@ import pytest
 from shared import do_run, start_next_run, task_service, worker_config
 from sqlalchemy.exc import OperationalError
 
-from capri.core.settings.dto import LLMConfig
-from capri.core.settings.store import open_user_config_store
+from capri.core.llm import Endpoint, save_endpoint
 from capri.core.tasks.dto import TaskDTO, TaskStatus
 from capri.core.tasks.run_store import RunStore
 from capri.core.tasks.task_store import TaskStore
@@ -68,9 +67,7 @@ def test_run_stores_the_result(tasks, runs, tmp_path, monkeypatch):
     created = []
     agent = FakeAgent()
     monkeypatch.setattr(worker, "TaskAgent", create_agent)
-    open_user_config_store(tmp_path / "tasks.db").save_llm(
-        LLMConfig.model_validate({"api_url": "http://localhost", "api_key": "k"})
-    )
+    save_endpoint(tmp_path / "tasks.db", Endpoint(url="http://localhost", token="k"))
     task_id = tasks.create_task(REQUEST)
     run = start_next_run(runs)
     worker.Worker(task_service(runs), worker_config(tmp_path / "tasks.db")).do_run(run)

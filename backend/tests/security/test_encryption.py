@@ -12,10 +12,12 @@ from capri.core.security.encryption import (
     SecretCipher,
     load_or_create_key,
 )
-from capri.core.settings.dto import GitHubConfig, LLMConfig, UserConfig
+from capri.core.settings.dto import GitHubConfig, LLMProvider, UserConfig
 from capri.core.settings.store import open_user_config_store
 
-LLM = LLMConfig.model_validate({"api_url": "http://llm/v1", "api_key": "llm-secret"})
+PROVIDER = LLMProvider(
+    name="p", type="openai", api_url="http://llm/v1", api_key="llm-secret"
+)
 
 
 def test_needs_both_the_key_and_the_salt():
@@ -75,12 +77,12 @@ def test_processes_starting_together_share_the_key_and_salt(tmp_path):
         path = tmp_path / str(i) / "test.db"
         with ThreadPoolExecutor(8) as pool:
             stores = list(pool.map(open_user_config_store, [path] * 8))
-        stores[0].save_llm(LLM)
-        assert all(store.get_llm() == LLM for store in stores)
+        stores[0].save_providers([PROVIDER])
+        assert all(store.get_providers() == [PROVIDER] for store in stores)
 
 
 def test_database_has_no_plaintext_secrets(user_config_store, tmp_path):
-    user_config_store.save_llm(LLM)
+    user_config_store.save_providers([PROVIDER])
     user_config_store.save_github(GitHubConfig(api_token="ghp_plaintext"))
     data = (tmp_path / "test.db").read_bytes()
     assert b"llm-secret" not in data
@@ -91,7 +93,7 @@ def test_database_has_no_plaintext_secrets(user_config_store, tmp_path):
 
 
 def test_the_database_cant_be_opened_without_its_key(user_config_store, tmp_path):
-    user_config_store.save_llm(LLM)
+    user_config_store.save_providers([PROVIDER])
     key = tmp_path / "test.key"
     saved_key = key.read_bytes()
     key.unlink()
@@ -104,28 +106,28 @@ def test_the_database_cant_be_opened_without_its_key(user_config_store, tmp_path
         open_user_config_store(tmp_path / "test.db")
 
     key.write_bytes(saved_key)
-    assert open_user_config_store(tmp_path / "test.db").get_llm() == LLM
+    assert open_user_config_store(tmp_path / "test.db").get_providers() == [PROVIDER]
 
 
 def test_secrets_can_be_entered_again_after_losing_the_salt(
     user_config_store, tmp_path
 ):
-    user_config_store.save_llm(LLM)
+    user_config_store.save_providers([PROVIDER])
     with connect(tmp_path / "test.db") as conn:
         conn.execute("DELETE FROM system_data")
 
     store = open_user_config_store(tmp_path / "test.db")
     assert store.get() == UserConfig()
-    store.save_llm(LLM)
-    assert store.get_llm() == LLM
+    store.save_providers([PROVIDER])
+    assert store.get_providers() == [PROVIDER]
 
 
 def test_plaintext_secrets_from_older_versions_are_not_used(
     user_config_store, tmp_path, caplog
 ):
-    config = {"llm": LLM.model_dump(mode="json") | {"api_key": "old-secret"}}
+    config = {"github": {"api_token": "old-secret"}}
     with connect(tmp_path / "test.db") as conn:
         conn.execute("INSERT INTO user_config VALUES (1, ?, '')", (json.dumps(config),))
     assert user_config_store.get() == UserConfig()
-    assert "llm.api_key" in caplog.text
+    assert "github.api_token" in caplog.text
     assert "old-secret" not in caplog.text

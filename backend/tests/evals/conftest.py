@@ -44,7 +44,7 @@ def make_task_agent(forge: dict) -> Callable[[str, str, str], TaskAgent]:
             settings.llm_model,
             [repo],
             instruction,
-            llm_config=settings.to_config(),
+            endpoint=settings.to_endpoint(),
             context_window=settings.context_window,
             # Always isolated, whatever the app's sandbox setting
             sandbox_provider=LimaSandboxProvider(),
@@ -60,8 +60,7 @@ def make_chat_agent(forge: dict) -> Callable[[str, str], ChatAgent]:
     settings = ChatAgentSettings()
     config = ChatAgentConfig(
         context_window=settings.context_window,
-        api_url=settings.api_base_url,
-        api_key=settings.api_key.get_secret_value(),
+        endpoint=settings.to_endpoint(),
     )
 
     def make(chat_id: str, repo: str) -> ChatAgent:

@@ -4,7 +4,12 @@ import logging
 from pathlib import Path
 from typing import TextIO
 
-_RESERVED = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
+# color_message is uvicorn's copy of msg with terminal colors
+_RESERVED = set(vars(logging.makeLogRecord({}))) | {
+    "message",
+    "asctime",
+    "color_message",
+}
 
 
 def _quote(value: object) -> str:

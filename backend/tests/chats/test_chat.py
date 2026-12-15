@@ -18,8 +18,8 @@ from capri.core.chats.service import (
     ChatNotFoundError,
     ChatService,
 )
+from capri.core.llm import Endpoint, load_endpoint, save_endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
-from capri.core.settings.dto import LLMConfig
 
 
 class FakeAgent:
@@ -49,16 +49,19 @@ class FakeAgent:
 
 
 @pytest.fixture(autouse=True)
-def llm(user_config_store):
-    """Agents are created with it, also through the API"""
-    user_config_store.save_llm(
-        LLMConfig.model_validate({"api_url": "http://localhost", "api_key": "x"})
-    )
+def gateway(tmp_path):
+    """Agents are created with its endpoint, also through the API"""
+    save_endpoint(tmp_path / "test.db", Endpoint(url="http://localhost", token="x"))
 
 
 @pytest.fixture
 def chat_service(
-    monkeypatch, chat_store, user_config_store, api_integration_service, skill_store
+    monkeypatch,
+    tmp_path,
+    chat_store,
+    user_config_store,
+    api_integration_service,
+    skill_store,
 ):
     """Replies with the agents `use` gives it, a new FakeAgent by default. A function
     in their place is called with the chat's settings. `created` has them."""
@@ -80,6 +83,7 @@ def chat_service(
         api_integration_service,
         skill_store,
         get_context_window=lambda _model: 32_768,
+        get_endpoint=lambda: load_endpoint(tmp_path / "test.db"),
     )
     service.use = lambda *new: agents.extend(new) or service  # ty: ignore[unresolved-attribute]
     service.created = created  # ty: ignore[unresolved-attribute]
@@ -315,14 +319,12 @@ def test_a_chat_keeps_its_agent_for_a_while_and_for_its_model(
     assert second.closed
 
 
-def test_changing_the_llm_server_rebuilds_the_agent(chat_service, user_config_store):
+def test_changing_the_gateway_rebuilds_the_agent(chat_service, tmp_path):
     first, second, third, fourth = FakeAgent(), FakeAgent(), FakeAgent(), FakeAgent()
     chat_id = create(chat_service.use(first, second, third, fourth))["id"]
 
-    def save(url, key):
-        user_config_store.save_llm(
-            LLMConfig.model_validate({"api_url": url, "api_key": key})
-        )
+    def save(url, token):
+        save_endpoint(tmp_path / "test.db", Endpoint(url=url, token=token))
 
     save("http://localhost", "x")
     send(chat_service, chat_id, "Same settings")
@@ -334,7 +336,7 @@ def test_changing_the_llm_server_rebuilds_the_agent(chat_service, user_config_st
     assert len(second.calls) == 1
 
     save("http://other", "y")
-    send(chat_service, chat_id, "New key")
+    send(chat_service, chat_id, "New token")
     assert second.closed
     assert len(third.calls) == 1
 
@@ -492,7 +494,8 @@ def make_agent(monkeypatch):
         model = FakeModel(messages=iter(replies), seen=[], tools=[])
         for module in ("task", "chat"):
             monkeypatch.setattr(
-                f"capri.core.agent.{module}.init_chat_model", lambda **kwargs: model
+                f"capri.core.agent.{module}.create_chat_model",
+                lambda *args, **kwargs: model,
             )
 
         def create(chat_id, repos, base_branch, model_name):
@@ -502,7 +505,8 @@ def make_agent(monkeypatch):
                 base_branch,
                 model_name,
                 config=ChatAgentConfig(
-                    context_window=32_768, api_url="http://localhost", api_key="x"
+                    context_window=32_768,
+                    endpoint=Endpoint(url="http://localhost", token="x"),
                 ),
                 git_helper=None,  # ty: ignore[invalid-argument-type]
                 sandbox_provider=provider,
@@ -563,14 +567,16 @@ def test_real_agent_streams_its_reply(monkeypatch, tmp_path):
     model = FakeModel(
         messages=iter([AIMessage("Hello there")]), disable_streaming=False
     )
-    monkeypatch.setattr("capri.core.agent.chat.init_chat_model", lambda **kwargs: model)
+    monkeypatch.setattr(
+        "capri.core.agent.chat.create_chat_model", lambda *args, **kwargs: model
+    )
     agent = ChatAgent(
         "id",
         [],
         None,
         "m",
         config=ChatAgentConfig(
-            context_window=32_768, api_url="http://localhost", api_key="x"
+            context_window=32_768, endpoint=Endpoint(url="http://localhost", token="x")
         ),
         git_helper=None,  # ty: ignore[invalid-argument-type]
         sandbox_provider=Provider(tmp_path),

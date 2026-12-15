@@ -9,8 +9,8 @@ from shared import do_run, start_next_run, task_service, worker_config
 from capri.core.agent.prompts import RESUME_PROMPT
 from capri.core.agent.task import TaskAgent
 from capri.core.db.engine import connect
+from capri.core.llm import Endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
-from capri.core.settings.dto import LLMConfig
 from capri.core.tasks.dto import RunStatus, TaskDTO, TaskStatus
 from capri.core.tasks.run_store import RunStore
 from capri.core.tasks.task_store import TaskStore
@@ -171,8 +171,8 @@ def test_a_continued_agent_answers_interrupted_tool_calls(tmp_path, monkeypatch)
             return super()._generate(messages, *args, **kwargs)
 
     monkeypatch.setattr(
-        "capri.core.agent.task.init_chat_model",
-        lambda **kwargs: Model(messages=iter([AIMessage("Done")])),
+        "capri.core.agent.task.create_chat_model",
+        lambda *args, **kwargs: Model(messages=iter([AIMessage("Done")])),
     )
     call = {"name": "run_command", "args": {"command": "ls"}, "id": "call"}
     history = messages_to_dict(
@@ -184,9 +184,7 @@ def test_a_continued_agent_answers_interrupted_tool_calls(tmp_path, monkeypatch)
         "model",
         ["owner/repo"],
         "Fix",
-        llm_config=LLMConfig.model_validate(
-            {"api_url": "http://localhost", "api_key": "x"}
-        ),
+        endpoint=Endpoint(url="http://localhost", token="x"),
         context_window=32_768,
         git_helper=None,  # ty: ignore[invalid-argument-type]
         sandbox_provider=WorkspaceSandboxProvider(tmp_path),
