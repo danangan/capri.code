@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from pydantic import Field
 
 from capri.core.agent.chat import ChatAgent, ChatAgentConfig, Done, Step, Token
+from capri.core.agent.usage import TokenUsage
 from capri.core.api.router.chats import _stream
 from capri.core.chats import service as service_module
 from capri.core.chats.dto import ChatRepos, NewChat, ReplyStatus
@@ -21,20 +22,34 @@ from capri.core.chats.service import (
 from capri.core.llm import Endpoint, load_endpoint, save_endpoint
 from capri.core.sandbox.workspace import WorkspaceSandboxProvider
 
+NO_USAGE = TokenUsage()
+
 
 class FakeAgent:
     """Replies with `reply()`, after adding a step. Titles are empty, so they're
     ignored, unless `title()` is given."""
 
-    def __init__(self, reply=lambda: "Hello", title=lambda: ""):
+    def __init__(self, reply=lambda: "Hello", title=lambda: "", usage=NO_USAGE):
         self.calls = []
         self.title_calls = []
         self.closed = False
+        self.confirm = None
         self._reply = reply
         self._title = title
+        self._usage = usage
+        self._tokens = TokenUsage()
+
+    def tokens(self):
+        return self._tokens
 
     def reply(self, messages):
         self.calls.append((messages,))
+        u = self._usage
+        self._tokens = TokenUsage(
+            self._tokens.input_tokens + u.input_tokens,
+            self._tokens.output_tokens + u.output_tokens,
+            u.context_tokens,
+        )
         yield Step("run_command ls")
         text = self._reply()
         yield Token(text)
@@ -42,7 +57,7 @@ class FakeAgent:
 
     def write_title(self, message, reply):
         self.title_calls.append((message, reply))
-        return self._title()
+        return self._title(), TokenUsage()
 
     def close(self):
         self.closed = True
@@ -207,9 +222,6 @@ def test_chat_has_one_reply_at_a_time(chat_service):
     assert started.wait(10)
     with pytest.raises(ChatBusyError):
         chat_service.reply(chat_id, "Too soon")
-    with pytest.raises(ChatBusyError):
-        chat_service.delete_chat(chat_id)
-    assert chat_service.deleted_sandboxes == []
     # Other chats reply at the same time
     assert last(send(chat_service, other, "Meanwhile"))["status"] == ReplyStatus.SUCCESS
     finish.set()
@@ -377,7 +389,7 @@ def test_sweeping_skips_chats_that_are_replying(chat_service, monkeypatch):
     chat_id = create(chat_service.use(agent))["id"]
     monkeypatch.setattr(service_module, "AGENT_TTL_SECONDS", 0)
     with chat_service._lock:
-        chat_service._busy.add(chat_id)
+        chat_service._replies[chat_id] = service_module._Reply("Hi")
         assert chat_service._pop_expired() == []
 
 
@@ -445,10 +457,7 @@ def test_title_failures_are_ignored(chat_service, caplog):
         ReplyStatus.SUCCESS,
         "Hello",
     )
-    assert (
-        f"Couldn't write a title for chat {chat['id']}: title model is down"
-        in caplog.text
-    )
+    assert "Couldn't write a title: title model is down" in caplog.text
 
 
 class FakeModel(GenericFakeChatModel):
@@ -680,8 +689,13 @@ def test_a_failed_reply_streams_an_error(client, chat_agent):
     }
 
 
+def slow():
+    time.sleep(0.3)
+    return "Hello"
+
+
 def test_a_stopped_reply_is_saved_as_failed(chat_service):
-    chat_id = create(chat_service)["id"]
+    chat_id = create(chat_service.use(FakeAgent(slow)))["id"]
     chunks = chat_service.reply(chat_id, "Long task")
     next(chunks)
     next(chunks)
@@ -766,7 +780,7 @@ def test_chat_can_be_renamed(client):
 
 
 def test_an_interrupted_reply_is_saved_once_and_stops(chat_service):
-    chat_id = create(chat_service)["id"]
+    chat_id = create(chat_service.use(FakeAgent(slow)))["id"]
     chunks = chat_service.reply(chat_id, "Long task")
     next(chunks)
     next(chunks)
@@ -789,3 +803,204 @@ def test_interrupting_without_replies_saves_nothing(chat_service):
     before = chat_service.get_chat(chat_id)
     chat_service.interrupt()
     assert chat_service.get_chat(chat_id) == before
+
+
+# Ported from backend-go's chats/store_test.go, api/router/chats_test.go and the chat
+# tests of api/api_test.go
+
+
+def test_search_matches_any_of_a_chats_repos(chat_store):
+    """Search matched only the first, so a chat was missing from its own repo's
+    results (danangan/capri.code#168)."""
+    chat_store.create_chat("hello", ["acme/one", "acme/two"], "", "m")
+    chat_store.create_chat("other", ["acme/one"], "", "m")
+    chat_store.create_chat("find-me", ["acme/first"], "", "m")
+    for search, titles in [
+        ("acme/one", {"hello", "other"}),
+        ("one", {"hello", "other"}),
+        ("acme/two", {"hello"}),
+        ("two", {"hello"}),
+        ("find-me", {"find-me"}),
+        ("acme/first", {"find-me"}),
+    ]:
+        page = chat_store.list_chats(20, 0, search)
+        assert {chat["title"] for chat in page["items"]} == titles
+
+
+def test_lists_preview_the_latest_successful_message(chat_store):
+    chat_id = chat_store.create_chat("hello", [], "", "m")
+
+    def preview():
+        return chat_store.list_chats(10)["items"][0]["preview"]
+
+    assert preview() is None
+    chat_store.add_reply(chat_id, "hello", "the answer", [], [])
+    assert preview() == "the answer"
+    chat_store.add_failed_reply(chat_id, "again", "LLM down", [], ReplyStatus.FAILED)
+    assert preview() == "again"
+
+
+def test_an_empty_message_has_an_empty_default_title(chat_store):
+    chat_id = chat_store.create_chat("", [], "", "m")
+    assert chat_store.get_chat(chat_id)["title"] == ""
+
+
+def test_the_history_is_saved_as_backend_go_saves_it(chat_service, chat_store):
+    chat_id = create(chat_service)["id"]
+    history = chat_store.get_context(chat_id).history
+    assert history == [
+        {"role": "user", "content": "Hi"},
+        {"role": "assistant", "content": "Hello"},
+    ]
+
+
+def test_a_reply_continues_a_history_backend_go_saved(chat_service, chat_store):
+    """Written by backend-go, with a tool call and its result."""
+    chat_id = chat_store.create_chat("Hi", [], "", "model-a")
+    history = [
+        {"role": "user", "content": "List the files"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": "c1", "name": "run_command", "args": '{"cmd":"ls"}'}],
+            "input_tokens": 10,
+            "output_tokens": 2,
+        },
+        {
+            "role": "tool",
+            "content": "a.txt",
+            "tool_call_id": "c1",
+            "name": "run_command",
+        },
+        {"role": "assistant", "content": "There's a.txt"},
+    ]
+    chat_store.add_reply(chat_id, "List the files", "There's a.txt", [], history)
+    agent = FakeAgent()
+    send(chat_service.use(agent), chat_id, "Thanks")
+    messages = agent.calls[0][0]
+    assert [m.type for m in messages] == ["human", "ai", "tool", "ai", "human"]
+    assert messages[1].tool_calls[0]["args"] == {"cmd": "ls"}
+    assert chat_store.get_context(chat_id).history[:4] == history
+
+
+def test_the_chat_counts_its_tokens(chat_service):
+    usage = TokenUsage(100, 10, 110)
+    chat = create(chat_service.use(FakeAgent(usage=usage)))
+    assert (
+        chat["input_tokens"],
+        chat["output_tokens"],
+        chat["context_tokens"],
+        chat["context_window"],
+    ) == (100, 10, 110, 32_768)
+    chat = send(chat_service, chat["id"], "Again")
+    assert (chat["input_tokens"], chat["context_tokens"]) == (200, 110)
+
+
+def test_deleting_a_chat_stops_its_reply(chat_service):
+    started, finish = Event(), Event()
+
+    def reply():
+        started.set()
+        finish.wait(10)
+        return "Never saved"
+
+    chat_id = create(chat_service.use(FakeAgent(), FakeAgent(reply)))["id"]
+    chat_service.update_model(chat_id, "model-b")
+    chunks = []
+    thread = Thread(target=lambda: chunks.extend(chat_service.reply(chat_id, "Slow")))
+    thread.start()
+    assert started.wait(10)
+    assert chat_service.has_active_reply()
+    assert chat_service.delete_chat(chat_id)
+    # Again before the reply has ended
+    assert not chat_service.delete_chat(chat_id)
+    finish.set()
+    thread.join(10)
+    assert chunks[-1] == {"chat_id": chat_id, "error": {"message": INTERRUPTED}}
+    assert chat_service.get_chat(chat_id) is None
+    # Once the reply has ended
+    assert chat_service.deleted_sandboxes == [chat_id]
+    assert not chat_service.has_active_reply()
+
+
+class ConfirmingAgent(FakeAgent):
+    def reply(self, messages):
+        self.calls.append((messages,))
+        call = {"id": "c1", "name": "delete_file", "args": {"path": "a.txt"}}
+        confirmed = self.confirm(call)
+        yield Token("Deleted" if confirmed else "Kept")
+        yield Done([*messages, AIMessage("Deleted" if confirmed else "Kept")])
+
+
+@pytest.mark.parametrize("confirmed, reply", [(True, "Deleted"), (False, "Kept")])
+def test_a_tool_asks_before_it_goes_ahead(chat_service, confirmed, reply):
+    chat_id = create(chat_service)["id"]
+    chat_service.update_model(chat_id, "model-b")
+    chat_service.use(ConfirmingAgent())
+    asked = []
+    for chunk in chat_service.reply(chat_id, "Delete a.txt"):
+        delta = (chunk.get("choices") or [{}])[0].get("delta", {})
+        if confirmation := delta.get("confirmation"):
+            asked.append(confirmation)
+            assert not chat_service.confirm("other-chat", confirmation["id"], True)
+            assert chat_service.confirm(chat_id, confirmation["id"], confirmed)
+            assert not chat_service.confirm(chat_id, confirmation["id"], confirmed)
+    assert [(c["tool"], c["args"]) for c in asked] == [
+        ("delete_file", {"path": "a.txt"})
+    ]
+    assert last(chat_service.get_chat(chat_id))["content"] == reply
+
+
+def test_the_api_confirms_only_waiting_tools(client):
+    response = client.post(
+        "/chats/chat-id/confirmations/missing", json={"confirmed": True}
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Confirmation not found"}
+
+
+@pytest.mark.parametrize("query", ["?model=", "", "?model=%20%20%20"])
+def test_the_model_must_not_be_empty(client, query):
+    chat_id = new_chat_id(client)
+    response = client.patch(f"/chats/{chat_id}/model{query}")
+    assert response.status_code == 422
+    assert response.json() == {"detail": [{"msg": "model must not be empty"}]}
+    assert client.get(f"/chats/{chat_id}").json()["model"] == "m"
+
+
+def test_a_blank_base_branch_is_main(client):
+    response = client.post(
+        "/chats",
+        json={"message": "hello", "model": "m", "repos": ["o/r"], "base_branch": "  "},
+    )
+    chat_id = read_events(response)[0][0]["chat_id"]
+    assert client.get(f"/chats/{chat_id}").json()["base_branch"] == "main"
+    url = f"/chats/{chat_id}/repos"
+    for branch, saved in ((" \t ", "main"), ("  develop  ", "develop")):
+        client.patch(url, json={"repos": ["o/r"], "base_branch": branch})
+        assert client.get(f"/chats/{chat_id}").json()["base_branch"] == saved
+
+
+def test_chats_can_be_pinned(client):
+    chat_id = new_chat_id(client)
+    pinned = client.post(f"/chats/{chat_id}/pin").json()
+    assert pinned["pinned"] and pinned["pinned_at"]
+    client.patch(f"/chats/{chat_id}/title", json={"title": "Renamed"})
+    page = client.get("/chats?pinned=true&limit=100").json()
+    assert [(c["id"], c["pinned"]) for c in page["items"]] == [(chat_id, True)]
+    assert client.get("/chats?pinned=invalid").status_code == 422
+    assert client.post(f"/chats/{chat_id}/unpin").status_code == 200
+    assert client.get("/chats?pinned=true").json()["total"] == 0
+    assert client.post("/chats/missing/pin").status_code == 404
+
+
+def test_bulk_delete_stops_replies_and_keeps_none(client):
+    chat_id = new_chat_id(client)
+    response = client.post("/chats/bulk-delete", json={"ids": [chat_id, chat_id]})
+    assert response.json() == {"kept": []}
+    assert client.get(f"/chats/{chat_id}").status_code == 404
+    for ids in ([], [str(i) for i in range(101)]):
+        response = client.post("/chats/bulk-delete", json={"ids": ids})
+        assert response.json() == {
+            "detail": [{"msg": "ids must have between 1 and 100 items"}]
+        }

@@ -8,6 +8,7 @@ from langchain.messages import AIMessage
 from shared import API_TOKEN, APP_DATA_DIRS, DEFAULT_MODEL
 
 from capri.core.agent.chat import Done, Step, Token
+from capri.core.agent.usage import TokenUsage
 from capri.core.api.api import _create_app as create_app
 from capri.core.api_integration.service import ApiIntegrationService
 from capri.core.api_integration.store import ApiIntegrationStore
@@ -141,6 +142,10 @@ class FakeChatAgent:
 
     def __init__(self):
         self.calls = []
+        self.confirm = None
+
+    def tokens(self):
+        return TokenUsage()
 
     def reply(self, messages):
         self.calls.append(messages)
@@ -151,7 +156,7 @@ class FakeChatAgent:
         yield Done([*messages, AIMessage(self.answer)])
 
     def write_title(self, message, reply):
-        return self.title
+        return self.title, TokenUsage()
 
     def close(self):
         pass

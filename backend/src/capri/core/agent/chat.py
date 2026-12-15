@@ -1,4 +1,4 @@
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -21,9 +21,13 @@ from .prompts import (
     CHAT_REPOS_PROMPT,
     TITLE_PROMPT,
 )
+from .usage import TokenCounter, TokenUsage, usage_of
 
 MAX_STEP_CHARS = 300
 TITLE_TIMEOUT_SECONDS = 30
+
+Confirm = Callable[[ToolCall], bool]
+"""Asks the user whether a tool call can go ahead."""
 
 
 def _describe(tool_call: ToolCall) -> str:
@@ -88,6 +92,9 @@ class ChatAgent:
         self._base_branch = base_branch
         self._model = model
         self._config = config
+        self._counter = TokenCounter()
+        self.confirm: Confirm | None = None
+        """Set for each reply, by the chat service, for tools that ask first."""
         self._context = AgentContext(
             chat_id, self._repo, git_helper, sandbox_provider, base_branch
         )
@@ -121,6 +128,7 @@ class ChatAgent:
             {"messages": messages},
             context=self._context,
             stream_mode=["messages", "updates", "values"],
+            config={"callbacks": [self._counter]},
         ):
             if mode == "messages":
                 message, metadata = chunk
@@ -135,8 +143,12 @@ class ChatAgent:
                         yield Step(_describe(tool_call))
         yield Done(messages)
 
-    def write_title(self, message: str, reply: str) -> str:
-        """Returns the model's raw answer, which may need cleaning up."""
+    def tokens(self) -> TokenUsage:
+        """What the agent used since it was made."""
+        return self._counter.tokens
+
+    def write_title(self, message: str, reply: str) -> tuple[str, TokenUsage]:
+        """Returns the model's raw answer, which may need cleaning up, and its usage."""
         chat_model = create_chat_model(
             self._config.endpoint,
             self._model,
@@ -148,7 +160,7 @@ class ChatAgent:
         answer = chat_model.invoke(
             [SystemMessage(TITLE_PROMPT), HumanMessage(transcript)]
         )
-        return str(answer.text)
+        return str(answer.text), usage_of(answer)
 
     def close(self):
         """Stops the sandbox, if the agent created one. The agent can't be used after."""
