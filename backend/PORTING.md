@@ -22,7 +22,7 @@ Rules:
 | 4 | API integrations, agent secrets, skill folders | api_integration, agent_secret, skills | done (secrets reach the sandbox in 10) |
 | 5 | LLM client, context windows, LLM gateway sidecar | llm, llm_gateway | done (config and model routes too; streaming retries in 11) |
 | 6 | Tasks: stores, service, cron schedule, discovery, run context | tasks | done (task routes too; tool bindings in 11) |
-| 7 | Usage | usage | todo |
+| 7 | Usage | usage | done (route too) |
 | 8 | Chats: service, confirmations, pinning, tokens | chats | todo |
 | 9 | Git and GitHub | git | todo |
 | 10 | Sandbox: Lima, kept VM, cleanup | sandbox | todo |

@@ -25,6 +25,7 @@ from ..skills.store import SkillStore
 from ..tasks.run_store import RunStore
 from ..tasks.service import TaskService
 from ..tasks.task_store import TaskStore
+from ..usage import UsageService, UsageStore
 from .router import (
     create_api_integration_router,
     create_chat_router,
@@ -34,6 +35,7 @@ from .router import (
     create_repository_router,
     create_skill_router,
     create_task_router,
+    create_usage_router,
 )
 from .router.common import ValidationFailed, validation
 from .token import create_bearer_token_check, take_token
@@ -123,13 +125,17 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     # Skill files may have changed while the app was closed
     threading.Thread(target=_rescan_skills, args=(skill_service,), daemon=True).start()
     router.include_router(create_skill_router(skill_service))
+    cache = CacheStore(database)
     task_service = TaskService(
         TaskStore(database),
         RunStore(database),
         context_window=context_windows.get,
-        cache=CacheStore(database),
+        cache=cache,
     )
     router.include_router(create_task_router(task_service))
+    router.include_router(
+        create_usage_router(UsageService(UsageStore(database), cache=cache))
+    )
     router.include_router(create_model_router(llm_client, context_windows))
     router.include_router(create_repository_router(github))
 
