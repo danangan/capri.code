@@ -32,7 +32,7 @@ def test_worker_kills_its_process_group_on_sigterm(tmp_path):
         start_new_session=True,
         env={
             "PATH": "/usr/bin:/bin",
-            "DATABASE_PATH": str(tmp_path / "test.db"),
+            "CAPRI_GO_DATABASE_PATH": str(tmp_path / "test.db"),
             "CAPRI_ENV_FILE": str(env_file),
         },
     )
@@ -61,7 +61,7 @@ def test_runs_as_a_script(tmp_path):
         text=True,
         env={
             "PATH": "/usr/bin:/bin",
-            "DATABASE_PATH": str(tmp_path / "test.db"),
+            "CAPRI_GO_DATABASE_PATH": str(tmp_path / "test.db"),
             "CAPRI_ENV_FILE": os.devnull,
             "DEBUG": "false",
             "GH_AUTHOR_NAME": "t",

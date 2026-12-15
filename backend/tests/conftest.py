@@ -40,7 +40,7 @@ def test_database_path() -> Generator[Path]:
     with TemporaryDirectory(prefix="capri-test-") as folder:
         path = Path(folder) / "test.db"
         with pytest.MonkeyPatch.context() as monkeypatch:
-            monkeypatch.setenv("DATABASE_PATH", str(path))
+            monkeypatch.setenv("CAPRI_GO_DATABASE_PATH", str(path))
             monkeypatch.setattr(BaseStore, "__init__", open_test_store)
             yield path
 

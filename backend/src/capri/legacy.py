@@ -10,7 +10,7 @@ from .core.sandbox.limactl import limactl
 logger = logging.getLogger(__name__)
 
 DIR_NAME = ".capri"
-DATABASE_NAME = "capri.db"
+DATABASE_NAMES = {"capri.db", "capri-go.db"}
 LEGACY_DIR_NAME = ".loom-code"
 LEGACY_PREFIX = "loom-code."
 # Sandboxes and base VMs. Their folders moved, so they can't be used again.
@@ -26,7 +26,7 @@ def move_legacy_data(database_path: Path) -> bool:
     new_dir = data_dir.parent
     old_dir = new_dir.with_name(LEGACY_DIR_NAME)
     if (
-        database_path.name != DATABASE_NAME
+        database_path.name not in DATABASE_NAMES
         or new_dir.name != DIR_NAME
         or new_dir.exists()
         or not old_dir.is_dir()

@@ -26,6 +26,23 @@ def test_needs_both_the_key_and_the_salt():
             SecretCipher(key, salt).decrypt(token)
 
 
+def test_reads_and_writes_backend_go_tokens():
+    # Encrypted by backend-go's SecretCipher with the same key and salt
+    go_token = "gcm:v1:pYxr-pTBI8Cb4so3knVcvbbor7u3HuxEPR9eqJWOMz2iHk8lyY4"
+    cipher = SecretCipher(bytes(range(32)), b"salt")
+    assert cipher.decrypt(go_token) == "ghp_secret"
+    token = cipher.encrypt("ghp_secret")
+    assert token.startswith("gcm:v1:")
+    assert "=" not in token
+    assert "ghp_secret" not in token
+
+
+@pytest.mark.parametrize("token", ["", "gAAAAAB-fernet", "gcm:v1:", "gcm:v1:!!!"])
+def test_other_tokens_are_refused(token):
+    with pytest.raises(DecryptionError):
+        SecretCipher(b"k" * 32, b"s" * 32).decrypt(token)
+
+
 def test_same_value_is_encrypted_differently_each_time():
     cipher = SecretCipher(b"k" * 32, b"s" * 32)
     assert cipher.encrypt("secret") != cipher.encrypt("secret")

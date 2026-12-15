@@ -9,10 +9,10 @@ import pytest
 from capri.core.agent_secret.db_models import AgentSecretRow
 from capri.core.api_integration.db_models import ApiIntegrationRow
 from capri.core.chats.db_models import Chat, ChatMessage
+from capri.core.db import schema
 from capri.core.db.cache_store import CacheRow, CacheStore
 from capri.core.db.engine import DatabaseKeyError, connect, is_plaintext
 from capri.core.db.orm import to_text
-from capri.core.db import schema
 from capri.core.db.schema import (
     MIGRATIONS,
     Migration,

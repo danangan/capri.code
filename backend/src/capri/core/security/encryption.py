@@ -1,14 +1,18 @@
 import base64
+import binascii
 import secrets
 from pathlib import Path
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .private_file import create_private_file
 
 KEY_BYTES = 32
+NONCE_BYTES = 12
+PREFIX = "gcm:v1:"
 
 
 class DecryptionError(Exception):
@@ -21,15 +25,24 @@ class SecretCipher:
 
     def __init__(self, key: bytes, salt: bytes):
         derived = HKDF(SHA256(), KEY_BYTES, salt, info=b"user_config").derive(key)
-        self._fernet = Fernet(base64.urlsafe_b64encode(derived))
+        self._aead = AESGCM(derived)
 
     def encrypt(self, value: str) -> str:
-        return self._fernet.encrypt(value.encode()).decode()
+        """AES-GCM as `gcm:v1:` and the nonce and ciphertext in unpadded base64url, as
+        backend-go writes it."""
+        nonce = secrets.token_bytes(NONCE_BYTES)
+        sealed = nonce + self._aead.encrypt(nonce, value.encode(), None)
+        return PREFIX + base64.urlsafe_b64encode(sealed).decode().rstrip("=")
 
     def decrypt(self, token: str) -> str:
+        if not token.startswith(PREFIX):
+            raise DecryptionError
+        encoded = token.removeprefix(PREFIX)
         try:
-            return self._fernet.decrypt(token).decode()
-        except InvalidToken as e:
+            sealed = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+            nonce, ciphertext = sealed[:NONCE_BYTES], sealed[NONCE_BYTES:]
+            return self._aead.decrypt(nonce, ciphertext, None).decode()
+        except (binascii.Error, InvalidTag, ValueError) as e:
             raise DecryptionError from e
 
 

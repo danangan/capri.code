@@ -17,7 +17,7 @@ Rules:
 | # | Phase | Go packages | Status |
 |---|-------|-------------|--------|
 | 1 | DB: user_version migrations 0001–0014, models, cache store | db | done |
-| 2 | Config, logging, version, security | config, logging, version, security | todo |
+| 2 | Config, logging, version, security | config, logging, version, security | done |
 | 3 | Settings: providers, GitHub, worker, updater, quit warning, agent | settings | todo |
 | 4 | API integrations, agent secrets, skill folders | api_integration, agent_secret, skills | todo |
 | 5 | LLM client, context windows, LLM gateway sidecar | llm, llm_gateway | todo |

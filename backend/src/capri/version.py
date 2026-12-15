@@ -1,6 +1,12 @@
+import os
 from pathlib import Path
 
 _FILE = Path(__file__).with_name("VERSION")
 
-# Only packaged builds have the file, see ui/scripts/build-sidecar.sh
-VERSION = _FILE.read_text().strip() if _FILE.exists() else None
+
+def get_version() -> str | None:
+    """CAPRI_VERSION, which the app sets, or the VERSION file that only packaged builds
+    have, see ui/scripts/build-sidecar.sh."""
+    if version := os.environ.get("CAPRI_VERSION", "").strip():
+        return version
+    return _FILE.read_text().strip() if _FILE.exists() else None

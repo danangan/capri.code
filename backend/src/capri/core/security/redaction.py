@@ -87,6 +87,15 @@ def redact(text: str) -> str:
     return _redact(text, _SECRETS)
 
 
+def redact_values(text: str, values: list[str]) -> str:
+    """Replaces these exact values, such as the secrets saved in Settings. redact only
+    knows well-known formats, so a value it doesn't recognize, such as a password,
+    would otherwise reach the model."""
+    for value in values:
+        text = text.replace(value, PLACEHOLDER)
+    return text
+
+
 def redact_log(value: Any) -> Any:
     """For text or JSON that's only read by people, so it removes more."""
     if isinstance(value, str):

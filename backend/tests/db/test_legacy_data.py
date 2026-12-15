@@ -46,6 +46,12 @@ def test_ignores_another_database_path(tmp_path):
     assert (tmp_path / ".loom-code").exists()
 
 
+def test_the_default_database_name_also_moves_the_old_folder(tmp_path):
+    _old_home(tmp_path)
+    assert move_legacy_data(tmp_path / ".capri" / "data" / "capri-go.db")
+    assert (tmp_path / ".capri" / "sandbox" / "run-1").is_dir()
+
+
 def test_without_old_data(tmp_path):
     assert not move_legacy_data(tmp_path / ".capri" / "data" / "capri.db")
     assert not (tmp_path / ".capri").exists()

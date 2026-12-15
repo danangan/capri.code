@@ -70,7 +70,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     host = Host(tmp_path)
     env = {
-        "DATABASE_PATH": str(host.database),
+        "CAPRI_GO_DATABASE_PATH": str(host.database),
         "LLM_MODEL": "model",
         "GH_AUTHOR_NAME": "name",
         "GH_AUTHOR_EMAIL": "email",

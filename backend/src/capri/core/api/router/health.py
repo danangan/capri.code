@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from ....version import VERSION
+from ....version import get_version
 
 
 def create_health_router() -> APIRouter:
@@ -9,6 +9,6 @@ def create_health_router() -> APIRouter:
     # Only says that it's running, so it doesn't need the token
     @router.get("/healthz")
     def healthz():
-        return {"status": "success", "version": VERSION}
+        return {"status": "success", "version": get_version()}
 
     return router

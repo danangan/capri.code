@@ -11,7 +11,12 @@ from test_context_middleware import CONTEXT_WINDOW, FakeModel
 from capri.core.agent.chat import _describe
 from capri.core.agent.log import MessageLogger
 from capri.core.agent.middleware import create_context_middleware
-from capri.core.security.redaction import PLACEHOLDER, redact, redact_log
+from capri.core.security.redaction import (
+    PLACEHOLDER,
+    redact,
+    redact_log,
+    redact_values,
+)
 from capri.core.tasks.dto import RunStatus, TaskDTO
 from capri.core.tasks.run_store import RunStore
 from capri.core.tasks.task_store import TaskStore
@@ -217,3 +222,33 @@ def test_placeholder_is_never_written_back():
     assert (calls, result.status) == ([], "error")
     result, _ = run(write, {"text": "fine"})
     assert (calls, result.status) == (["fine"], "success")
+
+
+@pytest.mark.parametrize(
+    ("text", "redacted"),
+    [
+        (
+            "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "token [REDACTED_SECRET]",
+        ),
+        (
+            "Authorization: Bearer abcdefgh12345",
+            "Authorization: Bearer [REDACTED_SECRET]",
+        ),
+        ("API_KEY=supersecretvalue", "API_KEY=[REDACTED_SECRET]"),
+        (
+            "see https://user:hunter2@example.com/x",
+            "see https://user:[REDACTED_SECRET]@example.com/x",
+        ),
+        ("nothing to hide", "nothing to hide"),
+    ],
+)
+def test_backend_go_cases(text, redacted):
+    assert redact(text) == redacted
+
+
+def test_redact_values_replaces_only_the_exact_values():
+    text = "the password is hunter2 and the key is sk-test"
+    assert redact_values(text, ["hunter2"]) == (
+        "the password is [REDACTED_SECRET] and the key is sk-test"
+    )
