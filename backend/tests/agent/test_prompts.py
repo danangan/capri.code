@@ -31,10 +31,8 @@ GIT_TOOLS = {"run_github_command", "call_github_api"}
 SKILL = Skill(
     name="review-code",
     description="Use it for reviews",
-    content="Review it",
-    source="SKILL.md",
-    enabled=True,
-    updated_at="2026-12-02",
+    location="/skills/review/SKILL.md",
+    folder="/skills",
 )
 API = ApiIntegration(
     name="Shop",
@@ -155,7 +153,9 @@ def test_every_task_prompt_starts_with_the_base_rules(
     assert ("<no_sandbox>" in system) == sandbox_off
     assert (VMProvider.instructions in system) == (not sandbox_off)
     assert ("discover_api_integrations" in system) == extras
-    assert ("- review-code: Use it for reviews" in system) == extras
+    # The agent searches the skills with its tools, so the prompt doesn't list them
+    assert ("find_skills" in system) == extras
+    assert "review-code" not in system
     assert ("default branch, unless the task names another branch" in system) == bool(
         repos
     )
@@ -169,7 +169,7 @@ def test_every_task_prompt_starts_with_the_base_rules(
     parts = [BASE_PROMPT, instructions, TASK_RULES_PROMPT]
     parts += ["default branch, unless the task names another branch"] if repos else []
     parts += [provider]
-    parts += ["discover_api_integrations", "review-code"] if extras else []
+    parts += ["discover_api_integrations", "find_skills"] if extras else []
     assert_in_order(system, [*parts, RESULTS_PROMPT])
 
 
@@ -195,7 +195,7 @@ def test_every_chat_prompt_starts_with_the_base_rules(
         if sandbox_off
         else VMProvider.instructions
     )
-    extra = ["discover_api_integrations", "review-code"] if extras else []
+    extra = ["discover_api_integrations", "find_skills"] if extras else []
     assert_in_order(system, [BASE_PROMPT, CHAT_PROMPT, provider, *extra])
 
 

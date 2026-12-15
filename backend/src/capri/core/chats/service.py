@@ -179,7 +179,7 @@ class ChatService:
                 git_helper=self._git_helper,
                 sandbox_provider=create_sandbox_provider(self._user_config_store),
                 api_integrations=self._api_integration_service.list_for_agent(),
-                skills=self._skill_store.list_enabled(),
+                skills=self._skill_store.list_skills(),
             )
         with self._lock:
             self._agents[context.chat_id] = CachedAgent(

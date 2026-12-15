@@ -34,8 +34,8 @@ def _join_prompts(
     if api_integrations:
         parts.append(INTEGRATION_PROMPT)
     if skills:
-        lines = [f"- {skill.name}: {skill.description}" for skill in skills]
-        parts.append(SKILL_PROMPT.format(skills="\n".join(lines)))
+        # The agent searches them with its tools, so the prompt doesn't list them
+        parts.append(SKILL_PROMPT)
     parts.extend(end)
     return "\n\n".join(part.strip() for part in parts if part.strip())
 

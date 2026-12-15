@@ -5,7 +5,7 @@ from langchain.tools import BaseTool
 
 from ...api_integration.dto import ApiIntegration
 from ...skills.dto import Skill
-from ...skills.tool import create_skill_tool
+from ...skills.tool import create_skill_tools
 from .api_integration import create_api_tools
 from .browser import create_web_browser
 from .calculator import calculator
@@ -29,5 +29,5 @@ def create_tools(
         create_web_browser(model, max_chars=context_window // 2),
         *create_api_tools(list(api_integrations)),
         # Half of what one tool can return, see ToolOutputLimitMiddleware
-        *([create_skill_tool(skills, context_window // 4)] if skills else []),
+        *(create_skill_tools(skills, context_window // 4) if skills else []),
     ]

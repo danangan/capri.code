@@ -1,46 +1,60 @@
-from .dto import ExtractionResult, Skill, SkillImportError, SkillUpdate, SourceFile
-from .extractor import SkillExtractor
-from .github import fetch_files
+import os
+import stat
+
+from .dto import FolderNotFoundError, InvalidFolderError, ScanResult, Skill, SkillFolder
+from .scanner import scan_folder
 from .store import SkillStore
 
 
-class SkillNotFoundError(Exception):
-    pass
-
-
 class SkillService:
-    """Saved skills, and finding new ones in files. Raises SkillImportError when the
-    files or the LLM server can't be used."""
+    """Indexes the skills in the folders the user picked. Only their names,
+    descriptions and locations are stored: the agent reads a skill's file when it loads
+    it."""
 
-    def __init__(self, skill_store: SkillStore, skill_extractor: SkillExtractor):
-        self._skill_store = skill_store
-        self._skill_extractor = skill_extractor
+    def __init__(self, store: SkillStore):
+        self._store = store
 
     def list_skills(self) -> list[Skill]:
-        """Sorted by name."""
-        return self._skill_store.list_skills()
+        return self._store.list_skills()
 
-    def extract_from_files(self, files: list[SourceFile]) -> ExtractionResult:
-        """Doesn't save them, so that the user can review them first."""
-        return self._skill_extractor.extract(files)
+    def list_folders(self) -> list[SkillFolder]:
+        return self._store.list_folders()
 
-    def extract_from_github(self, url: str) -> ExtractionResult:
-        """Doesn't save them, so that the user can review them first."""
-        files, problems = fetch_files(url)
-        if not files:
-            raise SkillImportError("; ".join(problems[:3]))
-        result = self._skill_extractor.extract(files)
-        result.problems = [*problems, *result.problems]
-        return result
+    def add_folder(self, path: str) -> ScanResult:
+        """Indexes it. Adding one that's there already indexes it again."""
+        if not os.path.isabs(path):
+            raise InvalidFolderError("Give the folder's full path")
+        path = os.path.normpath(path)
+        try:
+            mode = os.stat(path).st_mode
+        except OSError as error:
+            raise InvalidFolderError(f"The folder can't be opened: {error}") from error
+        if not stat.S_ISDIR(mode):
+            raise InvalidFolderError("That's a file, not a folder")
+        self._store.add_folder(path)
+        return self._index(path)
 
-    def save(self, name: str, skill: SkillUpdate):
-        """Replaces the one with the same name, but not whether it's enabled."""
-        self._skill_store.save(name, skill)
+    def remove_folder(self, path: str):
+        if not self._store.remove_folder(path):
+            raise FolderNotFoundError
 
-    def set_enabled(self, name: str, enabled: bool):
-        if not self._skill_store.set_enabled(name, enabled):
-            raise SkillNotFoundError
+    def rescan(self) -> list[ScanResult]:
+        """Indexes every folder again, in the order they were added, so the first one
+        keeps a name two folders use."""
+        folders = self._store.list_folders()
+        # Clear every folder first, so a name only moves to a later folder if the
+        # earlier one dropped it
+        for folder in folders:
+            self._store.clear_folder_skills(folder.path)
+        return [self._index(folder.path) for folder in folders]
 
-    def delete(self, name: str):
-        if not self._skill_store.delete(name):
-            raise SkillNotFoundError
+    def _index(self, path: str) -> ScanResult:
+        if os.path.isdir(path):
+            found, problems = scan_folder(path)
+        else:
+            found, problems = [], [f"{path}: the folder is gone or can't be opened"]
+        left_out = self._store.index_folder(path, found, problems)
+        folder = self._store.get_folder(path)
+        if folder is None:
+            raise FolderNotFoundError
+        return ScanResult(folder=folder, problems=left_out)

@@ -147,7 +147,7 @@ class Worker:
             system_prompt=run.system_prompt,
             debug_mode=config.debug,
             api_integrations=api_integrations,
-            skills=SkillStore(path).list_enabled(),
+            skills=SkillStore(path).list_skills(),
             history=run.history,
         )
 

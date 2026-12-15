@@ -1,5 +1,6 @@
 import logging
 import sys
+import threading
 from collections.abc import Callable
 from types import FrameType
 
@@ -19,7 +20,6 @@ from ..git.github import GitHubHelper
 from ..llm import LLMClient
 from ..settings.service import SettingsService
 from ..settings.store import open_cipher, open_user_config_store
-from ..skills.extractor import SkillExtractor
 from ..skills.service import SkillService
 from ..skills.store import SkillStore
 from ..tasks.run_store import RunStore
@@ -37,6 +37,8 @@ from .router import (
 )
 from .token import create_bearer_token_check, take_token
 
+logger = logging.getLogger(__name__)
+
 SHUTDOWN_TIMEOUT_SECONDS = 5
 
 
@@ -51,6 +53,13 @@ class _Server(uvicorn.Server):
         if not self.should_exit:
             self._on_exit()
         super().handle_exit(sig, frame)
+
+
+def _rescan_skills(skill_service: SkillService):
+    try:
+        skill_service.rescan()
+    except Exception:
+        logger.exception("Could not index the skill folders")
 
 
 def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
@@ -102,14 +111,10 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
 
     router.include_router(create_config_router(SettingsService(user_config_store)))
     router.include_router(create_api_integration_router(api_integration_service))
-    skill_extractor = SkillExtractor(
-        user_config_store.get_llm,
-        llm_client.get_default_model,
-        context_windows.get,
-    )
-    router.include_router(
-        create_skill_router(SkillService(skill_store, skill_extractor))
-    )
+    skill_service = SkillService(skill_store)
+    # Skill files may have changed while the app was closed
+    threading.Thread(target=_rescan_skills, args=(skill_service,), daemon=True).start()
+    router.include_router(create_skill_router(skill_service))
     task_service = TaskService(TaskStore(database), RunStore(database))
     router.include_router(create_task_router(task_service))
     router.include_router(create_model_router(llm_client, context_windows))

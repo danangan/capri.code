@@ -18,7 +18,6 @@ from capri.core.git.dto import Repository
 from capri.core.git.github import GitHubUnavailableError
 from capri.core.llm import LLMUnavailableError, pick_default_model
 from capri.core.settings.store import open_cipher, open_user_config_store
-from capri.core.skills.dto import ExtractionResult, SkillImportError
 from capri.core.skills.store import SkillStore
 from capri.core.tasks.dto import TaskStatus
 
@@ -181,27 +180,9 @@ def api_integration_service(tmp_path):
     return ApiIntegrationService(ApiIntegrationStore(path, open_cipher(path)))
 
 
-class FakeSkillExtractor:
-    error = None
-
-    def __init__(self):
-        self.files = []
-
-    def extract(self, files):
-        if self.error:
-            raise SkillImportError(self.error)
-        self.files = files
-        return ExtractionResult(skills=[], problems=["other.md: it's empty"])
-
-
 @pytest.fixture
 def skill_store(tmp_path):
     return SkillStore(tmp_path / "test.db")
-
-
-@pytest.fixture
-def skill_extractor():
-    return FakeSkillExtractor()
 
 
 class FakeChatAgent:
@@ -245,7 +226,6 @@ def client(
     monkeypatch,
     tmp_path,
     task_store,
-    skill_extractor,
     llm_client,
     git_client,
     chat_agent,
@@ -259,7 +239,6 @@ def client(
     monkeypatch.setattr(
         app, "LLMClient", lambda get_llm, get_preferred: llm_client.use(get_preferred)
     )
-    monkeypatch.setattr(app, "SkillExtractor", lambda *args: skill_extractor)
     monkeypatch.setattr(app, "GitHubHelper", lambda *args: git_client)
     config = Config(
         database_path=tmp_path / "test.db",

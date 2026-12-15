@@ -19,7 +19,7 @@ Rules:
 | 1 | DB: user_version migrations 0001–0014, models, cache store | db | done |
 | 2 | Config, logging, version, security | config, logging, version, security | done |
 | 3 | Settings: providers, GitHub, worker, updater, quit warning, agent | settings | done (old `llm` section removed in 5) |
-| 4 | API integrations, agent secrets, skill folders | api_integration, agent_secret, skills | todo |
+| 4 | API integrations, agent secrets, skill folders | api_integration, agent_secret, skills | done (secrets reach the sandbox in 10) |
 | 5 | LLM client, context windows, LLM gateway sidecar | llm, llm_gateway | todo |
 | 6 | Tasks: stores, service, cron schedule, discovery, run context | tasks | todo |
 | 7 | Usage | usage | todo |
@@ -33,5 +33,3 @@ Rules:
 | 15 | Evals on deepeval | tests/evals | todo |
 | 16 | Packaging: PyInstaller sidecar, Tauri, CI, docs, skills; delete backend-go | — | todo |
 
-Known failures until their phase lands:
-- `tests/skills` (5): migration 0008 replaced the skills table with skill folders (phase 4).
