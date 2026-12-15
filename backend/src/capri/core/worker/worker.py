@@ -363,10 +363,9 @@ def run():
     signal.signal(signal.SIGTERM, _kill_group)
 
     config = Config()
-    logging.basicConfig(level=logging.DEBUG if config.debug else logging.INFO)
 
     if needs_upgrade(config.database_path):
-        sys.exit("The database is from an older version. Run `main db migrate` first.")
+        sys.exit("The database is from an older version. Run `capri db migrate` first.")
 
     path = config.database_path
     Worker(TaskService(TaskStore(path), RunStore(path)), config).start()

@@ -181,9 +181,8 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
 def run():
     api_token = take_token()
     config = Config()
-    logging.basicConfig(level=logging.DEBUG if config.debug else logging.INFO)
     if needs_upgrade(config.database_path):
-        sys.exit("The database is from an older version. Run `main db migrate` first.")
+        sys.exit("The database is from an older version. Run `capri db migrate` first.")
 
     app, chat_service = _create_app(config, api_token)
 

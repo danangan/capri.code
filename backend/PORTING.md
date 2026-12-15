@@ -29,7 +29,7 @@ Rules:
 | 11 | Agent and tools on LangChain | agent, agent/tools | done (Go-style tool bindings run by middleware; Go's summarizer, prompts, logs and history formats) |
 | 12 | Worker and cleanup worker | worker | done (runs in threads up to the limit; SIGTERM marks runs interrupted and kills the process group, since a thread can't be cancelled mid-call; CLI entry in 14) |
 | 13 | API routers and app, ported `api_test.go` | api, api/router | done (adds /secrets, /pinned/order, /status; JSON host and internal errors) |
-| 14 | CLI entry points | cmd/capri, cmd/dbquery | todo |
+| 14 | CLI entry points | cmd/capri, cmd/dbquery | done (`capri` script and `python -m capri.dbquery`) |
 | 15 | Evals on deepeval | tests/evals | todo |
 | 16 | Packaging: PyInstaller sidecar, Tauri, CI, docs, skills; delete backend-go | — | todo |
 

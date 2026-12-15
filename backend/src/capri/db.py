@@ -1,4 +1,3 @@
-import logging
 import signal
 import sys
 
@@ -12,7 +11,6 @@ def migrate():
     back the step in progress."""
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("Stopped by SIGTERM"))
     config = Config()
-    logging.basicConfig(level=logging.DEBUG if config.debug else logging.INFO)
     if move_legacy_data(config.database_path):
         delete_legacy_vms()
     if needs_upgrade(config.database_path):

@@ -83,5 +83,4 @@ class CleanupWorker:
 
 def run():
     config = Config()
-    logging.basicConfig(level=logging.DEBUG if config.debug else logging.INFO)
     CleanupWorker(config).start()

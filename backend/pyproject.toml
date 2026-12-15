@@ -24,9 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-api = "capri.app:api"
-worker = "capri.worker:worker"
-cleanup-sandboxes = "capri.core.sandbox.cleanup:main"
+capri = "capri.main:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
