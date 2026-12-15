@@ -85,3 +85,19 @@ def test_environment_leaves_out_names_a_shell_cant_set(service, store):
         store.create(secret(name, value="value"))
     [env] = service.environment()
     assert (env.name, env.value) == ("OPENAI_API_KEY", "value")
+
+
+def test_metas_say_which_secrets_the_sandbox_gets(tmp_path):
+    from capri.core.agent_secret.dto import NewAgentSecret, SecretMeta
+    from capri.core.agent_secret.service import AgentSecretService
+    from capri.core.agent_secret.store import AgentSecretStore
+    from capri.core.settings.store import open_cipher
+
+    path = tmp_path / "test.db"
+    service = AgentSecretService(AgentSecretStore(path, open_cipher(path)))
+    service.create(NewAgentSecret("OPENAI_API_KEY", "For the evals", "sk-x"))
+    service.create(NewAgentSecret("not-a-shell-name", "Imported", "v"))
+    assert service.metas() == [
+        SecretMeta("OPENAI_API_KEY", "For the evals", True),
+        SecretMeta("not-a-shell-name", "Imported", False),
+    ]

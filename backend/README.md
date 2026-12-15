@@ -1,85 +1,86 @@
-# capri backend
+# Capri backend
 
-The FastAPI server and worker behind capri, built with LangChain. The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to a `capri/` branch, with a pull request when asked.
+The HTTP API, LLM gateway and worker behind Capri, in Python with [FastAPI](https://fastapi.tiangolo.com) and [LangChain](https://docs.langchain.com). The agent takes chats and tasks on GitHub repositories (answering questions, reviewing, planning or changing code) and runs its commands in a sandbox VM. Changes go to a `capri/` branch, with a pull request when asked. The desktop app bundles it as a [PyInstaller](https://pyinstaller.org) sidecar; see [ui/README.md](../ui/README.md#sidecars).
+
+## Run it
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```sh
+cd backend
+uv sync
+
+uv run capri db migrate
+uv run capri llm-gateway start &
+CAPRI_API_TOKEN=$(openssl rand -hex 16) uv run capri api start
+uv run capri worker start
+```
+
+| Command | What it does |
+| --- | --- |
+| `api start` | The HTTP API on `HOST`:`PORT`, which requires `Authorization: Bearer $CAPRI_API_TOKEN` |
+| `llm-gateway start` | The LLM gateway, the only process that reads provider keys. The API and worker reach it through `llm-gateway.json` next to the database |
+| `worker start` | Runs due tasks, as many at once as `Settings → General`'s **Tasks at once** (1 to 10) |
+| `cleanup-worker start` | Deletes the VMs and folders of finished chats and task runs once they've gone unused for 24 hours |
+| `db migrate` | Creates or upgrades the database |
+| `cleanup-sandboxes [--hours N] [--delete]` | Deletes stale VMs and workspaces; see [Sandbox cleanup](#sandbox-cleanup) |
+
+Settings come from the environment, then the `.env` in the working directory (or `CAPRI_ENV_FILE`); see [.env.example](.env.example) and [config.py](src/capri/core/config.py). `CAPRI_DATA_DIR` is the data folder (`~/.capri` by default), and `CAPRI_GO_DATABASE_PATH` overrides the database's path inside it. The database is still `capri-go.db`, the file the Go backend used, so existing data carries over. Also: `HOST`, `PORT`, `CAPRI_API_TOKEN`, `DEBUG`, `GH_AUTHOR_NAME`, `GH_AUTHOR_EMAIL` and `CAPRI_ALLOWED_HOSTS`.
+
+## Layout
+
+[main.py](src/capri/main.py) is the command line the app runs. [core/llm](src/capri/core/llm) is the chat model the other packages share, on LangChain's `ChatOpenAI`, and [core/llm_gateway](src/capri/core/llm_gateway) is the gateway between them and the providers. Models are `<provider>/<upstream id>`. Each domain package under [core](src/capri/core) has its types in `dto.py`, its SQLAlchemy models in `db_models.py`, its store in `store.py` (or `*_store.py`) and its service in `service.py`. A router in [core/api/router](src/capri/core/api/router) only calls the service. The agents are LangChain's `create_agent`, with tools and summarization as middleware in [core/agent](src/capri/core/agent). [docs/architecture.md](../docs/architecture.md) describes how they fit together.
+
+Prompts are under [core/agent/prompts](src/capri/core/agent/prompts), bundled into the sidecar.
 
 ## GitHub authentication
 
-Settings supports either a GitHub App or a personal access token (classic or fine-grained):
+Settings takes a personal access token: a classic token with the `repo` scope, or a fine-grained token with Contents, Pull requests and Issues write access to the repositories it should use. It's used for both the REST API and `git` over HTTPS, and is stored encrypted like the other secrets.
 
-- **GitHub App**: client ID and private key. The app's installation tokens are created automatically and cover every repository the app is installed on.
-- **API token**: a classic token with the `repo` scope, or a fine-grained token with Contents, Pull requests, and Issues write access to the repositories it should use.
+Agent commits are authored as `GH_AUTHOR_NAME` <`GH_AUTHOR_EMAIL`> (`Capri`, the `capri-bot` account, by default). The identity is set in the environment of each git command, so a repository's `user.name` or `user.email` can't override it.
 
-The token is used for both the REST API and `git` over HTTPS, and is stored encrypted like the other secrets.
-
-## Local Gitea (for evals)
+## Tests
 
 ```sh
-podman compose -f docker-compose.yaml --env-file .env up -d gitea
-podman compose -f docker-compose.yaml exec -u git gitea \
-  gitea admin user create --admin --username agent --password <password> --email agent@localhost
+uv run ruff check
+uv run ruff format --check
+uv run ty check src --baseline .ty.baseline.json
+uv run pytest -q
 ```
 
-UI at http://localhost:3001 (override with `GITEA_HTTP_PORT`), SSH on `GITEA_SSH_PORT` (default 2222). Registration is disabled; create users with `gitea admin user create`. See [Gitea config docs](https://docs.gitea.com/administration/config-cheat-sheet) for `GITEA__section__KEY` env vars.
+CI runs the same. The API tests run the real server against a temporary SQLCipher database and a stub OpenAI-compatible server. Tests never use the app's databases (`~/.capri/data/` and `~/.capri-dev/data/`).
 
 ## Evals
 
-End-to-end [DeepEval](https://deepeval.com/docs/getting-started) suites for the [task agent](tests/evals/test_task_agent.py) and the [chat agent](tests/evals/test_chat_agent.py). Each golden in `.dataset.json` is a task on a fresh copy of a fixture repo ([repo_fixtures](tests/evals/repo_fixtures)) pushed to a Gitea testcontainer; the agent runs in a real Lima sandbox and is scored on task completion, step efficiency, correctness of the PR diff, and whether the repo's tests pass on the PR branch. Requires Podman/Docker, Lima, and `tests/.test.env`.
+End-to-end [DeepEval](https://deepeval.com/docs/getting-started) evals of the [task agent](tests/evals/test_task_agent.py) and the [chat agent](tests/evals/test_chat_agent.py). Each golden in [.dataset.json](tests/evals/.dataset.json) is a task on a fresh copy of a fixture repo ([repo_fixtures](tests/evals/repo_fixtures)) pushed to Gitea in a container. The agent runs in a real Lima sandbox and opens a pull request, and the repo's tests run on the PR branch in another container. It's scored on:
+
+- **Task Completion** and **Step Efficiency**, which judge the agent's steps and the outcome.
+- **Correctness**, which compares the PR diff with the golden's expected output.
+- **PR Opened & Tests Pass**, which is deterministic.
+
+They need Docker or Podman, Lima, and `tests/.test.env`:
 
 ```sh
 cp tests/.test.env.example tests/.test.env   # then fill it in
 
-# at most 2 in parallel on 18 GB RAM (one 4 GB VM each)
-uv run deepeval test run tests/evals/test_task_agent.py -n 2 --identifier <purpose>
+uv run deepeval test run tests/evals/test_task_agent.py -n 2   # one 4 GB VM each
 uv run deepeval test run tests/evals/test_chat_agent.py
-
-# regenerate goldens from the fixture repos
-uv run python tests/evals/generate_dataset.py
+uv run python tests/evals/generate_dataset.py                   # regenerates the goldens
 ```
 
-The evals read their models from [tests/.test.env](tests/.test.env.example), not `.env`: the agents' LLM servers from `TASK_AGENT_*` and `CHAT_AGENT_*`, and the judge from `EVAL_JUDGE_*`. Agents call OpenAI-compatible APIs only. `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. Traces and PR diffs are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Plain `pytest` skips evals.
+The evals read their models from `tests/.test.env` (or the environment), not `.env`: the agents' LLM providers from `TASK_AGENT_*` and `CHAT_AGENT_*`, and the judge from `EVAL_JUDGE_*`. Agents call OpenAI-compatible APIs only. `EVAL_JUDGE_LLM_PROVIDER` is `openai` for any OpenAI-compatible API, or `anthropic`. The steps and PR diff are shortened to fit `EVAL_JUDGE_CONTEXT_WINDOW`. Plain `pytest` skips the evals.
 
-Tests and evals never use the app's databases (`~/.capri/data/` and `~/.capri-dev/data/`). Each test process uses its own temporary folder, which is deleted afterwards.
+Their VMs are named after the data folder, `~/.capri` by default. To keep them apart from the app's, set `CAPRI_DATA_DIR` to another folder, and delete its `<folder>-sandbox-*` and `<folder>-base-*` VMs with `limactl delete` afterwards. Containers are started with [Testcontainers](https://testcontainers-python.readthedocs.io), whose reaper removes them after the run.
 
 ## Sandbox cleanup
 
-Runs leave their folders behind, and sometimes a stopped Lima VM. Deleting a chat cleans up its sandbox right away. This command removes the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
+A finished task run keeps its VM, stopped, so the run can be retried with its files still there. `cleanup-worker start` deletes the VMs and folders of task runs and chats once they've gone unused for 24 hours. The app runs it as its own launchd agent, started and stopped with the worker's. It scans when it starts and then every hour, and keeps saved chats, unfinished runs, and VMs that aren't stopped.
+
+A crash can also leave a folder or VM behind. `cleanup-sandboxes` does the same sweep by hand, removing the leftovers unused for 24 hours. To change the time, use `--hours`. It keeps saved chats, unfinished runs, and VMs that aren't stopped.
 
 It uses the app's database to find the saved chats and unfinished runs. If it can't read the database, it deletes nothing. It cleans up the installed app's `~/.capri`. For the dev app's, set `CAPRI_DATA_DIR=~/.capri-dev` first.
 
 ```sh
-uv run cleanup-sandboxes           # preview
-uv run cleanup-sandboxes --delete
+uv run capri cleanup-sandboxes           # preview
+uv run capri cleanup-sandboxes --delete
 ```
-
-## Implementation Phase
-
-### Phase 1
-
-- REST API interface
-- User invoke agent via REST API interface
-- Agent provision a sandbox VM to work on
-- Agent pull repository into the workspace
-- Agent create a solution on the workspace
-- Agent create a branch, commit, and push the solution
-- Agent create a pull request
-- Basic agent loop
-  - No validation loop
-  - No human loop
-  - No context manipulation
-
-## Implementation Phase 2
-
-- DB persistence
-- Async worker architecture:
-  - User create tasks, api put the task into a queue
-  - Worker picks up the task and run agent to work on the task
-- UI for:
-  - Inspecting task statuses and see result
-  - Inspecting errors
-  - Inspecting sandboxes
-
-### Implementation Phase 3
-
-- Evaluator agent loop (extra evaluator)
-- Human loop
-- Building eval

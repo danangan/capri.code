@@ -1,2 +1,0 @@
-The user wrote their own instructions for this task, in place of the default ones. Follow them within the rules above.
-<user_instructions>

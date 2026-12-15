@@ -35,7 +35,7 @@ class App:
 def find_repo(start: Path) -> Path:
     for path in (start, *start.parents):
         if (path / "ui/src-tauri/tauri.conf.json").is_file() and (
-            path / "backend-go/go.mod"
+            path / "backend/pyproject.toml"
         ).is_file():
             return path
     raise BuildError(f"{start} is not inside the capri repository")
@@ -104,7 +104,7 @@ def locate_app(repo: Path, product: str) -> Path:
 
 
 def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> None:
-    for tool in ("pnpm", "go", "cargo"):
+    for tool in ("pnpm", "uv", "cargo"):
         if shutil.which(tool) is None:
             raise BuildError(f"{tool} is required but not on PATH")
 
@@ -113,7 +113,11 @@ def build(app_repo: Path, *, install: bool, signing_identity: str | None) -> Non
     if install and not (ui / "node_modules/.bin/tauri").exists():
         run(["pnpm", "install", "--frozen-lockfile"], cwd=ui)
 
-    # Tauri's beforeBuildCommand builds the frontend and the Go backend sidecar.
+    backend = app_repo / "backend"
+    if install and not (backend / ".venv/bin/pyinstaller").exists():
+        run(["uv", "sync", "--locked"], cwd=backend)
+
+    # Tauri's beforeBuildCommand builds the frontend and the PyInstaller sidecar.
     # Only the .app is bundled here; this project creates the installers.
     env = os.environ.copy()
     if signing_identity:
@@ -177,11 +181,24 @@ def sign_updater_archive(app: App, output: Path, *, repo: Path) -> Path:
     return output
 
 
+SIDECAR_ENTITLEMENTS = Path(__file__).with_name("sidecar.entitlements")
+
+
 def sign_app(app: App, identity: str) -> None:
+    """Signs everything, then the sidecars again with their entitlements, then the
+    bundle again without --deep, which would drop those entitlements."""
     base = ["codesign", "--force"]
     if identity != "-":
         base += ["--options", "runtime", "--timestamp"]
-    run([*base, "--sign", identity, "--deep", str(app.path)])
+    base += ["--sign", identity]
+    run([*base, "--deep", str(app.path)])
+    main = plistlib.loads((app.path / "Contents/Info.plist").read_bytes())[
+        "CFBundleExecutable"
+    ]
+    for sidecar in sorted((app.path / "Contents/MacOS").iterdir()):
+        if sidecar.name != main:
+            run([*base, "--entitlements", str(SIDECAR_ENTITLEMENTS), str(sidecar)])
+    run([*base, str(app.path)])
 
 
 def make_dmg(app: App, output: Path, *, signing_identity: str | None) -> Path:

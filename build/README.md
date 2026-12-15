@@ -11,13 +11,13 @@ uv run package --sign-identity "Developer ID Application: ... (TEAMID)"
 uv run package --installer-identity "Developer ID Installer: ... (TEAMID)"
 ```
 
-Output goes to `build/dist`. Requires Node.js, [pnpm](https://pnpm.io/installation), Go, Rust, uv (which runs this tool), and Xcode command line tools (`hdiutil`, `pkgbuild`, `productbuild`). Missing npm dependencies are installed with `pnpm install --frozen-lockfile`; pass `--no-install` to fail instead.
+Output goes to `build/dist`. Requires Node.js, [pnpm](https://pnpm.io/installation), Rust, uv, and Xcode command line tools (`hdiutil`, `pkgbuild`, `productbuild`). Missing npm and Python dependencies are installed with `pnpm install --frozen-lockfile` and `uv sync --locked`; pass `--no-install` to fail instead. The app is built for this Mac's architecture, since PyInstaller can't cross-compile the backend.
 
 `--skip-build` reuses `ui/src-tauri/target/release/bundle/macos/<product>.app`; `--app` accepts a different bundle. Installers are named after the architecture of the app's executable (`arm64`, `x64` or `universal`), so `--app` can package an Intel app built on Apple silicon with `pnpm tauri build --target x86_64-apple-darwin`, which puts it under `target/x86_64-apple-darwin/release/bundle/macos`. Version and product name come from [package.json](../ui/package.json) and [tauri.conf.json](../ui/src-tauri/tauri.conf.json).
 
 ## Signing
 
-`--sign-identity` signs the app and DMG with a Developer ID Application certificate, and `--installer-identity` signs the PKG with a Developer ID Installer certificate (default: `--sign-identity`). Without an identity the app is signed ad hoc, so the bundle verifies locally but still needs a Developer ID for distribution.
+`--sign-identity` signs the app and DMG with a Developer ID Application certificate, and `--installer-identity` signs the PKG with a Developer ID Installer certificate (default: `--sign-identity`). Without an identity the app is signed ad hoc, so the bundle verifies locally but still needs a Developer ID for distribution. The backend sidecar is signed with [sidecar.entitlements](src/capri_packaging/sidecar.entitlements): it unpacks Python to a temp folder at launch, and the hardened runtime otherwise refuses to load that Python because another team signed it.
 
 For distribution outside the App Store, notarize after signing:
 

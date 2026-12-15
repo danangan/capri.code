@@ -1,6 +1,9 @@
 import logging
+import os
+import signal
 import sys
 import threading
+import time
 from collections.abc import Callable
 from types import FrameType
 
@@ -49,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 SHUTDOWN_TIMEOUT_SECONDS = 5
 INTERNAL_ERROR = "Internal server error"
+APP_PID_ENV = "CAPRI_APP_PID"
+APP_CHECK_SECONDS = 2
 
 
 class _Server(uvicorn.Server):
@@ -178,6 +183,28 @@ def _create_app(config: Config, api_token: str) -> tuple[FastAPI, ChatService]:
     return app, chat_service
 
 
+def watch_app(interval: float = APP_CHECK_SECONDS):
+    """Stops the API when the app's process is gone. A reload in development, Ctrl-C or
+    a crash kills the app without its shutdown, so the API stops itself instead of
+    staying behind with the database open."""
+    try:
+        pid = int(os.environ.get(APP_PID_ENV, ""))
+    except ValueError:
+        return
+    if pid <= 0:
+        return
+    while True:
+        time.sleep(interval)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            logger.info("The app exited, so the API stops (pid %d)", pid)
+            os.kill(os.getpid(), signal.SIGTERM)
+            return
+        except PermissionError:
+            pass
+
+
 def run():
     api_token = take_token()
     config = Config()
@@ -194,4 +221,5 @@ def run():
         port=config.port,
         timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS,
     )
+    threading.Thread(target=watch_app, daemon=True).start()
     _Server(server_config, chat_service.interrupt).run()

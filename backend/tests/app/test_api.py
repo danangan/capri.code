@@ -287,3 +287,33 @@ def test_provider_keys_are_trimmed_and_required(client):
     assert client.delete("/config/providers/extra").status_code == 204
     assert client.delete("/config/providers/extra").status_code == 404
     assert client.get("/config").json()["providers"] == before
+
+
+def test_the_api_stops_when_the_app_is_gone(monkeypatch):
+    import os
+    import signal
+    import subprocess
+
+    from capri.core.api import api
+
+    app = subprocess.Popen(["true"])
+    app.wait()
+    monkeypatch.setenv(api.APP_PID_ENV, str(app.pid))
+    signals = []
+    monkeypatch.setattr(
+        api.os, "kill", lambda pid, sig: signals.append((pid, sig)) or _gone(sig)
+    )
+    api.watch_app(interval=0)
+    assert signals[-1] == (os.getpid(), signal.SIGTERM)
+
+
+def _gone(sig):
+    if sig == 0:
+        raise ProcessLookupError
+
+
+def test_the_api_doesnt_watch_without_an_app(monkeypatch):
+    from capri.core.api import api
+
+    monkeypatch.delenv(api.APP_PID_ENV, raising=False)
+    api.watch_app(interval=0)

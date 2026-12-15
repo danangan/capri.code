@@ -188,8 +188,10 @@ class TaskService:
     def get_run(self, run_id: str) -> RunDTO | None:
         """What the agent needs to do it."""
         run = self._run_store.get_run(run_id)
-        task = run and self._task_store.get_task(run["task_id"])
-        return _to_run(run_id, task, None, run["model"]) if run and task else None
+        if run is None:
+            return None
+        task = self._task_store.get_task(run["task_id"])
+        return _to_run(run_id, task, None, run["model"]) if task else None
 
     def get_run_row(self, run_id: str) -> dict | None:
         """The run as it's stored, for the tools that read a run's context."""

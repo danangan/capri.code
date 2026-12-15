@@ -85,7 +85,7 @@ def create_app(
         except ValueError:
             fields = None
         model = fields.get("model") if isinstance(fields, dict) else None
-        if not isinstance(model, str) or not model:
+        if not isinstance(fields, dict) or not isinstance(model, str) or not model:
             raise _BadRequest(400, "the request must be a JSON object with a model")
         provider, upstream = route(model)
         fields["model"] = upstream

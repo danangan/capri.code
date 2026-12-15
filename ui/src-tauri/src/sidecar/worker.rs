@@ -1,7 +1,7 @@
 //! Runs the worker, and the cleanup worker that deletes unused sandbox VMs, as launchd
 //! agents. Each outlives a crash of the app and launchd restarts it if it stops. The app
 //! installs or updates them when it opens, and removes them when it quits. In development,
-//! they run the checkout with `go run`.
+//! they run the checkout with `uv run`.
 
 use std::{
     env,
@@ -93,10 +93,10 @@ pub(crate) fn start_agent(
 
     let (program, args, working_dir) = if tauri::is_dev() {
         let backend =
-            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go")).canonicalize()?;
-        let mut args = vec!["run", "./cmd/capri"];
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend")).canonicalize()?;
+        let mut args = utils::DEV_BACKEND_ARGS.to_vec();
         args.extend(command);
-        (find_in_path("go")?, args, backend)
+        (find_in_path("uv")?, args, backend)
     } else {
         let config_dir = app.path().app_config_dir()?;
         fs::create_dir_all(&config_dir)?;
@@ -198,11 +198,11 @@ pub(crate) fn is_current(app: &AppHandle, name: &str) -> Result<bool, Box<dyn Er
 }
 
 /// Removes it, and waits for it to stop. Its SIGTERM handler saves the run in progress as
-/// interrupted and stops it. The next worker deletes its VM and continues it.
+/// interrupted and stops it. The next worker stops its VM and continues it.
 pub(crate) fn kill(label: &str) -> Result<(), Box<dyn Error>> {
     let pid = job_pid(label);
     // Resolve the group before launchd removes the job and stops its leader: in
-    // development that's `go run`, and the backend it builds is the process to signal.
+    // development that's `uv run`, and the backend it starts is the process to signal.
     let target = pid.map(utils::process_target);
     // Removing the job first stops launchd from starting it again
     let uninstalled = LaunchdServiceManager::user().uninstall(ServiceUninstallCtx {
@@ -258,11 +258,12 @@ fn environment(app: &AppHandle) -> Result<Dictionary, Box<dyn Error>> {
     // launchd's PATH doesn't have Homebrew, which has limactl
     let base = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin";
     let path = match env::var("PATH") {
-        // Also finds go and the tools a developer has
+        // Also finds uv and the tools a developer has
         Ok(path) if tauri::is_dev() => format!("{path}:{base}"),
         _ => base.into(),
     };
     env.insert("PATH".into(), path.into());
+    env.insert("PYTHONUNBUFFERED".into(), "1".into());
     env.insert("CAPRI_DATA_DIR".into(), path_value(&utils::data_dir(app)?));
     // A source build has no version, whatever a packaging build left in binaries/VERSION
     if !tauri::is_dev() {

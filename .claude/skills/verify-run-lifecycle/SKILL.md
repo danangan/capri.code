@@ -1,6 +1,6 @@
 ---
 name: verify-run-lifecycle
-description: Model-checks how Capri's task runs start, continue, get cancelled and end, between the worker and the API, with TLA+ and TLC. Use it whenever a change touches backend-go/pkg/tasks/service.go, task_store.go or run_store.go, the worker loop in backend-go/pkg/worker/worker.go, the runs table or its runs_unfinished index in backend-go/pkg/db/schema.go, or the API's task cancel, retry, delete or disable routes, even for a small change to a SQL condition or the order of two store calls. Also use it to check whether a fix for one of its findings works.
+description: Model-checks how Capri's task runs start, continue, get cancelled and end, between the worker and the API, with TLA+ and TLC. Use it whenever a change touches backend/src/capri/core/tasks/service.py, task_store.py, run_store.py or the task status in db_models.py, the worker loop in backend/src/capri/core/worker/worker.py, the runs table or its runs_unfinished index in backend/src/capri/core/db/schema.py, or the API's task cancel, retry, delete or disable routes, even for a small change to a SQL condition or the order of two store calls. Also use it to check whether a fix for one of its findings works.
 ---
 
 # Verify the run lifecycle
@@ -21,11 +21,11 @@ The worker and the API are separate processes that change the same task and run 
 
 All three properties fail on the code as of the sync commit. Each was replayed against the real store functions.
 
-1. **A deleted task can still be running** (`OwnedTasksExist`). The worker's `TaskStore.MarkStarted` clears `queued`, and its `RunStore.CreateRun` follows in a separate statement. A one-time task with no runs reads `cancelled` in between, so **Retry** is accepted and sets `queued` again. Once `CreateRun` inserts the run, `statusExpr` says `pending` because `queued` is set. `DeleteTask` only refuses unfinished statuses, so it deletes the task and its run, while the worker carries on with the agent.
-2. **A pending run can vanish** (`RequestNotLost`). The worker is killed (SIGKILL, crash, power loss) after `MarkStarted` and before `CreateRun`. `queued` is cleared and there's no run, so `RecoverRuns` and `StartNextRun` find nothing to do. The same window also makes the next start fail: after finding 1's Retry, `MarkStarted` takes the task again, `CreateRun` hits `runs_unfinished`, and the Retry is lost.
-3. **A cancelled waiting run hangs** (`UnfinishedRunsHaveAnOwner`). After a restart, interrupted runs wait for a free slot, so more of them than **Tasks at once** allows can wait, for example after lowering the setting. Cancelling one makes it `cancelling`. `resumeNextRun` only resumes `interrupted` runs, and only `RecoverRuns` at the next worker start ends `cancelling` ones.
+1. **A deleted task can still be running** (`OwnedTasksExist`). The worker's `TaskStore.mark_started` clears `queued`, and its `RunStore.create_run` follows in a separate statement. A one-time task with no runs reads `cancelled` in between, so **Retry** is accepted and sets `queued` again. Once `create_run` inserts the run, `Task.status` says `pending` because `queued` is set. `delete_task` only refuses unfinished statuses, so it deletes the task and its run, while the worker carries on with the agent.
+2. **A pending run can vanish** (`RequestNotLost`). The worker is killed (SIGKILL, crash, power loss) after `mark_started` and before `create_run`. `queued` is cleared and there's no run, so `recover_runs` and `start_next_run` find nothing to do. The same window also makes the next start fail: after finding 1's Retry, `mark_started` takes the task again, `create_run` hits `runs_unfinished`, and the Retry is lost.
+3. **A cancelled waiting run hangs** (`UnfinishedRunsHaveAnOwner`). After a restart, interrupted runs wait for a free slot, so more of them than **Tasks at once** allows can wait, for example after lowering the setting. Cancelling one makes it `cancelling`. `_resume_next_run` only resumes `interrupted` runs, and only `recover_runs` at the next worker start ends `cancelling` ones.
 
-Both windows in findings 1 and 2 last as long as one SQLite statement, so they're rare; finding 3 needs a lowered limit or a cancel in the moment after a start. The variants `fix_atomic_start` (MarkStarted and CreateRun in one transaction) and `fix_cancel_ends_waiting` (`CancelTask` ends an interrupted run at once, since no worker is doing it) make them pass in the model. Nobody has changed the code yet.
+Both windows in findings 1 and 2 last as long as one SQLite statement, so they're rare; finding 3 needs a lowered limit or a cancel in the moment after a start. The variants `fix_atomic_start` (`mark_started` and `create_run` in one transaction) and `fix_cancel_ends_waiting` (`cancel_task` ends an interrupted run at once, since no worker is doing it) make them pass in the model. Nobody has changed the code yet.
 
 ## Does a change touch this?
 
@@ -33,17 +33,17 @@ Yes if it changes any of these, including SQL conditions, the order of calls, or
 
 | Code | Model |
 | --- | --- |
-| `TaskService.StartNextRun`, `resumeNextRun`, `startRun` | `WorkerResumesRun`, `WorkerMarksStarted`, `WorkerCreatesRun`, `WorkerChecksTask` |
-| `TaskService.FinishRun`, `InterruptRun`, `RecoverRuns` | `Finish`, `WorkerTerminated`, `WorkerStarts` |
-| `TaskStore.MarkStarted`, `CancelTask`, `RetryTask`, `DeleteTask`, `SetDisabled`, `statusExpr`, `startableExpr` | `WorkerMarksStarted`, `UserCancels`, `UserRetries`, `UserDeletes`, `UserTogglesDisabled`, `Status` |
-| `RunStore.CreateRun`, `UpdateRun`, `InterruptRun`, `ResumeRun` | `WorkerCreatesRun`, `Finish`, `WorkerTerminated`, `WorkerResumesRun` |
-| `Worker.Start`, `runTasks`, `doRun`, `terminate`, `Stop`, `recoverRuns`, `MaxConcurrentRuns`, `Config.MaxInterruptions` | `RunEnds`, `RunSeesCancel`, `RunAbandoned`, `WorkerTerminated`, `WorkerStopped`, `WorkerExits`, `WorkerStarts`, `HasSlot` |
-| `runs_unfinished` in `pkg/db/schema.go` | the `run[t] \in Unfinished` branch of `WorkerCreatesRun` |
+| `TaskService.start_next_run`, `_resume_next_run`, `_start_run` | `WorkerResumesRun`, `WorkerMarksStarted`, `WorkerCreatesRun`, `WorkerChecksTask` |
+| `TaskService.finish_run`, `interrupt_run`, `recover_runs` | `Finish`, `WorkerTerminated`, `WorkerStarts` |
+| `TaskStore.mark_started`, `cancel_task`, `retry_task`, `delete_task`, `set_disabled`, `Task.status`, `list_startable_tasks` | `WorkerMarksStarted`, `UserCancels`, `UserRetries`, `UserDeletes`, `UserTogglesDisabled`, `Status` |
+| `RunStore.create_run`, `update_run`, `interrupt_run`, `resume_run` | `WorkerCreatesRun`, `Finish`, `WorkerTerminated`, `WorkerResumesRun` |
+| `Worker.start`, `_run_tasks`, `_do_run`, `_terminate`, `stop`, `_recover_runs`, `max_concurrent_runs`, `Config.max_interruptions` | `RunEnds`, `RunSeesCancel`, `RunAbandoned`, `WorkerTerminated`, `WorkerStopped`, `WorkerExits`, `WorkerStarts`, `HasSlot` |
+| `runs_unfinished` in `db/schema.py` | the `run[t] \in Unfinished` branch of `WorkerCreatesRun` |
 
 To see what changed since the model was last confirmed:
 
 ```sh
-git diff <sync commit> -- backend-go/pkg/tasks/service.go backend-go/pkg/tasks/task_store.go backend-go/pkg/tasks/run_store.go backend-go/pkg/worker/worker.go backend-go/pkg/db/schema.go
+git diff <sync commit> -- backend/src/capri/core/tasks/service.py backend/src/capri/core/tasks/task_store.py backend/src/capri/core/tasks/run_store.py backend/src/capri/core/tasks/db_models.py backend/src/capri/core/worker/worker.py backend/src/capri/core/db/schema.py
 ```
 
 Changes to logs, history, token usage, run context tools or the agent itself don't touch it.
@@ -63,7 +63,7 @@ The cases are the code (`finding` for each known finding), the two fixes (`pass`
 1. Read the diff, and update each model action whose code changed, so the model says what the code now does. Keep one action per store call or transaction; if the change merges two calls into one transaction, merge their actions.
 2. Run the check.
 3. For every `UNEXPECTED` line, get the counterexample with `scripts/check.sh --trace <Property>` (the code with no switches). Read it with `/statechart`, which shows a violation as its shortest path in plain words.
-4. Replay that path against the real functions, one store call per step, in a throwaway Go test in `backend-go/pkg/tasks` that uses `NewTaskStore` and `NewRunStore` on a temp database. Then delete the test.
+4. Replay that path against the real functions, one store call per step, in a throwaway pytest test in `backend/tests/tasks` that uses `TaskStore` and `RunStore` on a temp database. Then delete the test.
    - It happens in the code: it's a bug. Report it with the steps in the code's words, and don't weaken the property or the model to make it pass.
    - It doesn't: the model is wrong. Fix the action that differs from the code, and say what you fixed.
 5. If the change fixes a finding, make the code case expect `pass`, delete the finding above, and keep its fix switch only if a broken variant still uses it.
@@ -75,19 +75,19 @@ Checked: every interleaving of the actions above for one one-time and one schedu
 
 The model leaves out, or simplifies:
 
-- `RecoverRuns` is one step. In the code the API can act between its statements, which is another way into finding 3.
-- `resumeNextRun` resumes any interrupted run, not the oldest first.
-- New runs only start while the worker is up. The code can start one just after a SIGTERM, before `runTasks` sees it.
-- A run that times out after a SIGTERM, editing a task (`UpdateTask`), and changes of schedule.
+- `recover_runs` is one step. In the code the API can act between its statements, which is another way into finding 3.
+- `_resume_next_run` resumes any interrupted run, not the oldest first.
+- New runs only start while the worker is up. The code can start one just after a SIGTERM, before `_run_tasks` sees it.
+- A run that times out after a SIGTERM, editing a task (`update_task`), and changes of schedule.
 - Sandbox VMs, logs, history and token usage, and chats.
-- One worker process at a time, as `ProcessLock` ensures.
+- One worker process at a time, as `process_lock` ensures.
 
 ## Coverage record
 
 | Property | Covers |
 | --- | --- |
-| `OwnedTasksExist` | `startRun`, `TaskStore.MarkStarted`, `RetryTask`, `DeleteTask`, `statusExpr`, `RunStore.CreateRun`, `resumeNextRun` |
-| `RequestNotLost` | `TaskStore.MarkStarted`, `startableExpr`, `RunStore.CreateRun`, `runs_unfinished`, `CancelTask`, `SetDisabled`, `RecoverRuns` |
-| `UnfinishedRunsHaveAnOwner` | `resumeNextRun`, `CancelTask`, `RecoverRuns`, `Worker.terminate`, `doRun`, `MaxConcurrentRuns` |
+| `OwnedTasksExist` | `_start_run`, `TaskStore.mark_started`, `retry_task`, `delete_task`, `Task.status`, `RunStore.create_run`, `_resume_next_run` |
+| `RequestNotLost` | `TaskStore.mark_started`, `list_startable_tasks`, `RunStore.create_run`, `runs_unfinished`, `cancel_task`, `set_disabled`, `recover_runs` |
+| `UnfinishedRunsHaveAnOwner` | `_resume_next_run`, `cancel_task`, `recover_runs`, `Worker._terminate`, `_do_run`, `max_concurrent_runs` |
 
 Sync commit: `3ae5645`. The model was last confirmed to describe the code at this commit. Move it forward only after you've confirmed that the model describes the code at the new commit.

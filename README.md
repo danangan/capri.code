@@ -45,7 +45,7 @@ Your chats, tasks, settings and tokens live in an encrypted database on your Mac
 - [docs/lifecycle.md](docs/lifecycle.md) — the states chats, tasks and their sandbox VMs move through
 - [docs/adr](docs/adr) — architecture decision records
 - [ui/README.md](ui/README.md) — the desktop app
-- [backend-go/README.md](backend-go/README.md) — the API, LLM gateway, worker and evals
+- [backend/README.md](backend/README.md) — the API, LLM gateway, worker and evals
 - [build/README.md](build/README.md) — packaging, signing and releases
 
 ## License

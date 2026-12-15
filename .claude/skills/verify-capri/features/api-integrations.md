@@ -34,6 +34,6 @@ Steps:
 
 ## Gotchas
 
-- The stub never calls `authenticated_curl`, since it needs the sandbox. `TestBuildURL` and `TestBuildCommandRejectsBadRequests` in `backend-go/pkg/agent/tools/tools_test.go` cover its refused URLs and requests. Report it as not verified live.
+- The stub never calls `authenticated_curl`, since it needs the sandbox. `test_urls_are_under_the_base_url`, `test_other_urls_are_refused` and `test_bad_requests_are_refused` in `backend/tests/api_integration/test_api_integration.py` cover its refused URLs and requests. Report it as not verified live.
 - The confirmation's `Delete` button has the same name as the button that opens it. Wait for the question before choosing it.
 - Each `Save` button is named after its card, so the form's is `Save New API integration`.

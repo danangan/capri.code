@@ -1,16 +1,16 @@
 ---------------------------- MODULE RunLifecycle ----------------------------
 (***************************************************************************)
-(* How a task's runs start, continue and end, between the worker process  *)
-(* (backend-go/pkg/worker/worker.go) and the API (backend-go/pkg/api/     *)
-(* router/tasks.go), which share the SQLite database through              *)
-(* backend-go/pkg/tasks. Each action is one database statement or         *)
-(* transaction in the code, named in its comment, so the API can act      *)
-(* between any two of the worker's.                                       *)
+(* How a task's runs start, continue and end, between the worker process   *)
+(* (backend/src/capri/core/worker/worker.py) and the API                   *)
+(* (core/api/router/tasks.py), which share the SQLite database through     *)
+(* core/tasks. Each action is one database statement or transaction in     *)
+(* the code, named in its comment, so the API can act between any two of   *)
+(* the worker's.                                                           *)
 (*                                                                         *)
-(* A task's status is computed as in statusExpr (task_store.go): pending  *)
-(* if queued, otherwise its latest run's status. Only the latest run      *)
-(* matters to it, and runs_unfinished (pkg/db/schema.go) allows one       *)
-(* unfinished run per task, so the model keeps the latest run's status.   *)
+(* A task's status is computed as in Task.status (db_models.py): pending   *)
+(* if queued, otherwise its latest run's status. Only the latest run       *)
+(* matters to it, and runs_unfinished (db/schema.py) allows one            *)
+(* unfinished run per task, so the model keeps the latest run's status.    *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -18,7 +18,7 @@ CONSTANTS
     OneTime,          \* tasks without a schedule
     Scheduled,        \* tasks with one
     Limits,           \* values of Settings -> General -> Tasks at once
-    MaxInterruptions, \* Config.MaxInterruptions (6 by default; 0 disables it)
+    MaxInterruptions, \* Config.max_interruptions (6 by default; 0 disables it)
     MaxStarts,        \* model bound: runs started per task
     Switches          \* {} is the code. Others are broken or fixed variants.
 
@@ -35,9 +35,9 @@ VARIABLES
     starts,        \* runs created for the task (model bound only)
     requested,     \* history: a queued run nobody has started or withdrawn
     worker,        \* "up", "stopping" or "down"
-    owned,         \* runs a doRun goroutine is doing: Worker.current
-    ctxCancelled,  \* owned runs whose context terminate() cancelled
-    pc,            \* where StartNextRun is: "idle", "marked" or "created"
+    owned,         \* runs a _do_run thread is doing: Worker._track
+    ctxCancelled,  \* owned runs _terminate() interrupted, then killed
+    pc,            \* where start_next_run is: "idle", "marked" or "created"
     pcTask,        \* the task it's starting
     limit          \* the current Tasks at once
 
@@ -54,7 +54,7 @@ HasSlot == Cardinality(owned) < limit
 
 Init ==
     /\ exists = [t \in Tasks |-> TRUE]
-    \* CreateTask queues a one-time task
+    \* create_task queues a one-time task
     /\ queued = [t \in Tasks |-> t \in OneTime]
     /\ disabled = [t \in Tasks |-> FALSE]
     /\ due = [t \in Tasks |-> FALSE]
@@ -71,17 +71,17 @@ Init ==
 
 (* ---------------------------- Worker ---------------------------------- *)
 
-\* FinishRun: RunStore.UpdateRun only ends an unfinished run, then
-\* TaskStore.Reschedule skips times that passed during it
+\* finish_run: RunStore.update_run only ends an unfinished run, then
+\* TaskStore.reschedule skips times that passed during it
 Finish(t, status) ==
     /\ IF run[t] \in Unfinished
          THEN /\ run' = [run EXCEPT ![t] = status]
               /\ due' = [due EXCEPT ![t] = FALSE]
          ELSE UNCHANGED <<run, due>>
 
-\* runTasks -> StartNextRun -> resumeNextRun: RunStore.ResumeRun, then
-\* TaskStore.GetTask. A deleted task's run fails ("The task was deleted").
-\* Otherwise runTasks tracks it.
+\* _run_tasks -> start_next_run -> _resume_next_run: RunStore.resume_run, then
+\* TaskStore.get_task. A deleted task's run fails ("The task was deleted").
+\* Otherwise _run_tasks tracks it.
 WorkerResumesRun(t) ==
     /\ worker = "up" /\ pc = "idle" /\ HasSlot
     /\ run[t] = "interrupted"
@@ -94,19 +94,19 @@ WorkerResumesRun(t) ==
     /\ UNCHANGED <<exists, queued, disabled, interruptions, starts,
                    requested, worker, ctxCancelled, pc, pcTask, limit>>
 
-\* StartNextRun -> startRun -> TaskStore.MarkStarted: one transaction that
-\* clears queued and reschedules. resumeNextRun found no interrupted run.
+\* start_next_run -> _start_run -> TaskStore.mark_started: one transaction that
+\* clears queued and reschedules. _resume_next_run found no interrupted run.
 WorkerMarksStarted(t) ==
     /\ worker = "up" /\ pc = "idle" /\ HasSlot
     /\ \A u \in Tasks : run[u] # "interrupted"
     /\ exists[t] /\ ~disabled[t]
-    /\ queued[t] \/ (due[t] /\ Status(t) \notin Unfinished)   \* startableExpr
+    /\ queued[t] \/ (due[t] /\ Status(t) \notin Unfinished)   \* list_startable_tasks
     /\ starts[t] < MaxStarts
     /\ queued' = [queued EXCEPT ![t] = FALSE]
     /\ due' = [due EXCEPT ![t] = FALSE]
     /\ pcTask' = t
     /\ IF "fix_atomic_start" \in Switches
-         \* Variant: MarkStarted and CreateRun in one transaction
+         \* Variant: mark_started and create_run in one transaction
          THEN /\ run[t] \notin Unfinished
               /\ run' = [run EXCEPT ![t] = "running"]
               /\ interruptions' = [interruptions EXCEPT ![t] = 0]
@@ -117,14 +117,14 @@ WorkerMarksStarted(t) ==
               /\ UNCHANGED <<run, interruptions, starts, requested>>
     /\ UNCHANGED <<exists, disabled, worker, owned, ctxCancelled, limit>>
 
-\* startRun -> RunStore.CreateRun. runs has no foreign key, so it also
-\* succeeds for a task the API deleted since MarkStarted.
-\* runTasks finishes a StartNextRun it began even after a signal.
+\* _start_run -> RunStore.create_run. runs has no foreign key, so it also
+\* succeeds for a task the API deleted since mark_started.
+\* _run_tasks finishes a start_next_run it began even after a signal.
 WorkerCreatesRun ==
     /\ pc = "marked" /\ worker \in {"up", "stopping"}
     /\ LET t == pcTask IN
        IF run[t] \in Unfinished
-         \* runs_unfinished rejects it, and StartNextRun returns the error
+         \* runs_unfinished rejects it, and start_next_run returns the error
          THEN /\ pc' = "idle"
               /\ UNCHANGED <<run, interruptions, starts, requested>>
          ELSE /\ run' = [run EXCEPT ![t] = "running"]
@@ -135,8 +135,8 @@ WorkerCreatesRun ==
     /\ UNCHANGED <<exists, queued, disabled, due, worker, owned, ctxCancelled,
                    pcTask, limit>>
 
-\* startRun -> TaskStore.GetTask: a deleted task's run is deleted
-\* (RunStore.DeleteRun). Otherwise runTasks tracks it and starts doRun.
+\* _start_run -> TaskStore.get_task: a deleted task's run is deleted
+\* (RunStore.delete_run). Otherwise _run_tasks tracks it and starts _do_run.
 WorkerChecksTask ==
     /\ pc = "created" /\ worker \in {"up", "stopping"}
     /\ LET t == pcTask IN
@@ -149,7 +149,7 @@ WorkerChecksTask ==
     /\ UNCHANGED <<exists, queued, disabled, due, interruptions, starts,
                    requested, worker, ctxCancelled, pcTask, limit>>
 
-\* doRun ends: the agent returned, failed or timed out
+\* _do_run ends: the agent returned, failed or timed out
 RunEnds(t) ==
     /\ t \in owned /\ t \notin ctxCancelled
     /\ \E status \in {"success", "failed"} : Finish(t, status)
@@ -157,7 +157,7 @@ RunEnds(t) ==
     /\ UNCHANGED <<exists, queued, disabled, interruptions, starts, requested,
                    worker, ctxCancelled, pc, pcTask, limit>>
 
-\* doRun's isStopping sees RunStore.IsCancelling
+\* _do_run's is_stopping sees RunStore.is_cancelling
 RunSeesCancel(t) ==
     /\ t \in owned /\ run[t] = "cancelling"
     /\ Finish(t, "cancelled")
@@ -166,7 +166,7 @@ RunSeesCancel(t) ==
     /\ UNCHANGED <<exists, queued, disabled, interruptions, starts, requested,
                    worker, pc, pcTask, limit>>
 
-\* doRun returns without FinishRun once terminate() cancelled its context
+\* _do_run never reaches finish_run once _terminate() killed the process
 RunAbandoned(t) ==
     /\ t \in owned /\ t \in ctxCancelled
     /\ owned' = owned \ {t}
@@ -174,7 +174,7 @@ RunAbandoned(t) ==
     /\ UNCHANGED <<exists, queued, disabled, due, run, interruptions, starts,
                    requested, worker, pc, pcTask, limit>>
 
-\* SIGTERM: terminate() interrupts the tracked runs (TaskService.InterruptRun)
+\* SIGTERM: _terminate() interrupts the tracked runs (TaskService.interrupt_run)
 \* and cancels their contexts
 WorkerTerminated ==
     /\ worker = "up"
@@ -188,14 +188,14 @@ WorkerTerminated ==
     /\ UNCHANGED <<exists, queued, disabled, due, starts, requested, owned,
                    pc, pcTask, limit>>
 
-\* SIGINT or Stop(): the runs in progress finish
+\* SIGINT or stop(): the runs in progress finish
 WorkerStopped ==
     /\ worker = "up"
     /\ worker' = "stopping"
     /\ UNCHANGED <<exists, queued, disabled, due, run, interruptions, starts,
                    requested, owned, ctxCancelled, pc, pcTask, limit>>
 
-\* runTasks returns once the runs in progress have
+\* _run_tasks returns once the runs in progress have
 WorkerExits ==
     /\ worker = "stopping" /\ owned = {} /\ pc = "idle"
     /\ worker' = "down"
@@ -212,7 +212,7 @@ WorkerKilled ==
     /\ UNCHANGED <<exists, queued, disabled, due, run, interruptions, starts,
                    requested, pcTask, limit>>
 
-\* Worker.Start -> recoverRuns -> TaskService.RecoverRuns: cancelling runs
+\* Worker.start -> _recover_runs -> TaskService.recover_runs: cancelling runs
 \* end, running ones are interrupted, then any interrupted at least
 \* MaxInterruptions times fail; 0 disables the limit. Modeled as one step.
 WorkerStarts ==
@@ -240,7 +240,7 @@ WorkerStarts ==
 
 (* ------------------------------ API ----------------------------------- *)
 
-\* TaskStore.CancelTask: unqueue a pending task, or mark its unfinished run
+\* TaskStore.cancel_task: unqueue a pending task, or mark its unfinished run
 \* cancelling for the worker to end
 UserCancels(t) ==
     /\ exists[t]
@@ -258,7 +258,7 @@ UserCancels(t) ==
     /\ UNCHANGED <<exists, disabled, interruptions, starts, worker, owned,
                    ctxCancelled, pc, pcTask, limit>>
 
-\* TaskStore.RetryTask
+\* TaskStore.retry_task
 UserRetries(t) ==
     /\ exists[t] /\ ~disabled[t]
     /\ Status(t) \notin {"pending"} \cup Unfinished
@@ -268,7 +268,7 @@ UserRetries(t) ==
     /\ UNCHANGED <<exists, disabled, due, run, interruptions, starts, worker,
                    owned, ctxCancelled, pc, pcTask, limit>>
 
-\* TaskStore.DeleteTask: refused while its latest run is unfinished
+\* TaskStore.delete_task: refused while its latest run is unfinished
 UserDeletes(t) ==
     /\ exists[t]
     /\ Status(t) \notin Unfinished \/ "delete_ignores_runs" \in Switches
@@ -280,7 +280,7 @@ UserDeletes(t) ==
     /\ UNCHANGED <<disabled, interruptions, starts, worker, owned, ctxCancelled,
                    pc, pcTask, limit>>
 
-\* TaskStore.SetDisabled: disabling also unqueues, and both reschedule
+\* TaskStore.set_disabled: disabling also unqueues, and both reschedule
 UserTogglesDisabled(t) ==
     /\ t \in Scheduled /\ exists[t]
     /\ disabled' = [disabled EXCEPT ![t] = ~@]

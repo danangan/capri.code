@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware
-from langchain.messages import AIMessage, ToolMessage
+from langchain.messages import AIMessage, ToolCall, ToolMessage
 from langgraph.errors import GraphBubbleUp
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
@@ -21,7 +21,7 @@ INVALID_CALLS = "capri_invalid_tool_calls"
 """additional_kwargs of a model's message: the errors of its calls whose arguments
 weren't valid JSON, by call ID."""
 
-Confirm = Callable[[dict], bool]
+Confirm = Callable[[ToolCall], bool]
 """Asks the user whether a tool call can go ahead."""
 
 

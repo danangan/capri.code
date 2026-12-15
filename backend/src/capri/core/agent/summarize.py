@@ -3,6 +3,7 @@ as backend-go does."""
 
 import json
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware
@@ -51,7 +52,7 @@ def _reasoning(message: BaseMessage) -> str:
     return str(message.additional_kwargs.get("reasoning") or "")
 
 
-def _args(call: dict) -> str:
+def _args(call: Mapping[str, Any]) -> str:
     return json.dumps(call["args"], separators=(",", ":"))
 
 

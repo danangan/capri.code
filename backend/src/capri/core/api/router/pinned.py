@@ -9,7 +9,7 @@ from .common import ValidationFailed
 
 
 class PinnedStore(Protocol):
-    def set_pinned_at(self, id: str, pinned_at: str) -> None: ...
+    def set_pinned_at(self, id: str, pinned_at: str, /) -> None: ...
 
 
 class PinnedItem(BaseModel):

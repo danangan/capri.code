@@ -44,7 +44,7 @@ class AgentSecretService:
         """The saved secrets for the agent's list_secrets, without their values."""
         names = {secret.name for secret in self.environment()}
         return [
-            SecretMeta(row.name, row.description, row.name in names)
+            SecretMeta(row["name"], row["description"], row["name"] in names)
             for row in self.list_secrets()
         ]
 
