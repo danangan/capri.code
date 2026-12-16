@@ -4,18 +4,17 @@ import (
 	"net/http"
 
 	"github.com/danangan/capri/backend-go/pkg/git"
+	"github.com/gin-gonic/gin"
 )
 
-// CreateRepositoryRouter lists the GitHub repositories the token can use.
-func CreateRepositoryRouter(gitClient *git.GitHubHelper) *Router {
-	r := New()
-	r.Handle(http.MethodGet, "/repos", func(w http.ResponseWriter, request *http.Request, params Params) {
+// AddRepositoryRoutes lists the GitHub repositories the token can use.
+func AddRepositoryRoutes(r gin.IRoutes, gitClient *git.GitHubHelper) {
+	r.GET("/repos", func(c *gin.Context) {
 		repos, err := gitClient.ListRepositories()
 		if err != nil {
-			WriteError(w, http.StatusBadGateway, "Could not list repositories: "+err.Error())
+			WriteError(c, http.StatusBadGateway, "Could not list repositories: "+err.Error())
 			return
 		}
-		WriteJSON(w, http.StatusOK, repos)
+		WriteJSON(c, http.StatusOK, repos)
 	})
-	return r
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/danangan/capri/backend-go/pkg/api/router"
+	"github.com/gin-gonic/gin"
 )
 
 // The API's password. The desktop app creates a new one each time it starts, and gives
@@ -27,18 +28,16 @@ func TakeToken() (string, error) {
 }
 
 // BearerTokenCheck rejects requests without the API token.
-func BearerTokenCheck(token string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func BearerTokenCheck(token string) gin.HandlerFunc {
+	return func(c *gin.Context) {
 		sent := ""
-		if header := r.Header.Get("Authorization"); header != "" {
+		if header := c.GetHeader("Authorization"); header != "" {
 			sent = strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 		}
 		// Takes the same time wherever they differ
 		if !hmac.Equal([]byte(sent), []byte(token)) {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			router.WriteError(w, http.StatusUnauthorized, "Missing or wrong API token")
-			return
+			c.Header("WWW-Authenticate", "Bearer")
+			router.WriteError(c, http.StatusUnauthorized, "Missing or wrong API token")
 		}
-		next.ServeHTTP(w, r)
-	})
+	}
 }

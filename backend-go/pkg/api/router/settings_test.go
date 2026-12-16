@@ -10,19 +10,20 @@ import (
 	"testing"
 
 	"github.com/danangan/capri/backend-go/pkg/settings"
+	"github.com/gin-gonic/gin"
 )
 
-func settingsRouter(t *testing.T) (*Router, *settings.UserConfigStore) {
+func settingsRouter(t *testing.T) (*gin.Engine, *settings.UserConfigStore) {
 	t.Helper()
 	store, err := settings.OpenUserConfigStore(filepath.Join(t.TempDir(), "settings.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	service := settings.NewSettingsService(store)
-	return CreateConfigRouter(service), store
+	return serve(func(r gin.IRoutes) { AddConfigRoutes(r, service) }), store
 }
 
-func putJSON(t *testing.T, r *Router, path string, body string) *httptest.ResponseRecorder {
+func putJSON(t *testing.T, r *gin.Engine, path string, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPut, path, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")

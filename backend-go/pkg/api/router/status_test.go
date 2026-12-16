@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"github.com/gin-gonic/gin"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,7 +10,7 @@ import (
 
 func TestStatusReportsNothingRunningWithoutServices(t *testing.T) {
 	rec := httptest.NewRecorder()
-	CreateStatusRouter(nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/status", nil))
+	serve(func(r gin.IRoutes) { AddStatusRoutes(r, nil, nil) }).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/status", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
