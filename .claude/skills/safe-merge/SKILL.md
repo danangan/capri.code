@@ -34,7 +34,7 @@ If there's nothing between `origin/main` and the branch, stop: there's nothing t
 
 The local checks replace waiting for CI, so run everything CI would run on the change, on the rebased commit:
 
-- **Tests, type checks, linters and format checks** for every part the branch touches. Take the commands from the CI workflows (`.github/workflows/`), the READMEs and the project skills, and run them as CI does. In this repository that's, in `backend-go/`: `gofmt -l .` (must print nothing), `go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags evals ./...`, `go vet -tags evals ./...` and `go test ./...`; and in `ui/`: `pnpm run lint`, `pnpm exec tsc -b`, `pnpm test`, and `pnpm run landing:build` when the landing page changed.
+- **Tests, type checks, linters and format checks** for every part the branch touches. Take the commands from the CI workflows (`.github/workflows/`), the READMEs and the project skills, and run them as CI does. In this repository that's, in `backend/`: `uv run ruff check`, `uv run ruff format --check`, `uv run ty check src --baseline .ty.baseline.json` and `uv run pytest -q`; and in `ui/`: `pnpm run lint`, `pnpm exec tsc -b`, `pnpm test`, and `pnpm run landing:build` when the landing page changed.
 - **For a change people can see**, the project's way of driving the app, such as a verification skill.
 
 Results from earlier in the work count only if nothing has changed since, including the rebase.

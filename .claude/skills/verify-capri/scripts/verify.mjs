@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { control, fingerprint, GO, GO_SOURCE, REPO, runPaths, SKILL } from './common.mjs'
+import { BACKEND, control, fingerprint, PYTHON, REPO, runPaths, SKILL } from './common.mjs'
 
 const USAGE = `usage: verify [--run <name>] <command>
 
@@ -100,9 +100,9 @@ async function up() {
     if (!existsSync(file)) throw new Error(`Missing ${file}. From the repo root, run: ${fix}`)
   }
   try {
-    execFileSync(GO, ['version'], { stdio: 'ignore' })
+    execFileSync('uv', ['--version'], { stdio: 'ignore' })
   } catch {
-    throw new Error('Missing Go. Install it from https://go.dev/dl/')
+    throw new Error('Missing uv. Install it from https://docs.astral.sh/uv/')
   }
   try {
     mkdirSync(paths.dir, { mode: 0o700 })
@@ -114,14 +114,11 @@ async function up() {
   writeFileSync(path.join(paths.dir, 'empty.env'), '')
   const artifacts = path.join(SKILL, 'artifacts', `${run}-${new Date().toISOString().replace(/[:.]/g, '-')}`)
   mkdirSync(artifacts, { recursive: true })
-  // Built once, so restarts and doctor use the same binary the run started with
   try {
-    for (const [output, pkg] of [[paths.goBin, './cmd/capri'], [paths.dbQuery, './cmd/dbquery']]) {
-      execFileSync(GO, ['build', '-trimpath', '-o', output, pkg], { cwd: GO_SOURCE, stdio: 'inherit' })
-    }
+    execFileSync('uv', ['sync', '--frozen'], { cwd: BACKEND, stdio: 'inherit' })
   } catch (e) {
     rmSync(paths.dir, { recursive: true, force: true })
-    throw new Error(`Could not build the Go backend: ${e.message}`)
+    throw new Error(`Could not install the backend's dependencies: ${e.message}`)
   }
 
   const log = openSync(path.join(paths.logs, 'supervisor.log'), 'a')
@@ -162,7 +159,7 @@ async function doctor() {
       (role) => status.children[role]?.running,
     ),
     'API port is ours': listener === String(status.children.api?.pid),
-    'backend is the run\'s own build': existsSync(paths.goBin),
+    'backend\'s Python exists': existsSync(PYTHON),
     'source is unchanged since launch': current === status.source,
     'UI responds': (await fetch(status.uiUrl)).ok,
     'API accepts our token': (await request({ Authorization: `Bearer ${token}` })) === 200,
@@ -205,7 +202,7 @@ async function down() {
 
 function db(sql) {
   if (!sql) throw new Error('Enter a query')
-  return execFileSync(paths.dbQuery, [paths.db, sql], { encoding: 'utf8' }).trim()
+  return execFileSync(PYTHON, ['-m', 'capri.dbquery', paths.db, sql], { encoding: 'utf8' }).trim()
 }
 
 async function perform() {

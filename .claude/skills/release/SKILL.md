@@ -48,7 +48,7 @@ Read the diffs of the commits whose subject alone doesn't tell you what they cha
 A release ships everything on main since the last one, and users get whatever they can reach in the app, whether or not it was meant for this release. So every change must be finished, or kept out of their reach. Look for unfinished work:
 
 ```sh
-git diff "$last".."$base" -- backend-go ui/src ui/src-tauri | grep -nE '^\+.*(TODO|FIXME|XXX|HACK|WIP|not implemented|unimplemented|panic\("todo|t\.Skip|\.skip\(|\.only\()' || true
+git diff "$last".."$base" -- backend ui/src ui/src-tauri | grep -nE '^\+.*(TODO|FIXME|XXX|HACK|WIP|not implemented|NotImplementedError|pytest\.mark\.skip|pytest\.skip|\.skip\(|\.only\()' || true
 git log --format='%h %s' "$last".."$base" | grep -iE 'wip|draft|part [0-9]|temp|hack' || true
 ```
 
@@ -128,7 +128,7 @@ Keep the pass and fail counts for the report.
 .claude/skills/release/scripts/bump-version.sh <version>
 ```
 
-The script sets the version in `ui/package.json`, `ui/src-tauri/Cargo.toml` and `Cargo.lock`. It prints the changed files; expect those three. The Go backend has no version of its own: the app passes it as `CAPRI_VERSION`.
+The script sets the version in `ui/package.json`, `ui/src-tauri/Cargo.toml` and `Cargo.lock`. It prints the changed files; expect those three. The backend doesn't use the version in its `pyproject.toml`: the app passes it as `CAPRI_VERSION`, and the packaged sidecar has a `VERSION` file.
 
 ```sh
 git add ui/package.json ui/src-tauri/Cargo.toml ui/src-tauri/Cargo.lock

@@ -1,10 +1,10 @@
 # Capri desktop app
 
-[Tauri](https://v2.tauri.app) app with a React frontend. The Go [backend](../backend-go) has three processes: the API (on `127.0.0.1`, at a free port the app chooses each time it starts), the LLM gateway (also on `127.0.0.1`) and the worker, each restarted if it stops. The API runs with the app, and the gateway and worker as [launchd agents](#sidecars) that keep running after you quit. Only tested on Apple silicon Macs.
+[Tauri](https://v2.tauri.app) app with a React frontend. The Python [backend](../backend) has three processes: the API (on `127.0.0.1`, at a free port the app chooses each time it starts), the LLM gateway (also on `127.0.0.1`) and the worker, each restarted if it stops. The API runs with the app, and the gateway and worker as [launchd agents](#sidecars) that keep running after you quit. Only tested on Apple silicon Macs.
 
 ## Development
 
-Requires Node.js 22.19 or later (`nvm use` picks it from [.nvmrc](../.nvmrc)), [pnpm](https://pnpm.io/installation), [Go](https://go.dev/dl/), [Lima](https://lima-vm.io) (unless the sandbox is off), `backend-go/.env`, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including Rust through rustup.
+Requires Node.js 22.19 or later (`nvm use` picks it from [.nvmrc](../.nvmrc)), [pnpm](https://pnpm.io/installation), [uv](https://docs.astral.sh/uv/), [Lima](https://lima-vm.io) (unless the sandbox is off), `backend/.env`, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including Rust through rustup.
 
 ```sh
 pnpm install
@@ -13,7 +13,7 @@ pnpm run app:dev
 
 [run.sh](../run.sh) does the same, installing packages only if needed.
 
-This runs the backend from source with `go run`. Restart the app to apply backend changes. It keeps its data in `~/.capri-dev` and installs its own worker agent, so it can run next to the built app.
+This runs the backend from source with `uv run`. Restart the app to apply backend changes. It keeps its data in `~/.capri-dev` and installs its own worker agent, so it can run next to the built app.
 
 ## Build
 
@@ -21,7 +21,7 @@ This runs the backend from source with `go run`. Restart the app to apply backen
 pnpm run app:build  # output: src-tauri/target/release/bundle
 ```
 
-This also builds the backend with `go build` ([build-sidecar.sh](scripts/build-sidecar.sh)), for the current platform only.
+This also packages the backend with PyInstaller ([build-sidecar.sh](scripts/build-sidecar.sh)), for the current Mac's architecture only.
 
 To build and package the app as a macOS DMG and PKG, see [build](../build/README.md):
 
@@ -68,7 +68,7 @@ The agent lists (`list_all_skills`) and searches (`find_skills`) them by name an
 
 The **Usage** page in the sidebar adds up the tokens your tasks and chats used, from the `input_tokens` and `output_tokens` the LLM provider reports for each run and each reply. **Total tokens used** is the total so far, and **Per day** is a bar for each UTC day, with the one you point at in a tooltip. Counts are shortened to `k`, `M`, `B` or `T` (`ui/src/lib/tokens.ts`), with one decimal place below 100 and none above, so a billion and a bit reads `1.2B`.
 
-Choose the last **7 days**, **14 days** or **30 days**, and the chart follows. A day with no use is a zero bar rather than a gap, so a quiet day is easy to spot. The page asks the API ([api/router/usage.go](../backend-go/pkg/api/router/usage.go)) every 30 seconds, so a run that ends shows up without a reload. The total covers everything, whatever range you pick.
+Choose the last **7 days**, **14 days** or **30 days**, and the chart follows. A day with no use is a zero bar rather than a gap, so a quiet day is easy to spot. The page asks the API ([api/router/usage.py](../backend/src/capri/core/api/router/usage.py)) every 30 seconds, so a run that ends shows up without a reload. The total covers everything, whatever range you pick.
 
 Switching the range loads it right away, and until its numbers arrive the page keeps the last range's, dimmed, with **Loading the last 14 days…** in place of the subtitle, so you can tell the numbers on screen aren't the ones you asked for. A range that fails to load shows the retry instead.
 
@@ -78,7 +78,7 @@ A task's runs count on the day each run started, not on the day the task was cre
 
 Set up the LLM providers, GitHub token, updates, the quit warning and sandbox on the app's Settings page. Changes apply without a restart, but a running task keeps its current provider and sandbox. The other settings are in `.env`.
 
-**LLM providers** lists the OpenAI-compatible servers the agent can use, each with a name, API URL and API key. Add as many as you like: a model is picked as `provider/model`, such as `anthropic/claude-opus`, and the dropdown groups them under each provider. The key is never shown again, and changing a provider's URL asks for it again, so a saved key can't be sent to another server. The API and worker reach the providers through the LLM gateway, so they never hold a key ([pkg/llm_gateway](../backend-go/pkg/llm_gateway)).
+**LLM providers** lists the OpenAI-compatible servers the agent can use, each with a name, API URL and API key. Add as many as you like: a model is picked as `provider/model`, such as `anthropic/claude-opus`, and the dropdown groups them under each provider. The key is never shown again, and changing a provider's URL asks for it again, so a saved key can't be sent to another server. The API and worker reach the providers through the LLM gateway, so they never hold a key ([pkg/llm_gateway](../backend/src/capri/core/llm_gateway)).
 
 **Quitting** is on by default: closing the window or choosing **Quit** while a task or a chat reply is running asks first, since quitting interrupts it. **Quit** goes ahead, **Cancel** keeps the app open with the work still running, and **Don't show me again** turns the warning off for later quits. Turn **Warn me before quitting** back on to get it again. The app asks the API's `GET /status`, which is `running` while a task run is `running` or `cancelling`, or a chat reply is in flight, and the answer is saved as `quit_warning` in the user config. The dialog is in the UI ([QuitWarning.tsx](src/components/app/QuitWarning.tsx)) because a native one has no checkbox; the shell asks for it, waits for the page to show it, and quits when the page says so ([main.rs](src-tauri/src/main.rs)).
 
@@ -86,7 +86,7 @@ Set up the LLM providers, GitHub token, updates, the quit warning and sandbox on
 
 ### Context windows
 
-Each chat and task uses its model's context window ([context_window.go](../backend-go/pkg/llm/context_window.go)): the one set under **Settings → Agent → Context windows**, else the one the LLM provider reports for the window it runs with, else 200,000 tokens. Overrides are keyed by the full `provider/model` id. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
+Each chat and task uses its model's context window ([context_window.py](../backend/src/capri/core/llm/context_window.py)): the one set under **Settings → Agent → Context windows**, else the one the LLM provider reports for the window it runs with, else 200,000 tokens. Overrides are keyed by the full `provider/model` id. Reported windows are cached for a minute. They come from `max_model_len` (vLLM, SGLang) or `context_length` (OpenRouter) in `/v1/models`, Ollama's `/api/ps`, LM Studio's `loaded_context_length`, and llama.cpp's `/props`. A model's trained maximum isn't used, since a server often runs with less. Ollama and LM Studio only report loaded models.
 
 ### Secrets
 
@@ -94,13 +94,13 @@ These are for other features to use, such as integrations. A secret is saved und
 
 ### API integrations
 
-An API integration lets the agent call an API: its name, description, base URL and a bearer token, which is stored encrypted. The agent calls it with `curl` in the sandbox, and only under its base URL ([api_integration.go](../backend-go/pkg/agent/tools/api_integration.go)). Every integration can be used in every chat and task, from the next task or chat reply.
+An API integration lets the agent call an API: its name, description, base URL and a bearer token, which is stored encrypted. The agent calls it with `curl` in the sandbox, and only under its base URL ([api_integration.py](../backend/src/capri/core/agent/tools/api_integration.py)). Every integration can be used in every chat and task, from the next task or chat reply.
 
 ### Sandbox
 
 Each task's or chat's files are in `~/.capri/sandbox/<id>` (`~/.capri-dev/sandbox/<id>` in development). Deleting a chat deletes its folder and VM. By default, commands run as root in its own Lima VM, where that's the only shared folder, mounted at `/Users/capri/.capri/sandbox/<id>` so the agent doesn't see your macOS username. When the sandbox is off, commands run directly on your computer, starting in that folder. **The folder doesn't limit the agent then:** it can read, change or delete anything you can, including your saved keys. Only turn the sandbox off for repositories and models you trust.
 
-VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend-go/pkg/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
+VMs are clones of a Debian 13 base VM (`capri-base-<hash>`, `capri-dev-base-<hash>` in development) with Python, Go, Node.js, Rust and common build tools. The first sandbox builds it, which takes a few minutes. To change what's installed, edit [base.yaml](../backend/src/capri/core/sandbox/base.yaml). The next sandbox then builds a new base VM and deletes the old one.
 
 With the sandbox off, commands don't get the backend's environment variables, and git doesn't use your git config. Your Bash login files (such as `~/.bash_profile`) still run, so anything they set is available. Task folders aren't deleted, and background processes can keep running after a task.
 
@@ -118,7 +118,7 @@ A task has runs, and each run has its own logs, folder and VM. A run has a page 
 
 A task's instruction is shown in full on its page until it gets long: past six lines or 400 characters it's cut short with an ellipsis, and **Show full instruction** opens it with **Hide full instruction** to close it again ([TaskInstruction.tsx](src/components/task/TaskInstruction.tsx), and the limits in [instruction.ts](src/lib/instruction.ts)). A short instruction has neither button, so the page reads the same as before.
 
-A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see `statusExpr` in [task_store.go](../backend-go/pkg/tasks/task_store.go)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
+A task's status isn't stored. It's the latest run's, unless the task is waiting for a run or was cancelled before its first one (see `Task.status` in [db_models.py](../backend/src/capri/core/tasks/db_models.py)). Folders aren't deleted, so frequent schedules on large repositories can fill the disk.
 
 The worker does as many runs at once as `Settings → General`'s **Tasks at once** says, from 1 to 10, and starts another as soon as one ends. When it's below that, it looks for tasks every minute, and scheduled tasks that are due go before one-time tasks. They don't interrupt a run.
 
@@ -134,11 +134,11 @@ The scheme is in [tauri.conf.json](src-tauri/tauri.conf.json)'s `plugins.deep-li
 
 Each process has a file in [sidecar](src-tauri/src/sidecar/).
 
-- **API:** starts when the app opens, in its own process group. When the app quits, it gets SIGTERM (in development, the whole group, since `go run` doesn't pass it on), and the group gets SIGKILL if it hasn't exited after 10 seconds. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
+- **API:** starts when the app opens, in its own process group. When the app quits, it gets SIGTERM (in development, the whole group, so `uv run`'s child gets it too), and the group gets SIGKILL if it hasn't exited after 10 seconds. If it stops, it's started again, waiting 1, 2, 4 and 8 seconds, and given up after 5 failures in a row.
 - **LLM gateway:** a launchd agent, `com.capri.desktop.llm-gateway` in `~/Library/LaunchAgents` (`com.capri.desktop.llm-gateway-dev` in development), with the worker's lifecycle. It starts first, since the API's replies and the worker's runs go through it, and it writes `llm-gateway.json` before the API reads it. It reuses its previous port and token when it can, so a run in progress reconnects after a restart.
 - **Worker:** a launchd agent, `com.capri.desktop.worker` in `~/Library/LaunchAgents` (`com.capri.desktop.worker-dev` in development), so launchd restarts it if it stops. When the app quits, it removes the agent, which sends the worker SIGTERM, and kills its process group if it hasn't exited after 5 seconds. Scheduled tasks don't run while the app is closed, and a task that was due runs once when it opens. It pauses while the Mac is asleep.
 
-When the app opens, it installs or updates the gateway and worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old gateway and worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `go run` and is reinstalled each time the dev app opens; the built app's worker is left alone.
+When the app opens, it installs or updates the gateway and worker. The built app copies the backend to `~/Library/Application Support/com.capri.desktop/backend/<version>`, so moving or updating the app doesn't affect it. When the version changes, it stops the old gateway and worker at once, interrupting any run or reply, before it upgrades the database. In development, a separate agent runs your checkout with `uv run` and is reinstalled each time the dev app opens; the built app's worker is left alone.
 
 Before deleting the app, remove the worker. Earlier versions also installed an `api` agent:
 
@@ -167,9 +167,9 @@ To run the API without the app, choose a token:
 
 ```sh
 export TOKEN=$(openssl rand -hex 32)
-cd ../backend-go
-go run ./cmd/capri db migrate
-CAPRI_API_TOKEN=$TOKEN go run ./cmd/capri api start
+cd ../backend
+uv run capri db migrate
+CAPRI_API_TOKEN=$TOKEN uv run capri api start
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/tasks
 ```
 
@@ -179,7 +179,7 @@ Requests go through Tauri's [HTTP plugin](https://v2.tauri.app/plugin/http-clien
 
 ### Before the rename
 
-The app was called loom.code. On its first start, Capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.go](../backend-go/cmd/capri/legacy.go)).
+The app was called loom.code. On its first start, Capri removes the old `com.loom-code.desktop.worker` agent and moves the old Application Support and Logs folders. Then `db migrate` moves `~/.loom-code` to `~/.capri`, renames `loom-code.db` and its key file, and deletes the old `loom-code-*` VMs (see [legacy.py](../backend/src/capri/legacy.py)).
 
 ## Icons
 

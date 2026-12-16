@@ -105,8 +105,8 @@ pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool, timeout: Duration) {
     };
     let Some(pid) = pid else { return };
     let pid = pid as i32;
-    // In development, `go run` is the leader and doesn't pass SIGTERM on to the backend.
-    // The built backend gets it alone, so commands it runs can finish shutting down.
+    // In development, `uv run` is the leader, so the whole group gets SIGTERM. The built
+    // backend gets it alone, so commands it runs can finish shutting down.
     let target = if tauri::is_dev() { -pid } else { pid };
     signal(target, libc::SIGTERM);
     if !wait_for(target, timeout) {
@@ -116,8 +116,8 @@ pub fn stop(pid: &Mutex<Option<u32>>, stopped: &AtomicBool, timeout: Duration) {
 
 /// Sends SIGTERM to a process, or a process group if `target` is negative, and waits for
 /// it to exit. SIGKILLs what's left after `timeout`. launchd gives a job its own process
-/// group, whose leader is `go run` in development. `go run` doesn't pass SIGTERM on, so
-/// the whole group gets it and the backend it built can save the run in progress.
+/// group, whose leader is `uv run` in development, or PyInstaller's launcher when built.
+/// The whole group gets it, so the backend can save the run in progress.
 pub fn terminate(target: i32, timeout: Duration) {
     signal(target, libc::SIGTERM);
     if !wait_for(target, timeout) {
@@ -126,7 +126,7 @@ pub fn terminate(target: i32, timeout: Duration) {
 }
 
 /// What to signal for a launchd job: its process group if it leads one, so the backend
-/// `go run` builds gets the signal too. Otherwise its pid alone, since its group may
+/// `uv run` or PyInstaller's launcher starts gets the signal too. Otherwise its pid alone, since its group may
 /// belong to another process. Call it while the job's leader is alive, since the group is
 /// looked up from it.
 pub fn process_target(pid: u32) -> i32 {
@@ -170,7 +170,7 @@ pub fn data_dir(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
     Ok(app.path().home_dir()?.join(name))
 }
 
-/// Runs the backend with `args`: from source with `go run` in development, or the
+/// Runs the backend with `args`: from source with `uv run` in development, or the
 /// backend bundled with the built app.
 pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dyn Error>> {
     let mut command = if tauri::is_dev() {
@@ -200,12 +200,16 @@ pub fn backend_command(app: &AppHandle, args: &[&str]) -> Result<Command, Box<dy
     Ok(command)
 }
 
+/// `uv run`'s arguments for the backend's entry point, before the backend's own.
+pub const DEV_BACKEND_ARGS: [&str; 4] = ["run", "python", "-m", "capri.main"];
+
 /// Runs the backend from the checkout in development.
 fn dev_backend_command() -> Command {
-    let mut command = Command::new("go");
+    let mut command = Command::new("uv");
     command
-        .args(["run", "./cmd/capri"])
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend-go"));
+        .args(DEV_BACKEND_ARGS)
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend"))
+        .env("PYTHONUNBUFFERED", "1");
     command
 }
 
@@ -219,7 +223,7 @@ fn binary_path() -> io::Result<PathBuf> {
 mod tests {
     use super::*;
 
-    /// As in development: the shell stands in for `go run`, and its child for the backend,
+    /// As in development: the shell stands in for `uv run`, and its child for the backend,
     /// which takes a moment to shut down.
     #[test]
     fn stop_waits_for_the_process_group() {
@@ -261,7 +265,7 @@ mod tests {
         handle.join().unwrap();
     }
 
-    /// The leader catches SIGTERM and doesn't pass it on, like `go run`. Only signaling
+    /// The leader catches SIGTERM and doesn't pass it on, like a launcher. Only signaling
     /// its group reaches the child, so the child must die before the leader is killed.
     #[test]
     fn terminate_reaches_a_child_through_its_group() {

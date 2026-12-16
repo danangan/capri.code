@@ -1,0 +1,207 @@
+from collections.abc import Generator
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pytest
+from fastapi.testclient import TestClient
+from langchain.messages import AIMessage
+from shared import API_TOKEN, APP_DATA_DIRS, DEFAULT_MODEL
+
+from capri.core.agent.chat import Done, Step, Token
+from capri.core.agent.usage import TokenUsage
+from capri.core.api.api import _create_app as create_app
+from capri.core.api_integration.service import ApiIntegrationService
+from capri.core.api_integration.store import ApiIntegrationStore
+from capri.core.chats.store import ChatStore
+from capri.core.config import Config
+from capri.core.db.store import BaseStore
+from capri.core.git.dto import Repository
+from capri.core.git.github import GitHubUnavailableError
+from capri.core.llm import (
+    GatewayModel,
+    GatewayModels,
+    LLMUnavailableError,
+    ProviderError,
+    pick_default_model,
+)
+from capri.core.settings.store import open_cipher, open_user_config_store
+from capri.core.skills.store import SkillStore
+from capri.core.tasks.run_store import RunStore
+from capri.core.tasks.task_store import TaskStore
+
+collect_ignore = ["evals"]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database_path() -> Generator[Path]:
+    """Keeps tests and evals out of the app's DB. Config, including in subprocesses,
+    uses this path instead, and opening a DB in the app's default folder fails."""
+    open_store = BaseStore.__init__
+
+    def open_test_store(self, path: Path, *args, **kwargs):
+        if any(path.resolve().is_relative_to(d.resolve()) for d in APP_DATA_DIRS):
+            raise RuntimeError(f"Tests can't open the app's database: {path}")
+        open_store(self, path, *args, **kwargs)
+
+    # Not tmp_path_factory, which would keep the evals' API key after the run
+    with TemporaryDirectory(prefix="capri-test-") as folder:
+        path = Path(folder) / "test.db"
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setenv("CAPRI_GO_DATABASE_PATH", str(path))
+            monkeypatch.setattr(BaseStore, "__init__", open_test_store)
+            yield path
+
+
+class FakeLLMClient:
+    error = None
+    error_type = LLMUnavailableError
+    models = (DEFAULT_MODEL, "model-a", "model-b")
+
+    def __init__(self):
+        self.provider_errors: dict[str, str] = {}
+
+    def list_models(self):
+        if self.error:
+            raise self.error_type(self.error)
+        return GatewayModels(
+            data=[GatewayModel(id=id, owned_by="p") for id in self.models],
+            errors=[
+                ProviderError(provider=name, message=message)
+                for name, message in self.provider_errors.items()
+            ],
+        )
+
+    def get_preferred_model(self):
+        return None
+
+    def get_default_model(self):
+        return pick_default_model(self.list_models().ids(), self.get_preferred_model())
+
+    def use(self, get_preferred_model):
+        self.get_preferred_model = get_preferred_model
+        return self
+
+
+class FakeGitClient:
+    error = None
+
+    def list_repositories(self):
+        if self.error:
+            raise GitHubUnavailableError(self.error)
+        return [Repository(full_name="owner/repo", default_branch="master")]
+
+
+@pytest.fixture
+def task_store(tmp_path):
+    """The client's, at tmp_path/test.db."""
+    return TaskStore(tmp_path / "test.db")
+
+
+@pytest.fixture
+def run_store(tmp_path):
+    return RunStore(tmp_path / "test.db")
+
+
+@pytest.fixture
+def llm_client():
+    return FakeLLMClient()
+
+
+@pytest.fixture
+def git_client():
+    return FakeGitClient()
+
+
+@pytest.fixture
+def chat_store(tmp_path):
+    return ChatStore(tmp_path / "test.db")
+
+
+@pytest.fixture
+def user_config_store(tmp_path):
+    return open_user_config_store(tmp_path / "test.db")
+
+
+@pytest.fixture
+def api_integration_service(tmp_path):
+    path = tmp_path / "test.db"
+    return ApiIntegrationService(ApiIntegrationStore(path, open_cipher(path)))
+
+
+@pytest.fixture
+def skill_store(tmp_path):
+    return SkillStore(tmp_path / "test.db")
+
+
+class FakeChatAgent:
+    """Replies with `answer`, or raises `error`."""
+
+    answer = "Done"
+    title = "A title"
+    error: Exception | None = None
+
+    def __init__(self):
+        self.calls = []
+        self.confirm = None
+
+    def tokens(self):
+        return TokenUsage()
+
+    def reply(self, messages):
+        self.calls.append(messages)
+        yield Step("step")
+        if self.error:
+            raise self.error
+        yield Token(self.answer)
+        yield Done([*messages, AIMessage(self.answer)])
+
+    def write_title(self, message, reply):
+        return self.title, TokenUsage()
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def chat_agent(monkeypatch):
+    from capri.core.chats import service
+
+    agent = FakeChatAgent()
+    monkeypatch.setattr(service, "ChatAgent", lambda *args, **kwargs: agent)
+    # Deleting a chat deletes its sandbox, which tests don't have
+    monkeypatch.setattr(service, "delete_sandbox", lambda id: None)
+    return agent
+
+
+@pytest.fixture
+def client(
+    monkeypatch,
+    tmp_path,
+    llm_client,
+    git_client,
+    chat_agent,
+):
+    """The real stores use tmp_path/test.db, like the store fixtures."""
+    from capri.core.api import api as app
+
+    monkeypatch.setattr(
+        app,
+        "LLMClient",
+        lambda get_endpoint, has_providers, get_preferred: llm_client.use(
+            get_preferred
+        ),
+    )
+    monkeypatch.setattr(app, "GitHubHelper", lambda *args: git_client)
+    config = Config(
+        database_path=tmp_path / "test.db",
+        allowed_hosts=["127.0.0.1"],
+        gh_author_name="test",
+        gh_author_email="test@example.invalid",
+        debug=False,
+    )
+    with TestClient(
+        create_app(config, API_TOKEN)[0],
+        base_url="http://127.0.0.1:8000",
+        headers={"Authorization": f"Bearer {API_TOKEN}"},
+    ) as test_client:
+        yield test_client

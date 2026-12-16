@@ -1,24 +1,42 @@
 #!/usr/bin/env bash
-# Builds the Go backend as the binary that Tauri bundles as a sidecar
+# Packages the Python backend as the binary that Tauri bundles as a sidecar
 set -euo pipefail
 
 UI="$(cd "$(dirname "$0")/.." && pwd)"
 TARGET="${TAURI_ENV_TARGET_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}"
-
 OUTPUT="${SIDECAR_OUTPUT:-$UI/src-tauri/binaries}"
-mkdir -p "$OUTPUT"
-# The app restarts the worker only when this changes
-node -p "require('$UI/package.json').version" > "$OUTPUT/VERSION"
 
-# Tauri's target, which can differ from this Mac's when cross-compiling
+# PyInstaller builds for the Python that runs it, and some dependencies have no wheels
+# for the other Mac architecture, so it can't cross-compile
 case "$TARGET" in
-  aarch64-apple-darwin) GOARCH=arm64 ;;
-  x86_64-apple-darwin) GOARCH=amd64 ;;
+  aarch64-apple-darwin) ARCH=arm64 ;;
+  x86_64-apple-darwin) ARCH=x86_64 ;;
   *) echo "build-sidecar.sh: unsupported target $TARGET" >&2; exit 1 ;;
 esac
-CLANG_ARCH=${GOARCH/amd64/x86_64}
+if [ "$(uname -m)" != "$ARCH" ]; then
+  echo "build-sidecar.sh: build $TARGET on a $ARCH Mac" >&2
+  exit 1
+fi
 
-# cgo, for SQLCipher. Apple's clang builds for either Mac architecture.
-cd "$UI/../backend-go"
-CGO_ENABLED=1 GOOS=darwin GOARCH=$GOARCH CC="clang -arch $CLANG_ARCH" \
-  go build -trimpath -o "$OUTPUT/capri-backend-$TARGET" ./cmd/capri
+cd "$UI/../backend"
+BUILD="$PWD/build"
+mkdir -p "$BUILD" "$OUTPUT"
+# The app restarts the workers only when this changes
+node -p "require('$UI/package.json').version" > "$BUILD/VERSION"
+SRC="$PWD/src/capri"
+
+uv sync --quiet --frozen
+# LangChain loads providers by name, so PyInstaller can't find them
+uv run --frozen pyinstaller --noconfirm --onefile --log-level WARN \
+  --name "capri-backend-$TARGET" \
+  --paths src \
+  --add-data "$SRC/core/sandbox/base.yaml:capri/core/sandbox" \
+  --add-data "$SRC/core/agent/prompts/*.txt:capri/core/agent/prompts" \
+  --add-data "$SRC/core/agent/tools/definitions.json:capri/core/agent/tools" \
+  --add-data "$BUILD/VERSION:capri" \
+  --collect-submodules langchain_openai \
+  --collect-submodules tiktoken_ext \
+  --specpath "$BUILD" --workpath "$BUILD" \
+  --distpath "$OUTPUT" \
+  src/capri/main.py
+cp "$BUILD/VERSION" "$OUTPUT/VERSION"

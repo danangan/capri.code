@@ -9,7 +9,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { connect, STUB_FAILURE } from './bridge.mjs'
-import { fingerprint, REPO, runPaths, SKILL } from './common.mjs'
+import { fingerprint, PYTHON, REPO, runPaths, SKILL } from './common.mjs'
 import { startFakeLLM } from './fake-llm.mjs'
 
 // With --no-page, a test runner such as ui/e2e's Playwright opens the page itself
@@ -73,6 +73,7 @@ function backendEnv(port) {
     LIMA_HOME: path.join(paths.home, '.lima'),
     CAPRI_GO_DATABASE_PATH: paths.db,
     CAPRI_ENV_FILE: path.join(paths.dir, 'empty.env'),
+    PYTHONUNBUFFERED: '1',
     HOST: '127.0.0.1',
     PORT: String(port),
     DEBUG: 'false',
@@ -88,13 +89,13 @@ function backendEnv(port) {
 // As the app does before it starts the API and worker
 function migrate(env) {
   const log = openSync(path.join(paths.logs, 'migrate.log'), 'a')
-  const result = spawnSync(paths.goBin, ['db', 'migrate'], { cwd: paths.dir, env, stdio: ['ignore', log, log] })
+  const result = spawnSync(PYTHON, ['-m', 'capri.main', 'db', 'migrate'], { cwd: paths.dir, env, stdio: ['ignore', log, log] })
   if (result.status !== 0) throw new Error('migrate failed, see migrate.log')
 }
 
 function startBackend(role, env) {
   const log = openSync(path.join(paths.logs, `${role}.log`), 'a')
-  const child = spawn(paths.goBin, [role, 'start'], {
+  const child = spawn(PYTHON, ['-m', 'capri.main', role, 'start'], {
     cwd: paths.dir,
     env,
     stdio: ['ignore', log, log],
@@ -348,7 +349,7 @@ async function serve(commands) {
 }
 
 async function main() {
-  if (!existsSync(paths.goBin)) throw new Error('The Go backend binary is missing')
+  if (!existsSync(PYTHON)) throw new Error(`The backend's Python is missing: ${PYTHON}`)
   const source = fingerprint()
   const llm = await startFakeLLM(logTo('llm'))
   cleanups.push(async () => {

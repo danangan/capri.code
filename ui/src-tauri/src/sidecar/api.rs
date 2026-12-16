@@ -13,11 +13,11 @@ use super::{utils, Sidecar};
 const NAME: &str = "api";
 const MAX_ATTEMPTS: u32 = 5;
 const INITIAL_DELAY: Duration = Duration::from_secs(1);
-/// Longer than the API's own shutdown timeout in backend-go/pkg/api/api.go
+/// Longer than the API's own shutdown timeout in backend/src/capri/core/api/api.py
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
-/// Must match backend-go/pkg/api/token.go
+/// Must match backend/src/capri/core/api/token.py
 const TOKEN_ENV: &str = "CAPRI_API_TOKEN";
-/// Read by backend-go/pkg/api/api.go, so the API stops when the app does, even when the
+/// Read by backend/src/capri/core/api/api.py, so the API stops when the app does, even when the
 /// app couldn't shut it down itself.
 const APP_PID_ENV: &str = "CAPRI_APP_PID";
 

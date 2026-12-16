@@ -21,6 +21,6 @@ You can switch the sandbox off in Settings. Just know that commands then run rig
 
 The cleanup worker looks after this for you: it runs with the app and every hour deletes the VMs and folders nothing has touched for 24 hours, skipping chats and runs you still have.
 
-If something crashes, a VM or folder might get left behind. Run `go run ./cmd/capri cleanup-sandboxes` in `backend-go/` to see what's lying around, and add `--delete` to sweep it up. Details in [backend-go/README.md](../backend-go/README.md#sandbox-cleanup).
+If something crashes, a VM or folder might get left behind. Run `uv run capri cleanup-sandboxes` in `backend/` to see what's lying around, and add `--delete` to sweep it up. Details in [backend/README.md](../backend/README.md).
 
 Curious how it all works under the hood? See [architecture.md](architecture.md#sandbox-design-and-implementation).

@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const REPO = path.resolve(SKILL, '../../..')
-export const GO = 'go'
-export const GO_SOURCE = path.join(REPO, 'backend-go')
+export const BACKEND = path.join(REPO, 'backend')
+export const PYTHON = path.join(BACKEND, '.venv/bin/python')
 
 export function runPaths(run) {
   // Short, since macOS limits socket paths to 104 characters
@@ -22,8 +22,6 @@ export function runPaths(run) {
     socket: path.join(dir, 'ctl.sock'),
     state: path.join(dir, 'state.json'),
     db: path.join(home, '.capri/data/capri-go.db'),
-    goBin: path.join(dir, 'capri-go'),
-    dbQuery: path.join(dir, 'dbquery'),
     token: path.join(dir, 'api-token'),
   }
 }
@@ -31,9 +29,9 @@ export function runPaths(run) {
 /** Detects source changes after launch. */
 export function fingerprint() {
   const hash = createHash('sha256')
-  for (const root of ['backend-go/cmd', 'backend-go/pkg', 'ui/src']) {
+  for (const root of ['backend/src', 'ui/src']) {
     const files = readdirSync(path.join(REPO, root), { recursive: true, withFileTypes: true })
-      .filter((f) => f.isFile() && f.name !== '.DS_Store')
+      .filter((f) => f.isFile() && f.name !== '.DS_Store' && !f.name.endsWith('.pyc'))
       .map((f) => path.join(f.parentPath ?? f.path, f.name))
       .sort()
     for (const file of files) hash.update(path.relative(REPO, file)).update('\0').update(readFileSync(file))
